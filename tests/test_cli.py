@@ -6,22 +6,26 @@ from typing import cast
 import numpy as np
 import pytest
 from array_type import FloatArray
+from model_downloader import ModelDownloader
 from PIL import Image
 from test_bottom_up_estimator import make_estimator as bottom_up_estimator
 from test_top_down_estimator import make_estimator as top_down_estimator
 
 from pose_estimation import COCO_17
 from pose_estimation.cli import EstimateCommand
-from pose_estimation.models.bottom_up import BottomUpPoseEstimator
-from pose_estimation.models.top_down import TopDownPoseEstimator
-from pose_estimation.pose_config import PoseConfig
+from pose_estimation.models.bottom_up import BottomUpPoseEstimator, BottomUpSettings
+from pose_estimation.models.top_down import TopDownPoseEstimator, TopDownSettings
+
+_DOWNLOADERS: list[ModelDownloader | None] = []
 
 
-def _top_down(_: PoseConfig, **__: object) -> TopDownPoseEstimator:
+def _top_down(_: TopDownSettings, model_downloader: ModelDownloader | None = None) -> TopDownPoseEstimator:
+    _DOWNLOADERS.append(model_downloader)
     return top_down_estimator()
 
 
-def _bottom_up(_: PoseConfig, **__: object) -> BottomUpPoseEstimator:
+def _bottom_up(_: BottomUpSettings, model_downloader: ModelDownloader | None = None) -> BottomUpPoseEstimator:
+    _DOWNLOADERS.append(model_downloader)
     return bottom_up_estimator()
 
 
@@ -69,7 +73,7 @@ def test_presets_are_listed() -> None:
 
 
 def test_top_down_estimation_writes_poses_and_drawings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(PoseConfig, "build_top_down", _top_down)
+    monkeypatch.setattr(TopDownSettings, "build", _top_down)
     images: Path = _scene(tmp_path)
     output: io.StringIO = io.StringIO()
     EstimateCommand.run(
@@ -105,7 +109,7 @@ def test_top_down_estimation_writes_poses_and_drawings(tmp_path: Path, monkeypat
 
 
 def test_bottom_up_estimation_needs_no_boxes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(PoseConfig, "build_bottom_up", _bottom_up)
+    monkeypatch.setattr(BottomUpSettings, "build", _bottom_up)
     images: Path = _scene(tmp_path)
     EstimateCommand.run(
         [
@@ -114,15 +118,23 @@ def test_bottom_up_estimation_needs_no_boxes(tmp_path: Path, monkeypatch: pytest
             "bottom_up/rtmo/s_body7_640x640",
             "--output-directory",
             str(tmp_path / "out"),
+            "--offline",
+            "--hub-cache-directory",
+            str(tmp_path / "hub"),
         ],
         io.StringIO(),
         io.StringIO(),
     )
     assert len(_persons(_read(tmp_path / "out" / "street.json"))) == 1
+    # The options reach the one downloader every estimator loads its weights with.
+    downloader: ModelDownloader | None = _DOWNLOADERS[-1]
+    assert downloader is not None
+    assert downloader.hub_settings.is_offline
+    assert downloader.hub_settings.cache_directory == str(tmp_path / "hub")
 
 
 def test_config_files_choose_the_estimator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(PoseConfig, "build_bottom_up", _bottom_up)
+    monkeypatch.setattr(BottomUpSettings, "build", _bottom_up)
     images: Path = _scene(tmp_path)
     config: Path = tmp_path / "pose.yaml"
     config.write_text(

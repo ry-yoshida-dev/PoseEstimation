@@ -8,6 +8,7 @@ from typing import overload
 
 import numpy as np
 from array_type import BoolArray, FloatArray, Int64Array, IntegerArray, UInt8Array
+from color.container import Hex
 from image_drawing import (
     BoxStyle,
     Canvas,
@@ -15,6 +16,7 @@ from image_drawing import (
     Drawer,
     DrawingBackend,
     FreeTypeTextRasterizer,
+    LabelPlateStyle,
     LabelStyle,
     LineStyle,
     PointStyle,
@@ -238,13 +240,16 @@ class PoseVisualizer:
         style: PoseStyle = self.style
         has_edges: bool = len(items.starts) > 0
         has_joints: bool = len(items.centers) > 0
-        if style.outline_color is not None and has_edges:
-            outline: LineStyle = LineStyle(color=style.outline_color, opacity=style.outline_opacity)
+        outline_color: Hex | None = (
+            None if style.outline_color is None else Hex.from_rgb_int(style.outline_color.to_rgb_int)
+        )
+        if outline_color is not None and has_edges:
+            outline: LineStyle = LineStyle(color=outline_color, opacity=style.outline_opacity)
             canvas.draw_segments(items.starts, items.ends, outline, thicknesses=items.outline_widths)
         if has_edges:
             canvas.draw_segments(items.starts, items.ends, colors=items.edge_colors, thicknesses=items.widths)
-        if style.outline_color is not None and has_joints:
-            ring: PointStyle = PointStyle(color=style.outline_color, opacity=style.outline_opacity)
+        if outline_color is not None and has_joints:
+            ring: PointStyle = PointStyle(color=outline_color, opacity=style.outline_opacity)
             canvas.draw_points(items.centers, ring, radii=items.outline_radii)
         if has_joints:
             canvas.draw_points(items.centers, colors=items.joint_colors, radii=items.radii)
@@ -318,9 +323,11 @@ class PoseVisualizer:
             is_selected: BoolArray = is_drawn & (sizes == size)
             label_style: LabelStyle = LabelStyle(
                 rasterizer=self._rasterizer(size, style.label_font_path),
-                plate_opacity=style.label_plate_opacity,
-                horizontal_padding=max(round(size * 0.4), 1),
-                vertical_padding=max(round(size * 0.2), 1),
+                plate=LabelPlateStyle(
+                    opacity=style.label_plate_opacity,
+                    horizontal_padding=max(round(size * 0.4), 1),
+                    vertical_padding=max(round(size * 0.2), 1),
+                ),
                 box_placement=style.label_placement,
                 contrast_text_color=style.readable_text_color,
             )

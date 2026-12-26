@@ -82,9 +82,6 @@ if TYPE_CHECKING:
     from .images import (
         PixelNormalization,
     )
-    from .licensing import (
-        TrainingData,
-    )
     from .models.bottom_up import (
         BottomUpMethod,
         BottomUpParameters,
@@ -141,7 +138,7 @@ if TYPE_CHECKING:
         SizeRule,
     )
     from .weights import (
-        PoseWeightsCatalog,
+        POSE_WEIGHTS,
     )
 
 # Visualization needs the ``visualization`` extra and the estimators the ``estimation`` extra (PyTorch,
@@ -197,8 +194,7 @@ _LAZY_MODULES: dict[str, str] = {
     "HeatmapRefinement": ".decoding",
     "SimccScoreRule": ".decoding",
     "PoseTensors": ".tensors",
-    "PoseWeightsCatalog": ".weights",
-    "TrainingData": ".licensing",
+    "POSE_WEIGHTS": ".weights",
     "PoseConfig": ".pose_config",
     "PresetCatalog": ".preset_catalog",
     "BOTTOM_UP_PRESETS": ".presets",
@@ -273,6 +269,7 @@ __all__ = [
     "MotionBertParameters",
     "MpiiKeypoint",
     "OPENPOSE_BODY_25",
+    "POSE_WEIGHTS",
     "ObjectKeypointSimilarity",
     "OnnxAccelerator",
     "OnnxRuntimeOptions",
@@ -290,7 +287,6 @@ __all__ = [
     "PoseTensors",
     "PoseVisualizer",
     "PoseVisualizerConfig",
-    "PoseWeightsCatalog",
     "Precision",
     "PresetCatalog",
     "ReferenceLength",
@@ -311,7 +307,6 @@ __all__ = [
     "TopDownParameters",
     "TopDownPoseEstimator",
     "TopDownSettings",
-    "TrainingData",
     "TritonProtocol",
     "VitPoseExpert",
     "VitPoseParameters",

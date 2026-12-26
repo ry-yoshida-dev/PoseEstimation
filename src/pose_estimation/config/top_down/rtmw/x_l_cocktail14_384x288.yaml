@@ -4,6 +4,7 @@ top_down:
     simcc_split_ratio: 2.0
     simcc_score_rule: minimum
   weights: rtmw-x-l-cocktail14-384x288
+  weights_license: null
   layout: coco_wholebody_133
   input_width: 288
   input_height: 384

@@ -1,9 +1,9 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from color import PaletteConfig, PalettePreset, ReadableTextColorConfig
+from color import PaletteConfig, PalettePreset, ReadableTextColor
 from color.container import Hex
-from image_drawing.configs import BoxLabelPlacementConfig
+from image_drawing import BoxLabelPlacement
 
 from ..keypoints import BodyPart, EdgeSidePolicy
 from .styles import (
@@ -89,9 +89,9 @@ class PoseStyleConfig:
         Text color of every label, or None to choose by contrast.
     label_plate_opacity : float
         Weight of the label plates.
-    readable_text_color : color.ReadableTextColorConfig
+    readable_text_color : color.ReadableTextColor
         Dark and light label text, chosen per plate by contrast.
-    label_placement : image_drawing.configs.BoxLabelPlacementConfig
+    label_placement : image_drawing.BoxLabelPlacement
         Positions around each box a label may take, and how labels avoid each other.
 
     Raises
@@ -126,8 +126,8 @@ class PoseStyleConfig:
     label_font_path: str | None = None
     label_text_color: str | None = None
     label_plate_opacity: float = _DEFAULT.label_plate_opacity
-    readable_text_color: ReadableTextColorConfig = ReadableTextColorConfig()
-    label_placement: BoxLabelPlacementConfig = BoxLabelPlacementConfig()
+    readable_text_color: ReadableTextColor = ReadableTextColor()
+    label_placement: BoxLabelPlacement = BoxLabelPlacement()
 
     def __post_init__(self) -> None:
         _ = self.to_style()
@@ -168,6 +168,6 @@ class PoseStyleConfig:
             label_font_path=None if self.label_font_path is None else Path(self.label_font_path),
             label_text_color=None if self.label_text_color is None else Hex(value=self.label_text_color),
             label_plate_opacity=self.label_plate_opacity,
-            readable_text_color=self.readable_text_color.build(),
-            label_placement=self.label_placement.build(),
+            readable_text_color=self.readable_text_color,
+            label_placement=self.label_placement,
         )

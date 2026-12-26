@@ -14,13 +14,12 @@ The package root re-exports the public API of the sub-packages below. Visualizat
 | [metrics/](metrics/README.md) | Object Keypoint Similarity. |
 | [visualization/](visualization/README.md) | Resolution-independent pose drawing; needs the `visualization` extra. |
 | [models/](models/README.md) | Top-down (ViTPose, RTMPose, RTMW, DWPose), bottom-up (RTMO) and lifting (MotionBERT) models, their methods, parameters and settings. |
-| [runtime/](runtime/README.md) | Runtime checks, weights resolution and graph loading shared by the models. |
+| [runtime/](runtime/README.md) | Runtime checks and graph loading, through `ModelDownloader`, shared by the models. |
 | [cropping/](cropping/README.md) | Affine person crops and letterboxes, batched on the host or the device. |
 | [decoding/](decoding/README.md) | SimCC and heatmap decoding with the DARK refinements. |
 | [images/](images/README.md) | Image inputs, device upload and pixel normalization. |
 | [tensors/](tensors/README.md) | `PoseTensors`, device-resident results of the tensor entry points, and host-to-device upload helpers. |
-| [weights/](weights/README.md) | Catalog of the packaged checkpoints and their resolution to local files. |
-| [licensing/](licensing/README.md) | Terms of the training datasets of the packaged weights. |
+| [weights/](weights/README.md) | `POSE_WEIGHTS`, the catalog of the packaged checkpoints. |
 | [config/](config/README.md) | YAML presets of every catalog checkpoint, in folders mirroring `models/`. |
 | [cli/](cli/README.md) | The `pose-estimate` command. |
 | [pose_config.py](pose_config.py) | `PoseConfig`: estimators, Hub access, use policy and visualizer from one configuration. |

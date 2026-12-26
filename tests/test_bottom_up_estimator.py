@@ -12,7 +12,7 @@ from PIL import Image
 from pose_estimation import COCO_17
 from pose_estimation.cropping import CropSampler
 from pose_estimation.images import PixelNormalization
-from pose_estimation.models.bottom_up import BottomUpPoseEstimator
+from pose_estimation.models.bottom_up import BottomUpPoseEstimator, RtmoParameters
 from pose_estimation.poses import PackedPoseBatch
 from pose_estimation.tensors import PoseTensors
 
@@ -80,6 +80,7 @@ def make_estimator(
         input_width=_INPUT,
         input_height=_INPUT,
         normalization=PixelNormalization(mean=(0.0, 0.0, 0.0), std=(1.0, 1.0, 1.0), channel_order=ChannelOrder.BGR),
+        nms_score_threshold=RtmoParameters().nms_score_threshold,
         sampler=sampler,
         max_batch_size=max_batch_size,
     )
@@ -154,6 +155,7 @@ def test_invalid_arguments_are_rejected() -> None:
             input_height=_INPUT,
             normalization=PixelNormalization(),
             score_threshold=0.01,
+            nms_score_threshold=0.05,
         )
     with pytest.raises(ValueError, match="outputs"):
         BottomUpPoseEstimator(
@@ -164,4 +166,5 @@ def test_invalid_arguments_are_rejected() -> None:
             input_width=_INPUT,
             input_height=_INPUT,
             normalization=PixelNormalization(),
+            nms_score_threshold=0.05,
         )

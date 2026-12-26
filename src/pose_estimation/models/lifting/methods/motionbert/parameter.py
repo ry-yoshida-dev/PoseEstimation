@@ -4,9 +4,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from inference_engine import GraphRuntime, RuntimeKind, RuntimeSettings, TorchGraphRuntime, TorchRuntime
+from license_kit import UseAssessment
+from model_downloader import DownloadedModel
 
-from .....runtime import LoadedGraph
-from .....weights import ResolvedWeights
 from ...lifting_normalization import LiftingNormalization
 from ...parameter import LifterParameters
 from .architecture import MotionBertArchitecture
@@ -81,13 +81,13 @@ class MotionBertParameters(LifterParameters):
         if max_batch_size < (2 if self.is_flip_test else 1):
             raise ValueError(f"max_batch_size is too small. got {max_batch_size}")
 
-    def open_graph(self, resolved: ResolvedWeights, runtime: RuntimeSettings) -> GraphRuntime:
+    def open_graph(self, model: DownloadedModel, runtime: RuntimeSettings) -> GraphRuntime:
         """
         Build the DSTformer, load the checkpoint strictly and run it with PyTorch.
 
         Parameters
         ----------
-        resolved : ResolvedWeights
+        model : DownloadedModel
             The MotionBERT checkpoint.
         runtime : RuntimeSettings
             Device and precision.
@@ -107,7 +107,7 @@ class MotionBertParameters(LifterParameters):
         from .network import DSTformer, MotionBertCheckpoint
 
         shape: MotionBertArchitecture = self.architecture
-        model: DSTformer = DSTformer(
+        network: DSTformer = DSTformer(
             dim_feat=shape.dim_feat,
             dim_rep=shape.dim_rep,
             depth=shape.depth,
@@ -115,19 +115,23 @@ class MotionBertParameters(LifterParameters):
             mlp_ratio=shape.mlp_ratio,
             max_length=shape.max_length,
         )
-        model.load_state_dict(MotionBertCheckpoint.state(resolved.path), strict=True)
+        network.load_state_dict(MotionBertCheckpoint.state(model.path), strict=True)
         return TorchGraphRuntime(
-            model.eval(), TorchRuntime(runtime.device, runtime.precision), ("motion",), ("pose3d",)
+            network.eval(), TorchRuntime(runtime.device, runtime.precision), ("motion",), ("pose3d",)
         )
 
-    def build_lifter(self, loaded: LoadedGraph, settings: LifterSettings) -> PoseLifter:
+    def build_lifter(
+        self, graph: GraphRuntime, use_assessment: UseAssessment | None, settings: LifterSettings
+    ) -> PoseLifter:
         """
         Build the MotionBERT lifter of a loaded graph.
 
         Parameters
         ----------
-        loaded : LoadedGraph
-            The graph and the use assessment of its weights.
+        graph : GraphRuntime
+            The graph.
+        use_assessment : UseAssessment | None
+            Assessment of the intended use of the weights, or None without a use policy.
         settings : LifterSettings
             The settings, for the fields every method shares.
 
@@ -139,11 +143,11 @@ class MotionBertParameters(LifterParameters):
         from ...lifter import PoseLifter
 
         return PoseLifter(
-            graph=loaded.graph,
+            graph=graph,
             normalization=self.normalization,
             is_flip_test=self.is_flip_test,
             is_root_relative=self.is_root_relative,
             clip_length=self.clip_length,
             max_batch_size=settings.max_batch_size,
-            use_assessment=loaded.use_assessment,
+            use_assessment=use_assessment,
         )

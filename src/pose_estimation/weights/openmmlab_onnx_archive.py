@@ -7,8 +7,6 @@ from file_downloader import ArchiveFormat, ArchiveMember, RemoteFile, UrlSource
 from license_kit import DatasetTerms, License, WorkOrigin
 from model_downloader import ModelWeights, WeightFormat
 
-from ..licensing import TrainingData
-
 
 @dataclass(frozen=True, kw_only=True)
 class OpenMmlabOnnxArchive:
@@ -37,10 +35,6 @@ class OpenMmlabOnnxArchive:
         Training datasets, pre-training included.
     origin : WorkOrigin
         Authors, project and paper.
-    nms_score_threshold : float | None
-        Score threshold of the non-maximum suppression inside the graph (``detail.json``
-        ``codebase_config.post_processing.score_threshold``), below which the graph pads its output with filler rows;
-        None for graphs without suppression, the top-down ones.
     """
 
     BASE_URL: ClassVar[str] = "https://download.openmmlab.com/mmpose/v1/projects"
@@ -54,7 +48,6 @@ class OpenMmlabOnnxArchive:
     sha256: str
     datasets: tuple[DatasetTerms, ...]
     origin: WorkOrigin
-    nms_score_threshold: float | None = None
 
     def to_weights(self) -> ModelWeights:
         """
@@ -76,6 +69,7 @@ class OpenMmlabOnnxArchive:
                 archive_member=ArchiveMember(path=member, archive_format=ArchiveFormat.ZIP),
             ),
             weight_format=WeightFormat.ONNX,
-            license=TrainingData.licensing(License.APACHE_2_0.definition, self.datasets),
+            weights_license=License.APACHE_2_0,
             origin=self.origin,
+            training_datasets=self.datasets,
         )

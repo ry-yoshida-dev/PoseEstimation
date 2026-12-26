@@ -188,7 +188,7 @@ def test_settings_validation() -> None:
 
 
 def _motionbert(settings: LifterSettings) -> MotionBertParameters:
-    parameters: object = settings.build_parameters()
+    parameters: object = settings.method_parameters
     assert isinstance(parameters, MotionBertParameters)
     return parameters
 

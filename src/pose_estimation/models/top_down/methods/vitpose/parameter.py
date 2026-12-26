@@ -3,10 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from inference_engine import GraphRuntime, RuntimeKind, RuntimeSettings, TorchGraphRuntime, TorchRuntime
+from model_downloader import DownloadedModel
 
 from .....decoding import HeatmapKeypointDecoder, HeatmapRefinement, KeypointDecoder
 from .....keypoints import StandardLayout
-from .....weights import ResolvedWeights
 from ...parameter import TopDownParameters
 from .expert import VitPoseExpert
 
@@ -118,13 +118,13 @@ class VitPoseParameters(TopDownParameters):
             is_shifting_flipped=self.is_shifting_flipped_heatmaps,
         )
 
-    def open_graph(self, resolved: ResolvedWeights, runtime: RuntimeSettings, layout: StandardLayout) -> GraphRuntime:
+    def open_graph(self, model: DownloadedModel, runtime: RuntimeSettings, layout: StandardLayout) -> GraphRuntime:
         """
         Load the checkpoint with transformers and run it with PyTorch.
 
         Parameters
         ----------
-        resolved : ResolvedWeights
+        model : DownloadedModel
             ``model.safetensors`` with its ``config.json``.
         runtime : RuntimeSettings
             Device and precision.
@@ -143,9 +143,9 @@ class VitPoseParameters(TopDownParameters):
         """
         from .graph import VitPoseGraph
 
-        if not resolved.companion_paths:
+        if not model.companion_paths:
             raise ValueError("ViTPose weights need their config.json; set config_path for local weights.")
-        graph: VitPoseGraph = VitPoseGraph.load(resolved.path, resolved.companion_paths[0], self.expert.dataset_index)
+        graph: VitPoseGraph = VitPoseGraph.load(model.path, model.companion_paths[0], self.expert.dataset_index)
         if graph.keypoint_count != layout.layout.size:
             raise ValueError(
                 f"the checkpoint predicts {graph.keypoint_count} keypoints, "

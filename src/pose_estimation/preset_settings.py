@@ -8,7 +8,7 @@ class PresetSettings(Protocol):
     Attributes
     ----------
     weights : str
-        Name of ``PoseWeightsCatalog`` weights, or path of a local file.
+        Name of ``POSE_WEIGHTS`` weights, or path of a local file.
     """
 
     @property

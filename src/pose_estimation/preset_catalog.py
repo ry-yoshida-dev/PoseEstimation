@@ -10,7 +10,7 @@ from dataclass_initializer import DataclassInitializer
 from model_downloader import ModelWeights
 
 from .preset_settings import PresetSettings
-from .weights import PoseWeightsCatalog
+from .weights import POSE_WEIGHTS
 
 
 class PresetCatalog[SettingsT: PresetSettings, MethodT: Enum]:
@@ -118,9 +118,9 @@ class PresetCatalog[SettingsT: PresetSettings, MethodT: Enum]:
         Raises
         ------
         KeyError
-            If the method has no preset of that name, or its weights are not in ``PoseWeightsCatalog``.
+            If the method has no preset of that name, or its weights are not in ``POSE_WEIGHTS``.
         """
-        return PoseWeightsCatalog.get(self.load(method, name).weights)
+        return POSE_WEIGHTS.get(self.load(method, name).weights)
 
     def load_file(self, path: Path) -> SettingsT:
         """

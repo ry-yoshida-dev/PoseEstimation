@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from dictconfig_handler import DictConfigHandler
 from inference_engine import OnnxAccelerator, OnnxRuntimeOptions, RuntimeKind
-from license_kit import IntendedUse, LicenseCombination, Permission, UseAssessment, UsePolicyConfig
+from license_kit import IntendedUse, LicenseCombination, Permission, UseAssessment, UsePolicy
 from model_downloader import ModelWeights
 from omegaconf import DictConfig, OmegaConf
 
@@ -31,7 +31,7 @@ from pose_estimation.visualization import (
     PoseVisualizer,
     PoseVisualizerConfig,
 )
-from pose_estimation.weights import PoseWeightsCatalog
+from pose_estimation.weights import POSE_WEIGHTS
 
 _CONFIG: Path = Path(str(files("pose_estimation") / "config"))
 _TOP_DOWN: list[tuple[TopDownMethod, str]] = [
@@ -88,7 +88,7 @@ def test_every_catalog_weight_has_exactly_one_preset() -> None:
         *(BOTTOM_UP_PRESETS.load(method, name).weights for method, name in _BOTTOM_UP),
         *(LIFTER_PRESETS.load(method, name).weights for method, name in _LIFTER),
     ]
-    assert sorted(weights) == sorted(PoseWeightsCatalog.catalog().names)
+    assert sorted(weights) == sorted(POSE_WEIGHTS.names)
 
 
 @pytest.mark.parametrize(("method", "name"), _TOP_DOWN, ids=str)
@@ -101,7 +101,7 @@ def test_top_down_presets_build_through_dictconfig_handler(method: TopDownMethod
     assert settings.is_flip_test
     # Every preset crops with the alignment its weights were trained with.
     assert settings.cropping.alignment is method.trained_alignment
-    parameters: object = settings.build_parameters()
+    parameters: object = settings.method_parameters
     match method:
         case TopDownMethod.VITPOSE:
             assert isinstance(parameters, VitPoseParameters)
@@ -122,20 +122,22 @@ def test_bottom_up_presets_build_through_dictconfig_handler(method: BottomUpMeth
     )
     assert settings == BOTTOM_UP_PRESETS.load(method, name)
     assert settings.input_width % 32 == 0
-    parameters: object = settings.build_parameters()
+    parameters: object = settings.method_parameters
     assert isinstance(parameters, RtmoParameters)
-    assert parameters.nms_score_threshold == PoseWeightsCatalog.nms_score_threshold(settings.weights)
+    # The presets leave the graph's suppression threshold to its one owner, the RtmoParameters default.
+    assert parameters.nms_score_threshold == RtmoParameters().nms_score_threshold
 
 
 @pytest.mark.parametrize(("method", "name"), _LIFTER, ids=str)
 def test_lifter_presets_build_through_dictconfig_handler(method: LifterMethod, name: str) -> None:
     settings: LifterSettings = _handler("lifting", method.value, name).build_dataclass(LifterSettings, key="lifter")
     assert settings == LIFTER_PRESETS.load(method, name)
-    assert isinstance(settings.build_parameters(), MotionBertParameters)
+    assert isinstance(settings.method_parameters, MotionBertParameters)
 
 
 @pytest.mark.parametrize(("group", "method", "name"), _PRESETS, ids=str)
 def test_presets_write_every_parameter_and_the_default_onnx_runtime(group: str, method: str, name: str) -> None:
+    # RTMO's nms_score_threshold is a property of the exported graph, held by the RtmoParameters default alone.
     section: object = _loaded(group, method, name)[_SECTIONS[group]]
     assert isinstance(section, DictConfig)
     # ONNX Runtime options are written out at their defaults, so a preset shows every knob it can override.
@@ -152,14 +154,16 @@ def test_presets_write_every_parameter_and_the_default_onnx_runtime(group: str, 
         case _:
             settings = LIFTER_PRESETS.load(LifterMethod(method), name)
     assert settings.onnx_runtime == OnnxRuntimeOptions()
-    built: object = settings.build_parameters()
+    built: object = settings.method_parameters
     assert is_dataclass(built)
-    assert {str(key) for key in parameters.keys()} == {field.name for field in fields(built)}
+    omitted: set[str] = {"nms_score_threshold"} if group == "bottom_up" else set()
+    assert {str(key) for key in parameters.keys()} == {field.name for field in fields(built)} - omitted
 
 
-@pytest.mark.parametrize("name", PoseWeightsCatalog.catalog().names)
+@pytest.mark.parametrize("name", POSE_WEIGHTS.names)
 def test_catalog_weights_declare_licensing_and_origin(name: str) -> None:
-    weights: ModelWeights = PoseWeightsCatalog.get(name)
+    weights: ModelWeights = POSE_WEIGHTS.get(name)
+    assert weights.training_datasets
     assert isinstance(weights.license, LicenseCombination)
     assert weights.origin is not None
     commercial: UseAssessment = UseAssessment.of(weights.license, _COMMERCIAL)
@@ -206,7 +210,7 @@ def test_pose_config_builds_every_present_section() -> None:
     cfg: DictConfig = _composed(
         top_down=_section("top_down", "rtmpose", "m_body7_256x192"),
         lifter=_section("lifting", "motionbert", "h36m"),
-        hub={"is_offline": True},
+        model_downloader={"hub_settings": {"is_offline": True}},
         use_policy={
             "intended_use": {
                 "is_commercial": False,
@@ -224,22 +228,22 @@ def test_pose_config_builds_every_present_section() -> None:
     assert config.top_down == TOP_DOWN_PRESETS.load(TopDownMethod.RTMPOSE, "m_body7_256x192")
     assert config.lifter == LIFTER_PRESETS.load(LifterMethod.MOTIONBERT, "h36m")
     assert config.bottom_up is None
-    assert config.hub.is_offline
-    assert isinstance(config.use_policy, UsePolicyConfig)
+    assert config.model_downloader.hub_settings.is_offline
+    assert isinstance(config.model_downloader.use_policy, UsePolicy)
+    assert config.model_downloader.use_policy.intended_use.is_research_only
     visualizer: PoseVisualizer = config.build_visualizer()
     assert visualizer.style.color_mode is ColorMode.BY_INSTANCE
-    with pytest.raises(ValueError, match="bottom-up"):
-        config.build_bottom_up()
 
 
 def test_pose_config_without_optional_sections() -> None:
     config: PoseConfig = PoseConfig.from_config(_composed(bottom_up=_section("bottom_up", "rtmo", "s_body7_640x640")))
-    assert config.use_policy is None
+    assert config.model_downloader.use_policy is None
+    assert not config.model_downloader.hub_settings.is_offline
     assert config.visualizer is None
     with pytest.raises(ValueError, match="visualizer"):
         config.build_visualizer()
     with pytest.raises(ValueError, match="section"):
-        PoseConfig.from_config(_composed(hub={}))
+        PoseConfig.from_config(_composed(model_downloader={}))
     keyed: PoseConfig = PoseConfig.from_config(
         _composed(models={"person": _section("top_down", "vitpose", "base_simple")}), top_down_key="models.person"
     )
@@ -266,7 +270,7 @@ def test_visualizer_config_builds_nested_sections() -> None:
                 "line_width": {"ratio": 0.02, "minimum": 1.0, "maximum": 30.0},
                 "outline_color": None,
                 "box_color": "#ffffff",
-                "label_placement": {"positions": ["above_left"], "avoidance": "greedy"},
+                "label_placement": {"ranks": {"above_right": None}, "avoidance": "greedy"},
             },
             "drawer": {"backend": "opencv"},
         }
@@ -276,6 +280,7 @@ def test_visualizer_config_builds_nested_sections() -> None:
     assert [(scale.part.value, scale.scale) for scale in style.part_scales] == [("hands", 0.5)]
     assert style.outline_color is None
     assert style.line_width.maximum == 30.0
+    assert style.label_placement.ranks.above_right is None
     with pytest.raises(ValueError):
         PoseStyleConfig(left_color="red")
     with pytest.raises(ValueError):
@@ -292,7 +297,7 @@ def test_command_line_overrides_reach_the_parameters_and_the_onnx_runtime() -> N
     config: PoseConfig = PoseConfig.from_config(merged)
     assert config.top_down is not None
     assert config.top_down.onnx_runtime.accelerator is OnnxAccelerator.CPU
-    parameters: object = config.top_down.build_parameters()
+    parameters: object = config.top_down.method_parameters
     assert isinstance(parameters, RtmPoseParameters)
     assert parameters.simcc_score_rule.value == "mean"
 
@@ -315,8 +320,9 @@ def test_method_parameters_take_defaults_and_compare_by_their_built_values() -> 
         input_width=192,
         input_height=256,
     )
-    assert omitted.build_parameters() == RtmPoseParameters()
+    assert omitted.method_parameters == RtmPoseParameters()
     assert omitted == written
+    assert hash(omitted.method_parameters) == hash(written.method_parameters)
     changed: TopDownSettings = TopDownSettings(
         method=TopDownMethod.RTMPOSE,
         runtime=RuntimeKind.ONNX,
@@ -359,9 +365,14 @@ def test_rtmo_thresholds_respect_the_graph_nms_threshold() -> None:
     with pytest.raises(ValueError, match="nms"):
         RtmoParameters(score_threshold=0.01)
     with pytest.raises(ValueError, match="nms"):
-        BottomUpSettings(weights="rtmo-s-body7-640x640", parameters={"nms_score_threshold": 0.1})
-    assert PoseWeightsCatalog.nms_score_threshold("rtmo-s-body7-640x640") == 0.05
-    assert PoseWeightsCatalog.nms_score_threshold("rtmpose-m-body7-256x192") is None
+        BottomUpSettings(weights="rtmo-s-body7-640x640", parameters={"nms_score_threshold": 0.2})
+    local: BottomUpSettings = BottomUpSettings(
+        weights="exported/rtmo.onnx",
+        runtime=RuntimeKind.ONNX,
+        parameters={"score_threshold": 0.3, "nms_score_threshold": 0.25},
+    )
+    assert isinstance(local.method_parameters, RtmoParameters)
+    assert local.method_parameters.nms_score_threshold == 0.25
 
 
 def test_trained_alignment_follows_the_method() -> None:

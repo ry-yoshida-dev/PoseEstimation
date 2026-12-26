@@ -4,9 +4,8 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
 from inference_engine import GraphRuntime, RuntimeKind, RuntimeSettings
-
-from ...runtime import LoadedGraph
-from ...weights import ResolvedWeights
+from license_kit import UseAssessment
+from model_downloader import DownloadedModel
 
 if TYPE_CHECKING:
     from .lifter import PoseLifter
@@ -45,13 +44,13 @@ class LifterParameters(ABC):
         """
 
     @abstractmethod
-    def open_graph(self, resolved: ResolvedWeights, runtime: RuntimeSettings) -> GraphRuntime:
+    def open_graph(self, model: DownloadedModel, runtime: RuntimeSettings) -> GraphRuntime:
         """
         Open the model of local weights with the configured runtime.
 
         Parameters
         ----------
-        resolved : ResolvedWeights
+        model : DownloadedModel
             Local weight files.
         runtime : RuntimeSettings
             Device, precision and runtime.
@@ -63,14 +62,18 @@ class LifterParameters(ABC):
         """
 
     @abstractmethod
-    def build_lifter(self, loaded: LoadedGraph, settings: LifterSettings) -> PoseLifter:
+    def build_lifter(
+        self, graph: GraphRuntime, use_assessment: UseAssessment | None, settings: LifterSettings
+    ) -> PoseLifter:
         """
         Build the lifter of a loaded graph.
 
         Parameters
         ----------
-        loaded : LoadedGraph
-            The graph and the use assessment of its weights.
+        graph : GraphRuntime
+            The graph.
+        use_assessment : UseAssessment | None
+            Assessment of the intended use of the weights, or None without a use policy.
         settings : LifterSettings
             The settings, for the fields every method shares.
 

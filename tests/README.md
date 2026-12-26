@@ -34,7 +34,8 @@ with `pytest --run-pretrained`; tests on CUDA or MPS run only where the device e
 | [test_packed_poses.py](test_packed_poses.py) | `PackedPoseBatch` and `PoseTensors`: views, offsets, conversion and validation. |
 | [test_motionbert.py](test_motionbert.py) | DSTformer port vs MotionBERT's own module, and `MotionBertCheckpoint` loading. |
 | [test_pose_lifter.py](test_pose_lifter.py) | `PoseLifter` vs `infer_wild.py`: normalizations, flip, rootrel/Lite anchoring, clip batching, sequences; `LifterSettings` and presets. |
-| [test_presets_and_config.py](test_presets_and_config.py) | Every preset through `DictConfigHandler` with all parameters and the default `onnx_runtime` written out, method parameters (defaults, rejection, equality), ViTPose experts, RTMO thresholds, trained alignments, overrides, catalog licensing and origins, `PoseConfig` and the visualizer configs. |
+| [test_presets_and_config.py](test_presets_and_config.py) | Every preset through `DictConfigHandler` with all parameters and the default `onnx_runtime` written out, method parameters (defaults, rejection, equality), ViTPose experts, RTMO thresholds, trained alignments, overrides, catalog licensing and origins, `PoseConfig` with its one `ModelDownloader`, and the visualizer configs. |
 | [test_tensors.py](test_tensors.py) | `HostUpload`, `DeviceConstant` and `CoordinateDtype` on every available device. |
-| [test_cli.py](test_cli.py) | `pose-estimate` with stand-in estimators: boxes files, outputs, drawings, configs and argument errors. |
+| [test_weights_loading.py](test_weights_loading.py) | Weights through `ModelDownloader`: use checks before Triton and local loading, local weights with a `weights_license` from YAML or undeclared, no license for catalog weights, refused companions of catalog weights, Hub repository lookup. |
+| [test_cli.py](test_cli.py) | `pose-estimate` with stand-in estimators: boxes files, outputs, drawings, configs, Hub options reaching the downloader and argument errors. |
 | [test_pretrained.py](test_pretrained.py) | Opt-in (`--run-pretrained`) load-and-run checks of real ViTPose, RTMPose, RTMO and MotionBERT weights. |

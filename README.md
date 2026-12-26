@@ -30,6 +30,14 @@ tables. See [keypoints/](src/pose_estimation/keypoints/README.md) for adding a l
 
 ## Installation
 
+The package and its sibling packages are published on the `ry-yoshida-dev` package index:
+
+```bash
+pip install pose-estimation --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/
+```
+
+From a checkout, with the same index:
+
 ```bash
 pip install .                   # keypoints, poses, conversion and metrics
 pip install ".[visualization]"  # plus PoseVisualizer (Pillow and OpenCV through ImageDrawing)
@@ -114,9 +122,12 @@ poses_3d = PoseBatch.create(HUMAN36M_17, space, joints)
 | MotionBERT (`lifting/motionbert/*`) | 2D-to-3D lifting | Human3.6M-17 | PyTorch | Apache-2.0 | Human3.6M, AMASS (no commercial use), PoseTrack18, InstaVariety | yes |
 
 Every checkpoint is pinned by SHA-256 in [weights/](src/pose_estimation/weights/README.md) and has a preset in
-[config/](src/pose_estimation/config/README.md); its licensing combines the weights license with the terms of each
-training dataset ([licensing/](src/pose_estimation/licensing/README.md)), and an optional `license_kit.UsePolicy` is
-checked before anything is downloaded. Not included yet: Sapiens and Sapiens2 (Goliath-308 layout, custom license),
+[config/](src/pose_estimation/config/README.md); its `model_downloader.ModelWeights` declares the weights license
+and the training datasets whose terms join it, and the `license_kit.UsePolicy` of a `ModelDownloader` is checked
+before anything is downloaded. Local weights, named by path, are checked against the `weights_license` of their
+section (an SPDX identifier of `license_kit.License`, e.g. `weights_license: Apache-2.0`), or as undeclared when it
+is `null`: a use that needs any permission is then refused unless the policy accepts unspecified uses. Catalog
+weights declare their own licensing, so `weights_license` stays `null` for them. Not included yet: Sapiens and Sapiens2 (Goliath-308 layout, custom license),
 DETRPose and RF-DETR keypoints, HRNet, YOLO-pose (AGPL-3.0), VideoPose3D and mesh recovery.
 
 Top-down estimators take persons in two ways, each in a NumPy and a tensor form, and batch every person of every
@@ -154,14 +165,45 @@ people = BOTTOM_UP_PRESETS.load(BottomUpMethod.RTMO, "m_body7_640x640").build().
 lifted = LIFTER_PRESETS.load(LifterMethod.MOTIONBERT, "h36m").build().lift(sequence)
 ```
 
-Build everything from one Hydra or YAML config, with optional `hub`, `use_policy` and `visualizer` sections:
+Every `build` takes the `ModelDownloader` that fetches, verifies and checks the weights; without one, weights are
+downloaded with the default Hub settings and no use is checked:
+
+```python
+from dataclasses import replace
+
+from hugging_face_account import HubSettings
+from license_kit import IntendedUse, UsePolicy
+from model_downloader import ModelDownloader
+
+downloader = ModelDownloader(
+    hub_settings=HubSettings(cache_directory="/data/hub", is_offline=True),
+    use_policy=UsePolicy(intended_use=IntendedUse(is_commercial=True, ...)),
+)
+estimator = TOP_DOWN_PRESETS.load(TopDownMethod.RTMPOSE, "m_body7_256x192").build(downloader)
+estimator.use_assessment  # what the use requires, such as attribution
+```
+
+Build everything from one Hydra or YAML config, with optional `model_downloader`, `use_policy` and `visualizer`
+sections; every estimator loads its weights with the one downloader of the config:
 
 ```python
 from pose_estimation import PoseConfig
 
-config = PoseConfig.from_config(cfg)  # sections top_down / bottom_up / lifter, hub, use_policy, visualizer
-estimator = config.build_top_down()
+config = PoseConfig.from_config(cfg)  # top_down / bottom_up / lifter, model_downloader, use_policy, visualizer
+estimator = config.top_down.build(config.model_downloader)
 visualizer = config.build_visualizer()
+```
+
+```yaml
+model_downloader:
+  hub_settings:
+    credential: environment
+    cache_directory: /data/hub
+    is_offline: false
+use_policy:
+  intended_use: {is_commercial: true, is_research_only: false, is_used_for_ai_training: false, is_modified: false,
+                 is_combined: false, is_redistributed: false, is_offered_over_network: true}
+  is_unspecified_accepted: false
 ```
 
 Each section names its `method` and holds only that method's `parameters`, which are built into the method's
@@ -178,6 +220,7 @@ top_down:
     simcc_split_ratio: 2.0
     simcc_score_rule: minimum
   weights: rtmpose-m-body7-256x192
+  weights_license: null  # License of local weights only, e.g. Apache-2.0
   layout: coco_17
   # input size, cropping, pixels, is_flip_test, max_batch_size, ...
   runtime: onnx

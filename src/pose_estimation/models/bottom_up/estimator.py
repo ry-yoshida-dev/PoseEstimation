@@ -53,7 +53,8 @@ class BottomUpPoseEstimator(PoseModel):
     score_threshold : float
         Lowest person score kept, exclusive; at least ``nms_score_threshold``.
     nms_score_threshold : float
-        Score threshold of the suppression inside the graph, below which its rows are filler.
+        Score threshold of the suppression inside the graph, below which its rows are filler; the
+        ``RtmoParameters`` of the settings hold it.
     sampler : CropSampler
         Which implementation letterboxes images given to the NumPy API.
     fill_value : float
@@ -83,7 +84,7 @@ class BottomUpPoseEstimator(PoseModel):
         input_height: int,
         normalization: PixelNormalization,
         score_threshold: float = 0.1,
-        nms_score_threshold: float = 0.05,
+        nms_score_threshold: float,
         sampler: CropSampler = CropSampler.TORCH,
         fill_value: float = 114.0,
         max_batch_size: int = 8,

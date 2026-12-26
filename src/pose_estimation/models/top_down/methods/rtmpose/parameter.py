@@ -3,10 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from inference_engine import GraphRuntime, RuntimeKind, RuntimeSettings
+from model_downloader import DownloadedModel
 
 from .....decoding import KeypointDecoder, SimccKeypointDecoder, SimccScoreRule
 from .....keypoints import StandardLayout
-from .....weights import ResolvedWeights
 from ...parameter import TopDownParameters
 
 
@@ -70,13 +70,13 @@ class RtmPoseParameters(TopDownParameters):
             input_width, input_height, split_ratio=self.simcc_split_ratio, score_rule=self.simcc_score_rule
         )
 
-    def open_graph(self, resolved: ResolvedWeights, runtime: RuntimeSettings, layout: StandardLayout) -> GraphRuntime:
+    def open_graph(self, model: DownloadedModel, runtime: RuntimeSettings, layout: StandardLayout) -> GraphRuntime:
         """
         Open the ONNX graph with the configured runtime.
 
         Parameters
         ----------
-        resolved : ResolvedWeights
+        model : DownloadedModel
             The ``.onnx`` graph.
         runtime : RuntimeSettings
             Device, runtime and ONNX Runtime options.
@@ -88,4 +88,4 @@ class RtmPoseParameters(TopDownParameters):
         GraphRuntime
             The graph from normalized crops to ``simcc_x`` and ``simcc_y``.
         """
-        return runtime.open_graph(resolved.path.parent, resolved.path.name)
+        return runtime.open_graph(model.directory, model.path.name)

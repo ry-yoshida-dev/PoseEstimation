@@ -37,10 +37,6 @@ _RTMO: WorkOrigin = WorkOrigin(
     paper_url="https://arxiv.org/abs/2312.07526",
 )
 
-# ``codebase_config.post_processing.score_threshold`` of the ``detail.json`` of every RTMO archive, read from the
-# downloaded archives in December 2026 (with ``iou_threshold`` 0.5 and ``keep_top_k`` 50).
-_RTMO_NMS_SCORE_THRESHOLD: float = 0.05
-
 type _Datasets = tuple[DatasetTerms, ...]
 
 _BODY7: _Datasets = (
@@ -322,7 +318,6 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
         sha256="6c71dea1d9d948917f2c562d58c881e4a11d7c8ce335d2920bcaa73d75e7c898",
         datasets=_BODY7,
         origin=_RTMO,
-        nms_score_threshold=_RTMO_NMS_SCORE_THRESHOLD,
     ),
     OpenMmlabOnnxArchive(
         name="rtmo-s-body7-640x640",
@@ -333,7 +328,6 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
         sha256="3da7ad88b209f9da8be87ba5c325610639af04de3b5c8a96649b98cd9e2848a2",
         datasets=_BODY7,
         origin=_RTMO,
-        nms_score_threshold=_RTMO_NMS_SCORE_THRESHOLD,
     ),
     OpenMmlabOnnxArchive(
         name="rtmo-m-body7-640x640",
@@ -344,7 +338,6 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
         sha256="6b9d3be1323cc030444f731bbe593ea61f59b9481e23da2f8b60cb4b72136e16",
         datasets=_BODY7,
         origin=_RTMO,
-        nms_score_threshold=_RTMO_NMS_SCORE_THRESHOLD,
     ),
     OpenMmlabOnnxArchive(
         name="rtmo-l-body7-640x640",
@@ -355,7 +348,6 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
         sha256="17b361174d759d974879f9fb46d564ae658d004bfa070e6f1c9ad275d3fd6b87",
         datasets=_BODY7,
         origin=_RTMO,
-        nms_score_threshold=_RTMO_NMS_SCORE_THRESHOLD,
     ),
 )
 """Every OpenMMLab ONNX archive of the catalog."""

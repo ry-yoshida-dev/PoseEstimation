@@ -3,10 +3,10 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 
 from inference_engine import GraphRuntime, RuntimeKind, RuntimeSettings
+from model_downloader import DownloadedModel
 
 from ...decoding import KeypointDecoder
 from ...keypoints import StandardLayout
-from ...weights import ResolvedWeights
 
 
 class TopDownParameters(ABC):
@@ -70,13 +70,13 @@ class TopDownParameters(ABC):
         """
 
     @abstractmethod
-    def open_graph(self, resolved: ResolvedWeights, runtime: RuntimeSettings, layout: StandardLayout) -> GraphRuntime:
+    def open_graph(self, model: DownloadedModel, runtime: RuntimeSettings, layout: StandardLayout) -> GraphRuntime:
         """
         Open the model of local weights with the configured runtime.
 
         Parameters
         ----------
-        resolved : ResolvedWeights
+        model : DownloadedModel
             Local weight files.
         runtime : RuntimeSettings
             Device, precision and runtime.

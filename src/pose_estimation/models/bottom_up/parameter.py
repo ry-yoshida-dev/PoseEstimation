@@ -3,9 +3,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
-from inference_engine import RuntimeKind
-
-from ...runtime import LoadedGraph
+from inference_engine import GraphRuntime, RuntimeKind
+from license_kit import UseAssessment
 
 if TYPE_CHECKING:
     from .estimator import BottomUpPoseEstimator
@@ -33,25 +32,18 @@ class BottomUpParameters(ABC):
         """
 
     @abstractmethod
-    def check_weights(self, weights: str) -> None:
-        """
-        Check the parameters against what is known about the weights.
-
-        Parameters
-        ----------
-        weights : str
-            Catalog name or local path of the weights.
-        """
-
-    @abstractmethod
-    def build_estimator(self, loaded: LoadedGraph, settings: BottomUpSettings) -> BottomUpPoseEstimator:
+    def build_estimator(
+        self, graph: GraphRuntime, use_assessment: UseAssessment | None, settings: BottomUpSettings
+    ) -> BottomUpPoseEstimator:
         """
         Build the estimator of a loaded graph.
 
         Parameters
         ----------
-        loaded : LoadedGraph
-            The graph and the use assessment of its weights.
+        graph : GraphRuntime
+            The graph.
+        use_assessment : UseAssessment | None
+            Assessment of the intended use of the weights, or None without a use policy.
         settings : BottomUpSettings
             The settings, for the fields every method shares.
 

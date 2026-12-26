@@ -4,6 +4,7 @@ top_down:
     simcc_split_ratio: 2.0
     simcc_score_rule: minimum
   weights: rtmpose-m-hand5-256x256
+  weights_license: null
   layout: hand_21
   input_width: 256
   input_height: 256

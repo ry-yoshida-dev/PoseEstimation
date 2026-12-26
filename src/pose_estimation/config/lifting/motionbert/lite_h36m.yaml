@@ -13,6 +13,7 @@ lifter:
     is_root_relative: false
     clip_length: 243
   weights: motionbert-lite-h36m
+  weights_license: null
   max_batch_size: 32
   device: auto
   precision: float32

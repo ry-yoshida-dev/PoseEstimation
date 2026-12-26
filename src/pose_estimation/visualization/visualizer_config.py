@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 
-from image_drawing.configs import DrawerConfig
+from image_drawing import DrawerConfig
 
 from .style_config import PoseStyleConfig
 from .visualizer import PoseVisualizer
@@ -15,7 +15,7 @@ class PoseVisualizerConfig:
     ----------
     style : PoseStyleConfig
         Appearance of the poses; by default ``PoseStyle()``.
-    drawer : image_drawing.configs.DrawerConfig
+    drawer : image_drawing.DrawerConfig
         Rendering backend and its settings; by default ``PillowDrawer()``.
     """
 

@@ -11,8 +11,10 @@ from typing import TYPE_CHECKING, ClassVar, TextIO
 import numpy as np
 from array_type import FloatArray, IndexArray
 from geometry import Box2DFormat, Boxes2D
+from hugging_face_account import HubSettings
 from image_container import ArrayImageContainer, ChannelOrder
 from inference_engine import Device, Precision
+from model_downloader import ModelDownloader
 from omegaconf import DictConfig, OmegaConf
 from PIL import Image
 
@@ -40,12 +42,12 @@ class EstimateCommand:
 
     The estimator comes from a packaged preset (``--preset top_down/rtmpose/m_body7_256x192`` or ``--preset
     bottom_up/rtmo/m_body7_640x640``) or from a YAML file holding a ``top_down`` or ``bottom_up`` section and optionally
-    ``hub``, ``use_policy`` and ``visualizer`` sections (``--config``, read by ``PoseConfig.from_config``); the other
-    options override it. A top-down estimator needs person boxes: ``--boxes-directory`` holds one ``<stem>.json`` per
-    image in the format ``object-detect`` writes, with its ``box_format``. A bottom-up estimator finds the persons
-    itself. Images are estimated ``--images-per-batch`` at a time, all their persons in one batched call. Each image
-    gets ``<stem>.json`` in the output directory with the layout, the keypoint names and every person's XYXY box,
-    score and keypoints in image pixels (pixel-center origin; null where a keypoint is not found), and, with
+    ``model_downloader``, ``use_policy`` and ``visualizer`` sections (``--config``, read by ``PoseConfig.from_config``);
+    the other options override it. A top-down estimator needs person boxes: ``--boxes-directory`` holds one
+    ``<stem>.json`` per image in the format ``object-detect`` writes, with its ``box_format``. A bottom-up estimator
+    finds the persons itself. Images are estimated ``--images-per-batch`` at a time, all their persons in one batched
+    call. Each image gets ``<stem>.json`` in the output directory with the layout, the keypoint names and every person's
+    XYXY box, score and keypoints in image pixels (pixel-center origin; null where a keypoint is not found), and, with
     ``--drawing-directory``, ``<stem>.png`` with the drawn poses. Invalid arguments are reported before any model is
     loaded.
 
@@ -109,9 +111,13 @@ class EstimateCommand:
             drawing_directory.mkdir(parents=True, exist_ok=True)
         output_directory: Path = namespace.output_directory
         output_directory.mkdir(parents=True, exist_ok=True)
-        estimator: TopDownPoseEstimator | BottomUpPoseEstimator = (
-            config.build_top_down() if config.top_down is not None else config.build_bottom_up()
-        )
+        estimator: TopDownPoseEstimator | BottomUpPoseEstimator
+        if config.top_down is not None:
+            estimator = config.top_down.build(config.model_downloader)
+        elif config.bottom_up is not None:
+            estimator = config.bottom_up.build(config.model_downloader)
+        else:
+            parser.error("the configuration has no top_down or bottom_up section.")
         skipped: int = 0
         for start in range(0, len(image_paths), namespace.images_per_batch):
             chunk: list[Path] = image_paths[start : start + namespace.images_per_batch]
@@ -190,18 +196,24 @@ class EstimateCommand:
             config = PoseConfig.from_config(loaded)
         if config.top_down is None and config.bottom_up is None:
             raise ValueError("the configuration has no top_down or bottom_up section.")
-        hub = replace(
-            config.hub,
-            cache_directory=config.hub.cache_directory
-            if namespace.hub_cache_directory is None
-            else str(namespace.hub_cache_directory),
-            is_offline=config.hub.is_offline or bool(namespace.offline),
+        hub: HubSettings = config.model_downloader.hub_settings
+        model_downloader: ModelDownloader = replace(
+            config.model_downloader,
+            hub_settings=replace(
+                hub,
+                cache_directory=hub.cache_directory
+                if namespace.hub_cache_directory is None
+                else str(namespace.hub_cache_directory),
+                is_offline=hub.is_offline or bool(namespace.offline),
+            ),
         )
         if config.top_down is not None:
-            return replace(config, top_down=cls._top_down(config.top_down, namespace), hub=hub)
+            return replace(
+                config, top_down=cls._top_down(config.top_down, namespace), model_downloader=model_downloader
+            )
         if config.bottom_up is None:
             raise ValueError("the configuration has no top_down or bottom_up section.")
-        return replace(config, bottom_up=cls._bottom_up(config.bottom_up, namespace), hub=hub)
+        return replace(config, bottom_up=cls._bottom_up(config.bottom_up, namespace), model_downloader=model_downloader)
 
     @staticmethod
     def _top_down(settings: TopDownSettings, namespace: argparse.Namespace) -> TopDownSettings:

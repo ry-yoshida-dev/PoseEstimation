@@ -14,8 +14,6 @@ from file_downloader import HuggingFaceSource, RemoteFile
 from license_kit import DatasetTerms, License, WorkOrigin
 from model_downloader import ModelWeights, WeightFormat
 
-from ...licensing import TrainingData
-
 _REPOSITORY: str = "walterzhu/MotionBERT"
 _REVISION: str = "370a9196aa3c89198b134c82476143b01c0fb32c"
 _ORIGIN: WorkOrigin = WorkOrigin(
@@ -45,8 +43,9 @@ def _checkpoint(name: str, folder: str, size_bytes: int, sha256: str) -> ModelWe
             size_bytes=size_bytes,
         ),
         weight_format=WeightFormat.PICKLE,
-        license=TrainingData.licensing(License.APACHE_2_0.definition, _DATASETS),
+        weights_license=License.APACHE_2_0,
         origin=_ORIGIN,
+        training_datasets=_DATASETS,
     )
 
 

@@ -1,9 +1,9 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from dictconfig_handler import DictConfigHandler
-from hugging_face_account import Credential, HubConfig
-from license_kit import LicenseExpression, UsePolicy, UsePolicyConfig
+from license_kit import UsePolicy
+from model_downloader import ModelDownloader
 from omegaconf import DictConfig, OmegaConf
 
 from .models.bottom_up.settings import BottomUpSettings
@@ -11,9 +11,6 @@ from .models.lifting.settings import LifterSettings
 from .models.top_down.settings import TopDownSettings
 
 if TYPE_CHECKING:
-    from .models.bottom_up import BottomUpPoseEstimator
-    from .models.lifting import PoseLifter
-    from .models.top_down import TopDownPoseEstimator
     from .visualization import PoseVisualizer, PoseVisualizerConfig
 
 
@@ -22,15 +19,16 @@ class PoseConfig:
     """
     One configuration of pose estimation.
 
-    Everything a configuration file states about pose estimation: the estimators, Hub access, the intended use and the
-    drawing of results, each in its own section.
+    Everything a configuration file states about pose estimation: the estimators, the downloader of their weights
+    with its Hub access and intended use, and the drawing of results, each in its own section.
 
     Every section maps one-to-one onto the fields of its dataclass (enums by value, nested dataclasses as nested
     sections); an estimator section names its ``method`` and that method's ``parameters``, as in the presets under
     ``config/<group>/<method>/``, so a Hydra config chooses presets in its defaults list and overrides any field from
     the command line, e.g. ``top_down.parameters.simcc_score_rule=mean`` or
     ``top_down.onnx_runtime.accelerator=tensorrt``. ``from_config`` builds each present section with
-    ``DictConfigHandler``; at least one estimator section is required.
+    ``DictConfigHandler``; at least one estimator section is required. Every estimator loads its weights with the one
+    ``model_downloader``, e.g. ``config.top_down.build(config.model_downloader)``.
 
     Attributes
     ----------
@@ -40,10 +38,10 @@ class PoseConfig:
         RTMO estimator of every person in whole images; None if the config has none.
     lifter : LifterSettings | None
         MotionBERT lifter of 2D tracks to 3D; None if the config has none.
-    hub : HubConfig
-        Token source, endpoint, cache directory and offline mode of every download; never a token.
-    use_policy : UsePolicyConfig | None
-        Intended use checked against the licensing of the weights before anything is downloaded; None checks nothing.
+    model_downloader : ModelDownloader
+        Downloader of every estimator's weights: its ``hub_settings`` (token source, endpoint, cache directory and
+        offline mode, never a token) and the use policy checked against the licensing of the weights before anything
+        is downloaded.
     visualizer : PoseVisualizerConfig | None
         Style and drawing backend of ``build_visualizer``; None if the config draws nothing. Needs the
         ``visualization`` extra.
@@ -57,8 +55,7 @@ class PoseConfig:
     top_down: TopDownSettings | None = None
     bottom_up: BottomUpSettings | None = None
     lifter: LifterSettings | None = None
-    hub: HubConfig = field(default_factory=HubConfig)
-    use_policy: UsePolicyConfig | None = None
+    model_downloader: ModelDownloader = field(default_factory=ModelDownloader)
     visualizer: "PoseVisualizerConfig | None" = None
 
     def __post_init__(self) -> None:
@@ -73,7 +70,7 @@ class PoseConfig:
         top_down_key: str = "top_down",
         bottom_up_key: str = "bottom_up",
         lifter_key: str = "lifter",
-        hub_key: str = "hub",
+        model_downloader_key: str = "model_downloader",
         use_policy_key: str = "use_policy",
         visualizer_key: str = "visualizer",
     ) -> "PoseConfig":
@@ -90,10 +87,11 @@ class PoseConfig:
             Key of the ``BottomUpSettings`` section; absent or ``null`` builds no bottom-up estimator.
         lifter_key : str
             Key of the ``LifterSettings`` section; absent or ``null`` builds no lifter.
-        hub_key : str
-            Key of the ``HubConfig`` section; absent or ``null`` takes the defaults.
+        model_downloader_key : str
+            Key of the ``ModelDownloader`` section, holding ``hub_settings``; absent or ``null`` takes the defaults.
         use_policy_key : str
-            Key of the ``UsePolicyConfig`` section; absent or ``null`` checks no use.
+            Key of the ``license_kit.UsePolicy`` section, the downloader's use policy; absent or ``null`` checks no
+            use.
         visualizer_key : str
             Key of the ``PoseVisualizerConfig`` section; absent or ``null`` draws nothing, ``{}`` takes the defaults.
 
@@ -118,6 +116,14 @@ class PoseConfig:
             visualizer = handler.build_dataclass(
                 visualizer_config.PoseVisualizerConfig, key=visualizer_key, is_empty_allowed=True
             )
+        model_downloader: ModelDownloader = handler.build_dataclass(
+            ModelDownloader, key=model_downloader_key, is_empty_allowed=True
+        )
+        if cls._is_present(cfg, use_policy_key):
+            # A dataclass builder does not build an optional nested section, so the policy has a section of its own.
+            model_downloader = replace(
+                model_downloader, use_policy=handler.build_dataclass(UsePolicy, key=use_policy_key)
+            )
         return cls(
             top_down=handler.build_dataclass(TopDownSettings, key=top_down_key)
             if cls._is_present(cfg, top_down_key)
@@ -128,104 +134,8 @@ class PoseConfig:
             lifter=handler.build_dataclass(LifterSettings, key=lifter_key)
             if cls._is_present(cfg, lifter_key)
             else None,
-            hub=handler.build_dataclass(HubConfig, key=hub_key, is_empty_allowed=True),
-            use_policy=handler.build_dataclass(UsePolicyConfig, key=use_policy_key)
-            if cls._is_present(cfg, use_policy_key)
-            else None,
+            model_downloader=model_downloader,
             visualizer=visualizer,
-        )
-
-    def build_top_down(
-        self, *, credential: Credential | None = None, licensing: LicenseExpression | None = None
-    ) -> "TopDownPoseEstimator":
-        """
-        Load the top-down estimator, after checking the use policy, as ``TopDownSettings.build`` does.
-
-        Parameters
-        ----------
-        credential : Credential | None
-            Credential replacing the configured token source; None takes ``hub.credential``.
-        licensing : LicenseExpression | None
-            Licensing of local weights; None looks catalog weights up in ``PoseWeightsCatalog``.
-
-        Returns
-        -------
-        TopDownPoseEstimator
-            Loaded estimator.
-
-        Raises
-        ------
-        ValueError
-            If the configuration has no top-down section.
-        license_kit.UseRestrictionError
-            If the licensing does not permit the intended use.
-        """
-        if self.top_down is None:
-            raise ValueError("The configuration has no top-down section.")
-        return self.top_down.build(
-            hub_settings=self.hub.to_settings(credential), use_policy=self._policy(), licensing=licensing
-        )
-
-    def build_bottom_up(
-        self, *, credential: Credential | None = None, licensing: LicenseExpression | None = None
-    ) -> "BottomUpPoseEstimator":
-        """
-        Load the bottom-up estimator, after checking the use policy, as ``BottomUpSettings.build`` does.
-
-        Parameters
-        ----------
-        credential : Credential | None
-            Credential replacing the configured token source; None takes ``hub.credential``.
-        licensing : LicenseExpression | None
-            Licensing of local weights; None looks catalog weights up in ``PoseWeightsCatalog``.
-
-        Returns
-        -------
-        BottomUpPoseEstimator
-            Loaded estimator.
-
-        Raises
-        ------
-        ValueError
-            If the configuration has no bottom-up section.
-        license_kit.UseRestrictionError
-            If the licensing does not permit the intended use.
-        """
-        if self.bottom_up is None:
-            raise ValueError("The configuration has no bottom-up section.")
-        return self.bottom_up.build(
-            hub_settings=self.hub.to_settings(credential), use_policy=self._policy(), licensing=licensing
-        )
-
-    def build_lifter(
-        self, *, credential: Credential | None = None, licensing: LicenseExpression | None = None
-    ) -> "PoseLifter":
-        """
-        Load the lifter, after checking the use policy, as ``LifterSettings.build`` does.
-
-        Parameters
-        ----------
-        credential : Credential | None
-            Credential replacing the configured token source; None takes ``hub.credential``.
-        licensing : LicenseExpression | None
-            Licensing of local weights; None looks catalog weights up in ``PoseWeightsCatalog``.
-
-        Returns
-        -------
-        PoseLifter
-            Loaded lifter.
-
-        Raises
-        ------
-        ValueError
-            If the configuration has no lifter section.
-        license_kit.UseRestrictionError
-            If the licensing does not permit the intended use.
-        """
-        if self.lifter is None:
-            raise ValueError("The configuration has no lifter section.")
-        return self.lifter.build(
-            hub_settings=self.hub.to_settings(credential), use_policy=self._policy(), licensing=licensing
         )
 
     def build_visualizer(self) -> "PoseVisualizer":
@@ -245,9 +155,6 @@ class PoseConfig:
         if self.visualizer is None:
             raise ValueError("The configuration has no visualizer section.")
         return self.visualizer.build()
-
-    def _policy(self) -> UsePolicy | None:
-        return None if self.use_policy is None else self.use_policy.to_policy()
 
     @staticmethod
     def _is_present(cfg: DictConfig, key: str) -> bool:

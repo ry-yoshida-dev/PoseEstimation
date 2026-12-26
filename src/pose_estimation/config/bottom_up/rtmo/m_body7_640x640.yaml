@@ -2,9 +2,9 @@ bottom_up:
   method: rtmo
   parameters:
     score_threshold: 0.1
-    nms_score_threshold: 0.05
     fill_value: 114.0
   weights: rtmo-m-body7-640x640
+  weights_license: null
   layout: coco_17
   input_width: 640
   input_height: 640

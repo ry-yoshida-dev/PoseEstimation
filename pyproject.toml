@@ -19,10 +19,10 @@ classifiers = [
 ]
 dependencies = [
     "numpy>=2.2",
-    "array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git@9000dfb88da405c2bff976895afdfff6a76096b4",
-    "cartesian-axis-3d @ git+https://github.com/ry-yoshida-dev/CartesianAxis3D.git",
-    "geometry @ git+https://github.com/ry-yoshida-dev/Geometry.git@v0.2.1",
-    "units @ git+https://github.com/ry-yoshida-dev/Units.git",
+    "array-type>=0.1.0",
+    "cartesian-axis-3d>=0.0.1",
+    "geometry>=0.2.1",
+    "units>=0.1.0",
 ]
 
 [project.scripts]
@@ -35,8 +35,8 @@ Homepage = "https://github.com/ry-yoshida-dev/PoseEstimation"
 [project.optional-dependencies]
 # Drawing pulls in Pillow and OpenCV, so it is opt-in: the keypoint and pose layer stays NumPy-only.
 visualization = [
-    "image-drawing @ git+https://github.com/ry-yoshida-dev/ImageDrawing.git",
-    "color @ git+https://github.com/ry-yoshida-dev/Color.git",
+    "image-drawing>=0.1.1",
+    "color>=0.1.1",
     "pillow>=10.1",
 ]
 # Estimators run models through InferenceEngine (PyTorch), download and check weights with ModelDownloader, and crop
@@ -48,20 +48,20 @@ estimation = [
     "pyyaml>=6.0",
     "opencv-contrib-python>=4.9",
     "pillow>=10.1",
-    "dataclass-initializer @ git+https://github.com/ry-yoshida-dev/DataclassInitializer.git",
-    "dictconfig-handler @ git+https://github.com/ry-yoshida-dev/DictConfigHandler.git",
+    "dataclass-initializer>=0.2.0",
+    "dictconfig-handler>=0.2.0",
     "omegaconf>=2.3",
-    "file-downloader @ git+https://github.com/ry-yoshida-dev/FileDownloader.git",
-    "hugging-face-account @ git+https://github.com/ry-yoshida-dev/HuggingFaceAccount.git",
-    "image-container @ git+https://github.com/ry-yoshida-dev/ImageContainer.git",
-    "inference-engine @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git",
-    "license-kit @ git+https://github.com/ry-yoshida-dev/License.git",
-    "model-downloader @ git+https://github.com/ry-yoshida-dev/ModelDownloader.git",
+    "file-downloader>=0.2.0",
+    "hugging-face-account>=0.2.0",
+    "image-container>=0.0.1",
+    "inference-engine>=0.1.0",
+    "license-kit>=0.3.0",
+    "model-downloader>=0.2.0",
 ]
 # The RTMPose, RTMW, DWPose and RTMO graphs run in ONNX Runtime; install onnxruntime-gpu instead for CUDA and TensorRT.
 onnx = [
     "pose-estimation[estimation]",
-    "inference-engine[onnx] @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git",
+    "inference-engine[onnx]>=0.1.0",
 ]
 dev = [
     "pose-estimation[visualization,onnx]",
@@ -119,4 +119,25 @@ convention = "numpy"
 
 [tool.uv]
 exclude-newer = "7 days"
+exclude-newer-package = {array-type = false, cartesian-axis-3d = false, color = false, dataclass-initializer = false, dictconfig-handler = false, file-downloader = false, geometry = false, handedness-rotation = false, hugging-face-account = false, image-container = false, image-drawing = false, inference-engine = false, license-kit = false, model-downloader = false, rotation = false, units = false}
+
+[[tool.uv.index]]
+name = "ry-yoshida-dev"
+url = "https://ry-yoshida-dev.github.io/python-index/simple/"
+
+[tool.uv.sources]
+array-type = {index = "ry-yoshida-dev"}
+cartesian-axis-3d = {index = "ry-yoshida-dev"}
+color = {index = "ry-yoshida-dev"}
+dataclass-initializer = {index = "ry-yoshida-dev"}
+dictconfig-handler = {index = "ry-yoshida-dev"}
+geometry = {index = "ry-yoshida-dev"}
+image-container = {index = "ry-yoshida-dev"}
+image-drawing = {index = "ry-yoshida-dev"}
+inference-engine = {index = "ry-yoshida-dev"}
+units = {index = "ry-yoshida-dev"}
+file-downloader = {index = "ry-yoshida-dev"}
+hugging-face-account = {index = "ry-yoshida-dev"}
+license-kit = {index = "ry-yoshida-dev"}
+model-downloader = {index = "ry-yoshida-dev"}
 
