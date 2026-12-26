@@ -31,13 +31,6 @@ class MpiiKeypoint(IntEnum):
     LEFT_WRIST = 15
 
 
-# fmt: off
-_OKS_SIGMAS: tuple[float, ...] = (
-    0.089, 0.083, 0.107, 0.107, 0.083, 0.089, 0.026, 0.026, 0.026, 0.026,
-    0.062, 0.072, 0.179, 0.179, 0.072, 0.062,
-)
-# fmt: on
-
 MPII_16: KeypointLayout = KeypointLayout(
     name="mpii_16",
     keypoint_type=MpiiKeypoint,
@@ -88,7 +81,5 @@ MPII_16: KeypointLayout = KeypointLayout(
             keypoints=(MpiiKeypoint.RIGHT_HIP, MpiiKeypoint.RIGHT_KNEE, MpiiKeypoint.RIGHT_ANKLE)
         ),
     },
-    # mmpose ships these for OKS-based tooling; MPII itself is evaluated with PCKh, not OKS.
-    oks_sigmas=_OKS_SIGMAS,
-    reference="mmpose configs/_base_/datasets/mpii.py (keypoint order, skeleton_info, sigmas)",
+    reference="mmpose configs/_base_/datasets/mpii.py (keypoint order, skeleton_info)",
 )

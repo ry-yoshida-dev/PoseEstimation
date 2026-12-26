@@ -21,7 +21,7 @@ from .side import Side
 @dataclass(frozen=True, eq=False)
 class KeypointLayout:
     """
-    Keypoint order, names, sides, skeleton, body parts and OKS sigmas of one pose format.
+    Keypoint order, names, sides, skeleton and body parts of one pose format.
 
     The order comes from an ``IntEnum`` whose member values are the keypoint indices (``CocoKeypoint.RIGHT_ELBOW
     == 8``), so code that knows the format indexes arrays type-safely, while generic code, conversions and
@@ -41,15 +41,13 @@ class KeypointLayout:
         Skeleton edges, each listed once in either direction.
     groups : Mapping[BodyPart, KeypointGroup]
         Body parts the format can express.
-    oks_sigmas : tuple[float, ...] | None
-        Per-keypoint sigmas of the Object Keypoint Similarity, or None when the format defines none.
     reference : str
-        Where the order, skeleton and sigmas come from.
+        Where the order and skeleton come from.
 
     Raises
     ------
     ValueError
-        If the enum, names, edges, groups or sigmas are inconsistent.
+        If the enum, names, edges or groups are inconsistent.
     TypeError
         If an edge or group uses members of another layout's enum.
     """
@@ -58,7 +56,6 @@ class KeypointLayout:
     keypoint_type: type[IntEnum]
     edges: tuple[Edge, ...]
     groups: Mapping[BodyPart, KeypointGroup]
-    oks_sigmas: tuple[float, ...] | None = None
     reference: str = ""
     _keypoints: tuple[IntEnum, ...] = field(init=False, repr=False)
     _index_by_name: Mapping[str, int] = field(init=False, repr=False)
@@ -77,7 +74,6 @@ class KeypointLayout:
         flip_permutation: IndexArray = self._derive_flip_permutation(names, index_by_name)
         edge_indices: IndexArray = self._validate_edges(len(keypoints))
         group_indices: dict[BodyPart, IndexArray] = self._resolve_groups()
-        self._validate_sigmas(len(keypoints))
         object.__setattr__(self, "groups", MappingProxyType(dict(self.groups)))
         object.__setattr__(self, "_keypoints", keypoints)
         object.__setattr__(self, "_index_by_name", MappingProxyType(index_by_name))
@@ -148,14 +144,6 @@ class KeypointLayout:
             return resolved[part]
 
         return {part: ReadOnlyArray.of(np.asarray(sorted(resolve(part, ())), dtype=np.intp)) for part in self.groups}
-
-    def _validate_sigmas(self, size: int) -> None:
-        if self.oks_sigmas is None:
-            return
-        if len(self.oks_sigmas) != size:
-            raise ValueError(f"Layout {self.name!r} has {size} keypoints but {len(self.oks_sigmas)} OKS sigmas.")
-        if not all(np.isfinite(sigma) and sigma > 0 for sigma in self.oks_sigmas):
-            raise ValueError(f"OKS sigmas of layout {self.name!r} must be positive and finite.")
 
     def __len__(self) -> int:
         return len(self._keypoints)

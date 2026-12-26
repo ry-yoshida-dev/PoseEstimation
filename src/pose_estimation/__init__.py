@@ -44,7 +44,6 @@ from .keypoints import (
     StandardLayout,
     WholeBodyKeypoint,
 )
-from .metrics import ObjectKeypointSimilarity
 from .poses import (
     CoordinateSpace,
     ImageCoordinateSpace,
@@ -270,7 +269,6 @@ __all__ = [
     "MpiiKeypoint",
     "OPENPOSE_BODY_25",
     "POSE_WEIGHTS",
-    "ObjectKeypointSimilarity",
     "OnnxAccelerator",
     "OnnxRuntimeOptions",
     "PartScale",

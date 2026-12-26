@@ -89,18 +89,6 @@ class FaceKeypoint(IntEnum):
     RIGHT_INNER_LOWER_LIP = 67
 
 
-# fmt: off
-_OKS_SIGMAS: tuple[float, ...] = (
-    0.042, 0.043, 0.044, 0.043, 0.04, 0.035, 0.031, 0.025, 0.02, 0.023,
-    0.029, 0.032, 0.037, 0.038, 0.043, 0.041, 0.045, 0.013, 0.012, 0.011,
-    0.011, 0.012, 0.012, 0.011, 0.011, 0.013, 0.015, 0.009, 0.007, 0.007,
-    0.007, 0.012, 0.009, 0.008, 0.016, 0.01, 0.017, 0.011, 0.009, 0.011,
-    0.009, 0.007, 0.013, 0.008, 0.011, 0.012, 0.01, 0.034, 0.008, 0.008,
-    0.009, 0.008, 0.008, 0.007, 0.01, 0.008, 0.009, 0.009, 0.009, 0.007,
-    0.007, 0.008, 0.011, 0.008, 0.008, 0.008, 0.01, 0.008,
-)
-# fmt: on
-
 FACE_68: KeypointLayout = KeypointLayout(
     name="face_68",
     keypoint_type=FaceKeypoint,
@@ -192,9 +180,8 @@ FACE_68: KeypointLayout = KeypointLayout(
         BodyPart.LEFT_EYE: KeypointGroup(keypoints=tuple(FaceKeypoint)[42:48]),
         BodyPart.MOUTH: KeypointGroup(keypoints=tuple(FaceKeypoint)[48:68]),
     },
-    oks_sigmas=_OKS_SIGMAS,
     reference=(
-        "mmpose configs/_base_/datasets/coco_wholebody_face.py (keypoint order, swap pairs, sigmas); "
+        "mmpose configs/_base_/datasets/coco_wholebody_face.py (keypoint order, swap pairs); "
         + "edges defined by this package"
     ),
 )

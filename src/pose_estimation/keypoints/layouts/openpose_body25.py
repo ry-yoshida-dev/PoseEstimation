@@ -121,6 +121,6 @@ OPENPOSE_BODY_25: KeypointLayout = KeypointLayout(
     },
     reference=(
         "OpenPose doc/02_output.md (POSE_BODY_25_BODY_PARTS order) and "
-        + "include/openpose/pose/poseParametersRender.hpp (POSE_BODY_25_PAIRS_RENDER_GPU); no sigmas"
+        + "include/openpose/pose/poseParametersRender.hpp (POSE_BODY_25_PAIRS_RENDER_GPU)"
     ),
 )

@@ -34,13 +34,6 @@ class CocoKeypoint(IntEnum):
     RIGHT_ANKLE = 16
 
 
-# fmt: off
-_OKS_SIGMAS: tuple[float, ...] = (
-    0.026, 0.025, 0.025, 0.035, 0.035, 0.079, 0.079, 0.072, 0.072, 0.062,
-    0.062, 0.107, 0.107, 0.087, 0.087, 0.089, 0.089,
-)
-# fmt: on
-
 COCO_17: KeypointLayout = KeypointLayout(
     name="coco_17",
     keypoint_type=CocoKeypoint,
@@ -101,6 +94,5 @@ COCO_17: KeypointLayout = KeypointLayout(
             keypoints=(CocoKeypoint.RIGHT_HIP, CocoKeypoint.RIGHT_KNEE, CocoKeypoint.RIGHT_ANKLE)
         ),
     },
-    oks_sigmas=_OKS_SIGMAS,
-    reference="mmpose configs/_base_/datasets/coco.py (keypoint order, skeleton_info, sigmas)",
+    reference="mmpose configs/_base_/datasets/coco.py (keypoint order, skeleton_info)",
 )

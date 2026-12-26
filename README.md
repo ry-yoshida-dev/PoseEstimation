@@ -10,16 +10,16 @@ RTMW and DWPose, one-stage RTMO and MotionBERT 3D lifting, with the reference pr
 the OpenCV crop sampler; the default PyTorch sampler matches `cv2.warpAffine` within one gray level), batched end to
 end and device-resident on request. The core needs NumPy only; drawing and estimation are optional extras.
 
-| Layout | Enum | Keypoints | Body parts | OKS sigmas | Source |
-| ------ | ---- | --------- | ---------- | ---------- | ------ |
-| `COCO_17` | `CocoKeypoint` | 17 | body, arms, legs, head, torso | yes | mmpose `coco.py` |
-| `COCO_WHOLEBODY_133` | `WholeBodyKeypoint` | 133: body, feet, face, both hands | body parts, feet, hands, face contours | yes | mmpose `coco_wholebody.py` |
-| `HALPE_26` | `HalpeKeypoint` | 26: COCO, head, neck, hip, feet | body parts, feet | yes | mmpose `halpe26.py` |
-| `MPII_16` | `MpiiKeypoint` | 16 | body, arms, legs, head, torso | mmpose's | mmpose `mpii.py` |
-| `HUMAN36M_17` | `Human36mKeypoint` | 17, the 3D lifter skeleton | body, arms, legs, head, torso | no | mmpose `h36m.py` |
-| `OPENPOSE_BODY_25` | `Body25Keypoint` | 25: COCO, neck, mid-hip, feet | body parts, feet | no | OpenPose `02_output.md` |
-| `HAND_21` | `HandKeypoint` | 21: wrist and four points per finger | hand, fingers | yes | mmpose `coco_wholebody_hand.py` |
-| `FACE_68` | `FaceKeypoint` | 68 iBUG facial landmarks | face contours | yes | mmpose `coco_wholebody_face.py` |
+| Layout | Enum | Keypoints | Body parts | Source |
+| ------ | ---- | --------- | ---------- | ------ |
+| `COCO_17` | `CocoKeypoint` | 17 | body, arms, legs, head, torso | mmpose `coco.py` |
+| `COCO_WHOLEBODY_133` | `WholeBodyKeypoint` | 133: body, feet, face, both hands | body parts, feet, hands, face contours | mmpose `coco_wholebody.py` |
+| `HALPE_26` | `HalpeKeypoint` | 26: COCO, head, neck, hip, feet | body parts, feet | mmpose `halpe26.py` |
+| `MPII_16` | `MpiiKeypoint` | 16 | body, arms, legs, head, torso | mmpose `mpii.py` |
+| `HUMAN36M_17` | `Human36mKeypoint` | 17, the 3D lifter skeleton | body, arms, legs, head, torso | mmpose `h36m.py` |
+| `OPENPOSE_BODY_25` | `Body25Keypoint` | 25: COCO, neck, mid-hip, feet | body parts, feet | OpenPose `02_output.md` |
+| `HAND_21` | `HandKeypoint` | 21: wrist and four points per finger | hand, fingers | mmpose `coco_wholebody_hand.py` |
+| `FACE_68` | `FaceKeypoint` | 68 iBUG facial landmarks | face contours | mmpose `coco_wholebody_face.py` |
 
 Left and right are always the subject's own, as in COCO, including the face landmarks and hands. Sides and
 left-right flip pairs are derived from the keypoint names (`left_*` mirrors `right_*`), never written as separate
@@ -39,7 +39,7 @@ pip install pose-estimation --extra-index-url https://ry-yoshida-dev.github.io/p
 From a checkout, with the same index:
 
 ```bash
-pip install .                   # keypoints, poses, conversion and metrics
+pip install .                   # keypoints, poses and conversion
 pip install ".[visualization]"  # plus PoseVisualizer (Pillow and OpenCV through ImageDrawing)
 pip install ".[estimation]"     # plus the estimators run by PyTorch (ViTPose, MotionBERT)
 pip install ".[onnx]"           # plus ONNX Runtime for RTMPose, RTMW, DWPose and RTMO (use onnxruntime-gpu for CUDA/TensorRT)

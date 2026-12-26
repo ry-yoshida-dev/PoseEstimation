@@ -27,14 +27,12 @@ def toy_layout(
     keypoint_type: type[IntEnum] = Toy,
     edges: tuple[Edge, ...] = (Edge(0, 1), Edge(0, 2)),
     groups: dict[BodyPart, KeypointGroup] | None = None,
-    oks_sigmas: tuple[float, ...] | None = None,
 ) -> KeypointLayout:
     return KeypointLayout(
         name="toy",
         keypoint_type=keypoint_type,
         edges=edges,
         groups={} if groups is None else groups,
-        oks_sigmas=oks_sigmas,
     )
 
 
@@ -124,12 +122,6 @@ def test_nested_groups_resolve_to_sorted_unions() -> None:
     assert layout.indices_of(BodyPart.BODY).tolist() == [0, 1, 2]
     assert layout.indices_of(BodyPart.HEAD).tolist() == [0, 1]
     assert layout.parts == (BodyPart.BODY, BodyPart.HEAD)
-
-
-@pytest.mark.parametrize(("sigmas", "message"), [((0.1,), "OKS sigmas"), ((0.1, 0.1, 0.0), "positive")])
-def test_invalid_sigmas_are_rejected(sigmas: tuple[float, ...], message: str) -> None:
-    with pytest.raises(ValueError, match=message):
-        toy_layout(oks_sigmas=sigmas)
 
 
 def test_keypoint_lookup() -> None:

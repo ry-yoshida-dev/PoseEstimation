@@ -41,14 +41,6 @@ class HandKeypoint(IntEnum):
     LITTLE_FINGER_TIP = 20
 
 
-# fmt: off
-_OKS_SIGMAS: tuple[float, ...] = (
-    0.029, 0.022, 0.035, 0.037, 0.047, 0.026, 0.025, 0.024, 0.035, 0.018,
-    0.024, 0.022, 0.026, 0.017, 0.021, 0.021, 0.032, 0.02, 0.019, 0.022,
-    0.031,
-)
-# fmt: on
-
 HAND_21: KeypointLayout = KeypointLayout(
     name="hand_21",
     keypoint_type=HandKeypoint,
@@ -121,6 +113,5 @@ HAND_21: KeypointLayout = KeypointLayout(
             )
         ),
     },
-    oks_sigmas=_OKS_SIGMAS,
-    reference="mmpose configs/_base_/datasets/coco_wholebody_hand.py (keypoint order, skeleton_info, sigmas)",
+    reference="mmpose configs/_base_/datasets/coco_wholebody_hand.py (keypoint order, skeleton_info)",
 )

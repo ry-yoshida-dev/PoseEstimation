@@ -89,5 +89,5 @@ HUMAN36M_17: KeypointLayout = KeypointLayout(
             keypoints=(Human36mKeypoint.RIGHT_HIP, Human36mKeypoint.RIGHT_KNEE, Human36mKeypoint.RIGHT_FOOT)
         ),
     },
-    reference="mmpose configs/_base_/datasets/h36m.py (keypoint order, skeleton_info; no sigmas)",
+    reference="mmpose configs/_base_/datasets/h36m.py (keypoint order, skeleton_info)",
 )

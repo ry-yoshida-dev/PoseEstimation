@@ -44,14 +44,6 @@ class HalpeKeypoint(IntEnum):
     RIGHT_HEEL = 25
 
 
-# fmt: off
-_OKS_SIGMAS: tuple[float, ...] = (
-    0.026, 0.025, 0.025, 0.035, 0.035, 0.079, 0.079, 0.072, 0.072, 0.062,
-    0.062, 0.107, 0.107, 0.087, 0.087, 0.089, 0.089, 0.026, 0.026, 0.066,
-    0.079, 0.079, 0.079, 0.079, 0.079, 0.079,
-)
-# fmt: on
-
 HALPE_26: KeypointLayout = KeypointLayout(
     name="halpe_26",
     keypoint_type=HalpeKeypoint,
@@ -130,6 +122,5 @@ HALPE_26: KeypointLayout = KeypointLayout(
             keypoints=(HalpeKeypoint.RIGHT_BIG_TOE, HalpeKeypoint.RIGHT_SMALL_TOE, HalpeKeypoint.RIGHT_HEEL)
         ),
     },
-    oks_sigmas=_OKS_SIGMAS,
-    reference="mmpose configs/_base_/datasets/halpe26.py (keypoint order, skeleton_info, sigmas)",
+    reference="mmpose configs/_base_/datasets/halpe26.py (keypoint order, skeleton_info)",
 )

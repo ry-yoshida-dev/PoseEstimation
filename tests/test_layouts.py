@@ -141,7 +141,6 @@ def test_layout_matches_mmpose(standard: StandardLayout) -> None:
         assert layout.names == reference.names
     assert {frozenset(pair) for pair in layout.flip_pairs} == undirected(reference.swaps)
     assert undirected(reference.links) <= undirected(layout.edge_indices)
-    assert layout.oks_sigmas == (reference.sigmas or None)
 
 
 def test_whole_body_adds_only_face_edges_to_mmpose() -> None:
@@ -159,7 +158,6 @@ def test_openpose_body25_matches_openpose() -> None:
         expected.append(prefix + re.sub(r"(?<!^)(?=[A-Z])", "_", stem).lower())
     assert OPENPOSE_BODY_25.names == tuple(expected)
     assert undirected(OPENPOSE_BODY_25.edge_indices) == undirected(OPENPOSE_BODY_25_PAIRS)
-    assert OPENPOSE_BODY_25.oks_sigmas is None
 
 
 def test_whole_body_blocks_repeat_face_and_hand_layouts() -> None:
@@ -175,9 +173,6 @@ def test_whole_body_blocks_repeat_face_and_hand_layouts() -> None:
     assert names[23:91] == FACE_68.names
     assert names[91:112] == tuple("left_hand_" + name for name in HAND_21.names)
     assert names[112:133] == tuple("right_hand_" + name for name in HAND_21.names)
-    assert COCO_WHOLEBODY_133.oks_sigmas is not None
-    assert COCO_WHOLEBODY_133.oks_sigmas[23:91] == FACE_68.oks_sigmas
-    assert COCO_WHOLEBODY_133.oks_sigmas[91:112] == HAND_21.oks_sigmas
 
 
 def test_halpe_feet_alternate_sides() -> None:

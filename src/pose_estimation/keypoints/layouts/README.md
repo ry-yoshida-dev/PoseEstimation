@@ -2,7 +2,7 @@
 
 ## Overview
 
-Each module defines one format's keypoint enum and its `KeypointLayout`. Orders, skeletons and sigmas are copied
+Each module defines one format's keypoint enum and its `KeypointLayout`. Orders and skeletons are copied
 from mmpose's dataset configs and OpenPose's documentation, named in each layout's `reference`; tests compare them
 against those sources.
 

@@ -8,10 +8,9 @@ The package root re-exports the public API of the sub-packages below. Visualizat
 
 | Component | Description |
 | --------- | ----------- |
-| [keypoints/](keypoints/README.md) | Keypoint layouts: order, names, sides, skeleton edges, body parts and OKS sigmas. |
+| [keypoints/](keypoints/README.md) | Keypoint layouts: order, names, sides, skeleton edges and body parts. |
 | [poses/](poses/README.md) | Validated pose containers and the coordinate spaces they are expressed in. |
 | [conversion/](conversion/README.md) | Data-defined conversion of poses between layouts, with ready-made conversions. |
-| [metrics/](metrics/README.md) | Object Keypoint Similarity. |
 | [visualization/](visualization/README.md) | Resolution-independent pose drawing; needs the `visualization` extra. |
 | [models/](models/README.md) | Top-down (ViTPose, RTMPose, RTMW, DWPose), bottom-up (RTMO) and lifting (MotionBERT) models, their methods, parameters and settings. |
 | [runtime/](runtime/README.md) | Runtime checks and graph loading, through `ModelDownloader`, shared by the models. |
