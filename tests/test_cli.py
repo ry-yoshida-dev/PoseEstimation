@@ -1,0 +1,173 @@
+import io
+import json
+from pathlib import Path
+from typing import cast
+
+import numpy as np
+import pytest
+from array_type import FloatArray
+from PIL import Image
+from test_bottom_up_estimator import make_estimator as bottom_up_estimator
+from test_top_down_estimator import make_estimator as top_down_estimator
+
+from pose_estimation import COCO_17
+from pose_estimation.cli import EstimateCommand
+from pose_estimation.models.bottom_up import BottomUpPoseEstimator
+from pose_estimation.models.top_down import TopDownPoseEstimator
+from pose_estimation.pose_config import PoseConfig
+
+
+def _top_down(_: PoseConfig, **__: object) -> TopDownPoseEstimator:
+    return top_down_estimator()
+
+
+def _bottom_up(_: PoseConfig, **__: object) -> BottomUpPoseEstimator:
+    return bottom_up_estimator()
+
+
+def _read(path: Path) -> dict[str, object]:
+    document: object = json.loads(path.read_text(encoding="utf-8"))
+    assert isinstance(document, dict)
+    return cast(dict[str, object], document)
+
+
+def _persons(document: dict[str, object]) -> list[dict[str, object]]:
+    persons: object = document["persons"]
+    assert isinstance(persons, list)
+    return cast(list[dict[str, object]], persons)
+
+
+def _scene(directory: Path) -> Path:
+    images: Path = directory / "images"
+    images.mkdir()
+    pixels: np.ndarray = np.zeros((240, 320, 3), dtype=np.uint8)
+    pixels[70, 40] = 255
+    Image.fromarray(pixels).save(images / "street.png")
+    (images / "notes.txt").write_text("not an image", encoding="utf-8")
+    boxes: Path = directory / "boxes"
+    boxes.mkdir()
+    document: dict[str, object] = {
+        "box_format": "xywh",
+        "detections": [
+            {"class_name": "person", "confidence": 0.9, "box": [10.0, 20.0, 96.0, 128.0]},
+            {"class_name": "car", "confidence": 0.95, "box": [0.0, 0.0, 50.0, 50.0]},
+            {"class_name": "person", "confidence": 0.1, "box": [0.0, 0.0, 50.0, 50.0]},
+        ],
+    }
+    (boxes / "street.json").write_text(json.dumps(document), encoding="utf-8")
+    return images
+
+
+def test_presets_are_listed() -> None:
+    output: io.StringIO = io.StringIO()
+    EstimateCommand.run(["--list-presets"], output, io.StringIO())
+    names: list[str] = output.getvalue().split()
+    assert "top_down/rtmpose/m_body7_256x192" in names
+    assert "bottom_up/rtmo/s_body7_640x640" in names
+    assert "top_down/vitpose/base_simple" in names
+    assert not any(name.startswith("lifting/") for name in names)
+
+
+def test_top_down_estimation_writes_poses_and_drawings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(PoseConfig, "build_top_down", _top_down)
+    images: Path = _scene(tmp_path)
+    output: io.StringIO = io.StringIO()
+    EstimateCommand.run(
+        [
+            str(images),
+            "--preset",
+            "top_down/rtmpose/m_body7_256x192",
+            "--boxes-directory",
+            str(tmp_path / "boxes"),
+            "--min-box-score",
+            "0.5",
+            "--output-directory",
+            str(tmp_path / "poses"),
+            "--drawing-directory",
+            str(tmp_path / "drawings"),
+        ],
+        output,
+        io.StringIO(),
+    )
+    document: dict[str, object] = _read(tmp_path / "poses" / "street.json")
+    assert document["box_format"] == "xyxy"
+    assert document["layout"] == COCO_17.name
+    assert document["keypoint_names"] == list(COCO_17.names)
+    persons: list[dict[str, object]] = _persons(document)
+    assert len(persons) == 1
+    person: dict[str, object] = persons[0]
+    assert person["box"] == [10.0, 20.0, 106.0, 148.0]
+    assert person["score"] == 0.9
+    keypoints: FloatArray = np.asarray(person["keypoints"], dtype=np.float64)
+    np.testing.assert_allclose(keypoints, np.tile([40.0, 70.0], (17, 1)), atol=0.5)
+    assert (tmp_path / "drawings" / "street.png").is_file()
+    assert output.getvalue() == f"{images / 'street.png'}: 1 persons\n"
+
+
+def test_bottom_up_estimation_needs_no_boxes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(PoseConfig, "build_bottom_up", _bottom_up)
+    images: Path = _scene(tmp_path)
+    EstimateCommand.run(
+        [
+            str(images / "street.png"),
+            "--preset",
+            "bottom_up/rtmo/s_body7_640x640",
+            "--output-directory",
+            str(tmp_path / "out"),
+        ],
+        io.StringIO(),
+        io.StringIO(),
+    )
+    assert len(_persons(_read(tmp_path / "out" / "street.json"))) == 1
+
+
+def test_config_files_choose_the_estimator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(PoseConfig, "build_bottom_up", _bottom_up)
+    images: Path = _scene(tmp_path)
+    config: Path = tmp_path / "pose.yaml"
+    config.write_text(
+        "bottom_up:\n  weights: rtmo-s-body7-640x640\n  runtime: onnx\nvisualizer:\n  style:\n    is_box_drawn: true\n",
+        encoding="utf-8",
+    )
+    EstimateCommand.run(
+        [
+            str(images),
+            "--config",
+            str(config),
+            "--output-directory",
+            str(tmp_path / "out"),
+            "--drawing-directory",
+            str(tmp_path / "drawn"),
+        ],
+        io.StringIO(),
+        io.StringIO(),
+    )
+    assert (tmp_path / "drawn" / "street.png").is_file()
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["image.png", "--output-directory", "out"],
+        ["image.png", "--preset", "top_down/rtmpose/m_body7_256x192", "--output-directory", "out"],
+        ["image.png", "--preset", "lifting/motionbert/h36m", "--output-directory", "out"],
+        ["image.png", "--preset", "bottom_up/rtmo/s_body7_640x640", "--flip-test", "--output-directory", "out"],
+        ["image.png", "--preset", "bottom_up/rtmo/s_body7_640x640"],
+        [
+            "image.png",
+            "--preset",
+            "bottom_up/rtmo/s_body7_640x640",
+            "--images-per-batch",
+            "0",
+            "--output-directory",
+            "out",
+        ],
+    ],
+)
+def test_invalid_arguments_exit_before_loading(tmp_path: Path, arguments: list[str]) -> None:
+    Image.fromarray(np.zeros((8, 8, 3), dtype=np.uint8)).save(tmp_path / "image.png")
+    located: list[str] = [
+        str(tmp_path / argument) if argument in {"image.png", "out"} else argument for argument in arguments
+    ]
+    with pytest.raises(SystemExit):
+        EstimateCommand.run(located, io.StringIO(), io.StringIO())

@@ -1,3 +1,4 @@
+import importlib
 from typing import TYPE_CHECKING
 
 from .conversion import (
@@ -56,6 +57,73 @@ from .poses import (
 )
 
 if TYPE_CHECKING:
+    from inference_engine import (
+        CoreMLOptions,
+        CudaOptions,
+        Device,
+        OnnxAccelerator,
+        OnnxRuntimeOptions,
+        Precision,
+        RuntimeKind,
+        TensorRTOptions,
+        TritonProtocol,
+    )
+
+    from .cropping import (
+        CropAlignment,
+        CropPlacement,
+        CropSampler,
+        CropSettings,
+    )
+    from .decoding import (
+        HeatmapRefinement,
+        SimccScoreRule,
+    )
+    from .images import (
+        PixelNormalization,
+    )
+    from .licensing import (
+        TrainingData,
+    )
+    from .models.bottom_up import (
+        BottomUpMethod,
+        BottomUpParameters,
+        BottomUpPoseEstimator,
+        BottomUpSettings,
+        RtmoParameters,
+    )
+    from .models.lifting import (
+        LifterMethod,
+        LifterParameters,
+        LifterSettings,
+        LiftingNormalization,
+        MotionBertArchitecture,
+        MotionBertParameters,
+        PoseLifter,
+    )
+    from .models.top_down import (
+        RtmPoseParameters,
+        TopDownMethod,
+        TopDownParameters,
+        TopDownPoseEstimator,
+        TopDownSettings,
+        VitPoseExpert,
+        VitPoseParameters,
+    )
+    from .pose_config import (
+        PoseConfig,
+    )
+    from .preset_catalog import (
+        PresetCatalog,
+    )
+    from .presets import (
+        BOTTOM_UP_PRESETS,
+        LIFTER_PRESETS,
+        TOP_DOWN_PRESETS,
+    )
+    from .tensors import (
+        PoseTensors,
+    )
     from .visualization import (
         DEFAULT_PALETTE,
         BoxShape,
@@ -64,101 +132,193 @@ if TYPE_CHECKING:
         PartScale,
         PersonLabel,
         PoseStyle,
+        PoseStyleConfig,
         PoseVisualizer,
+        PoseVisualizerConfig,
         ReferenceLength,
         SidePalette,
         SizeReference,
         SizeRule,
     )
+    from .weights import (
+        PoseWeightsCatalog,
+    )
 
-# Visualization needs the optional ``visualization`` extra (Pillow and OpenCV through ImageDrawing), so its names
-# are imported on first access: ``import pose_estimation`` stays NumPy-only.
-_VISUALIZATION_NAMES: frozenset[str] = frozenset(
-    {
-        "DEFAULT_PALETTE",
-        "BoxShape",
-        "ColorMode",
-        "ConfidenceOpacity",
-        "PartScale",
-        "PersonLabel",
-        "PoseStyle",
-        "PoseVisualizer",
-        "ReferenceLength",
-        "SidePalette",
-        "SizeReference",
-        "SizeRule",
-    }
-)
+# Visualization needs the ``visualization`` extra and the estimators the ``estimation`` extra (PyTorch,
+# transformers, OpenCV), so their names are imported on first access: ``import pose_estimation`` stays NumPy-only.
+_LAZY_MODULES: dict[str, str] = {
+    "CoreMLOptions": "inference_engine",
+    "CudaOptions": "inference_engine",
+    "Device": "inference_engine",
+    "OnnxAccelerator": "inference_engine",
+    "OnnxRuntimeOptions": "inference_engine",
+    "Precision": "inference_engine",
+    "RuntimeKind": "inference_engine",
+    "TensorRTOptions": "inference_engine",
+    "TritonProtocol": "inference_engine",
+    "BoxShape": ".visualization",
+    "ColorMode": ".visualization",
+    "ConfidenceOpacity": ".visualization",
+    "DEFAULT_PALETTE": ".visualization",
+    "PartScale": ".visualization",
+    "PersonLabel": ".visualization",
+    "PoseStyle": ".visualization",
+    "PoseStyleConfig": ".visualization",
+    "PoseVisualizer": ".visualization",
+    "PoseVisualizerConfig": ".visualization",
+    "ReferenceLength": ".visualization",
+    "SidePalette": ".visualization",
+    "SizeReference": ".visualization",
+    "SizeRule": ".visualization",
+    "RtmPoseParameters": ".models.top_down",
+    "TopDownMethod": ".models.top_down",
+    "TopDownParameters": ".models.top_down",
+    "TopDownPoseEstimator": ".models.top_down",
+    "TopDownSettings": ".models.top_down",
+    "VitPoseExpert": ".models.top_down",
+    "VitPoseParameters": ".models.top_down",
+    "BottomUpMethod": ".models.bottom_up",
+    "BottomUpParameters": ".models.bottom_up",
+    "BottomUpPoseEstimator": ".models.bottom_up",
+    "BottomUpSettings": ".models.bottom_up",
+    "RtmoParameters": ".models.bottom_up",
+    "LifterMethod": ".models.lifting",
+    "LifterParameters": ".models.lifting",
+    "LifterSettings": ".models.lifting",
+    "LiftingNormalization": ".models.lifting",
+    "MotionBertArchitecture": ".models.lifting",
+    "MotionBertParameters": ".models.lifting",
+    "PoseLifter": ".models.lifting",
+    "CropAlignment": ".cropping",
+    "CropPlacement": ".cropping",
+    "CropSampler": ".cropping",
+    "CropSettings": ".cropping",
+    "PixelNormalization": ".images",
+    "HeatmapRefinement": ".decoding",
+    "SimccScoreRule": ".decoding",
+    "PoseTensors": ".tensors",
+    "PoseWeightsCatalog": ".weights",
+    "TrainingData": ".licensing",
+    "PoseConfig": ".pose_config",
+    "PresetCatalog": ".preset_catalog",
+    "BOTTOM_UP_PRESETS": ".presets",
+    "LIFTER_PRESETS": ".presets",
+    "TOP_DOWN_PRESETS": ".presets",
+}
 
 
 def __getattr__(name: str) -> object:
-    if name in _VISUALIZATION_NAMES:
-        from . import visualization
-
-        value: object = getattr(visualization, name)
-        return value
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name: str | None = _LAZY_MODULES.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value: object = getattr(importlib.import_module(module_name, __name__), name)
+    return value
 
 
 __all__ = [
     "BODY25_TO_COCO",
+    "BOTTOM_UP_PRESETS",
+    "Body25Keypoint",
+    "BodyPart",
+    "BottomUpMethod",
+    "BottomUpParameters",
+    "BottomUpPoseEstimator",
+    "BottomUpSettings",
+    "BoxShape",
     "COCO_17",
     "COCO_TO_BODY25",
     "COCO_TO_HUMAN36M",
     "COCO_WHOLEBODY_133",
+    "CocoKeypoint",
+    "ColorMode",
+    "ConfidenceOpacity",
+    "CoordinateSpace",
+    "CoreMLOptions",
+    "CropAlignment",
+    "CropPlacement",
+    "CropSampler",
+    "CropSettings",
+    "CudaOptions",
     "DEFAULT_PALETTE",
+    "DerivedKeypoint",
+    "DerivedScorePolicy",
+    "Device",
+    "Edge",
+    "EdgeSidePolicy",
     "FACE_68",
+    "FaceKeypoint",
     "HALPE_26",
     "HALPE_TO_BODY25",
     "HALPE_TO_COCO",
     "HAND_21",
     "HUMAN36M_17",
-    "MPII_16",
-    "OPENPOSE_BODY_25",
-    "WHOLEBODY_TO_BODY25",
-    "WHOLEBODY_TO_COCO",
-    "WHOLEBODY_TO_FACE",
-    "WHOLEBODY_TO_LEFT_HAND",
-    "WHOLEBODY_TO_RIGHT_HAND",
-    "Body25Keypoint",
-    "BodyPart",
-    "BoxShape",
-    "CocoKeypoint",
-    "ColorMode",
-    "ConfidenceOpacity",
-    "CoordinateSpace",
-    "DerivedKeypoint",
-    "DerivedScorePolicy",
-    "Edge",
-    "EdgeSidePolicy",
-    "FaceKeypoint",
     "HalpeKeypoint",
     "HandKeypoint",
+    "HeatmapRefinement",
     "Human36mKeypoint",
     "ImageCoordinateSpace",
     "KeypointGroup",
     "KeypointLayout",
     "KeypointReference",
     "KeypointSelector",
+    "LIFTER_PRESETS",
     "LateralName",
     "LayoutConversion",
+    "LifterMethod",
+    "LifterParameters",
+    "LifterSettings",
+    "LiftingNormalization",
+    "MPII_16",
+    "MotionBertArchitecture",
+    "MotionBertParameters",
     "MpiiKeypoint",
+    "OPENPOSE_BODY_25",
     "ObjectKeypointSimilarity",
+    "OnnxAccelerator",
+    "OnnxRuntimeOptions",
     "PartScale",
     "PersonLabel",
+    "PixelNormalization",
     "PixelOrigin",
     "PoseBatch",
+    "PoseConfig",
+    "PoseLifter",
     "PoseSelection",
     "PoseSequence",
     "PoseStyle",
+    "PoseStyleConfig",
+    "PoseTensors",
     "PoseVisualizer",
+    "PoseVisualizerConfig",
+    "PoseWeightsCatalog",
+    "Precision",
+    "PresetCatalog",
     "ReferenceLength",
+    "RtmPoseParameters",
+    "RtmoParameters",
+    "RuntimeKind",
     "Side",
     "SidePalette",
+    "SimccScoreRule",
     "SizeReference",
     "SizeRule",
     "SpatialCoordinateSpace",
     "SpatialReference",
     "StandardLayout",
+    "TOP_DOWN_PRESETS",
+    "TensorRTOptions",
+    "TopDownMethod",
+    "TopDownParameters",
+    "TopDownPoseEstimator",
+    "TopDownSettings",
+    "TrainingData",
+    "TritonProtocol",
+    "VitPoseExpert",
+    "VitPoseParameters",
+    "WHOLEBODY_TO_BODY25",
+    "WHOLEBODY_TO_COCO",
+    "WHOLEBODY_TO_FACE",
+    "WHOLEBODY_TO_LEFT_HAND",
+    "WHOLEBODY_TO_RIGHT_HAND",
     "WholeBodyKeypoint",
 ]

@@ -9,7 +9,6 @@ from typing import overload
 import numpy as np
 from array_type import BoolArray, FloatArray, Int64Array, IntegerArray, UInt8Array
 from image_drawing import (
-    BoxAnchor,
     BoxStyle,
     Canvas,
     ChannelOrder,
@@ -28,11 +27,6 @@ from .rgb_colors import RGBColors
 from .skeleton import Skeleton
 from .skeleton_items import SkeletonItems
 from .styles import BoxShape, PersonLabel, PoseStyle
-
-# Rec. 709 luma weights, for choosing dark or light label text on a plate.
-_LUMA: FloatArray = np.asarray([0.2126, 0.7152, 0.0722])
-_DARK_TEXT: UInt8Array = np.asarray([16, 18, 24], dtype=np.uint8)
-_LIGHT_TEXT: UInt8Array = np.asarray([255, 255, 255], dtype=np.uint8)
 
 
 @dataclass(frozen=True)
@@ -194,8 +188,10 @@ class PoseVisualizer:
             self._draw_boxes(canvas, geometry.boxes[is_framed], geometry.references[is_framed], plate_colors[is_framed])
         texts: list[str] = list(labels) if labels is not None else self._label_texts(poses)
         if any(texts):
-            anchors: FloatArray = BoxAnchor.TOP_LEFT.points(geometry.boxes)
-            self._draw_labels(canvas, texts, anchors, geometry.references, plate_colors)
+            priorities: FloatArray = (
+                np.zeros(count) if poses.person_scores is None else np.nan_to_num(poses.person_scores, nan=0.0)
+            )
+            self._draw_labels(canvas, texts, geometry.boxes, geometry.references, plate_colors, priorities)
         return canvas
 
     def _draw_skeletons[ImageT](
@@ -298,32 +294,43 @@ class PoseVisualizer:
         self,
         canvas: Canvas[ImageT],
         texts: Sequence[str],
-        anchors: FloatArray,
+        boxes: FloatArray,
         references: FloatArray,
         plate_colors: UInt8Array,
+        priorities: FloatArray,
     ) -> None:
         style: PoseStyle = self.style
         sizes: Int64Array = np.maximum(np.rint(style.label_size.pixels(references)), 1).astype(np.int64)
-        text_colors: UInt8Array = (
-            np.where((plate_colors @ _LUMA > 150.0)[:, np.newaxis], _DARK_TEXT, _LIGHT_TEXT).astype(np.uint8)
+        text_colors: UInt8Array | None = (
+            None
             if style.label_text_color is None
             else np.repeat(RGBColors.of([style.label_text_color]), len(texts), axis=0)
         )
-        is_drawn: BoolArray = np.asarray([bool(text) for text in texts], dtype=np.bool_) & np.isfinite(anchors).all(1)
-        for size in np.unique(sizes[is_drawn]).tolist():
+        is_drawn: BoolArray = np.asarray([bool(text) for text in texts], dtype=np.bool_) & np.isfinite(boxes).all(1)
+        # Canvas.draw_box_labels takes one text size per call and treats labels drawn earlier as obstacles, so the
+        # size groups are drawn in the order of their highest priority: the most important label of the image is
+        # placed first. Within a group labels follow their priorities; across groups a lower-priority label of an
+        # earlier group can still take a position before a higher-priority label of a later one, which needs mixed
+        # sizes in one draw_box_labels call to remove.
+        group_sizes: list[int] = np.unique(sizes[is_drawn]).tolist()
+        group_sizes.sort(key=lambda size: -float(priorities[is_drawn & (sizes == size)].max()))
+        for size in group_sizes:
             is_selected: BoolArray = is_drawn & (sizes == size)
             label_style: LabelStyle = LabelStyle(
                 rasterizer=self._rasterizer(size, style.label_font_path),
                 plate_opacity=style.label_plate_opacity,
                 horizontal_padding=max(round(size * 0.4), 1),
                 vertical_padding=max(round(size * 0.2), 1),
+                box_placement=style.label_placement,
+                contrast_text_color=style.readable_text_color,
             )
-            canvas.draw_labels(
+            canvas.draw_box_labels(
                 [text for text, is_kept in zip(texts, is_selected.tolist(), strict=True) if is_kept],
-                anchors[is_selected],
+                boxes[is_selected],
                 label_style,
                 plate_colors=plate_colors[is_selected],
-                text_colors=text_colors[is_selected],
+                text_colors=None if text_colors is None else text_colors[is_selected],
+                priorities=priorities[is_selected],
             )
 
     @staticmethod
@@ -334,8 +341,7 @@ class PoseVisualizer:
     def _person_colors(self, instance_keys: IntegerArray) -> UInt8Array:
         if self.style.box_color is not None:
             return np.repeat(RGBColors.of([self.style.box_color]), len(instance_keys), axis=0)
-        palette: UInt8Array = RGBColors.of(self.style.palette)
-        return palette[np.mod(instance_keys, len(palette))]
+        return self.style.palette.colors_of(instance_keys)
 
     def _label_texts(self, poses: PoseBatch[ImageCoordinateSpace]) -> list[str]:
         label: PersonLabel = self.style.person_label

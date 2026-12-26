@@ -1,0 +1,42 @@
+bottom_up:
+  method: rtmo
+  parameters:
+    score_threshold: 0.1
+    nms_score_threshold: 0.05
+    fill_value: 114.0
+  weights: rtmo-s-body7-640x640
+  layout: coco_17
+  input_width: 640
+  input_height: 640
+  pixels:
+    mean: [0.0, 0.0, 0.0]
+    std: [1.0, 1.0, 1.0]
+    channel_order: bgr
+  sampler: torch
+  max_batch_size: 8
+  triton_model_name: null
+  device: auto
+  precision: float32
+  runtime: onnx
+  onnx_runtime:
+    accelerator: auto
+    tensorrt:
+      is_fp16_enabled: false
+      is_bf16_enabled: false
+      engine_cache_directory: null
+      timing_cache_directory: null
+      max_workspace_bytes: null
+      builder_optimization_level: 3
+    cuda:
+      memory_limit_bytes: null
+      arena_extend_strategy: next_power_of_two
+      convolution_algorithm_search: exhaustive
+      is_tf32_enabled: true
+    coreml:
+      compute_units: all
+      model_format: ml_program
+      specialization_strategy: default
+      is_low_precision_gpu_accumulation_allowed: false
+      model_cache_directory: null
+  triton_url: localhost:8000
+  triton_protocol: http

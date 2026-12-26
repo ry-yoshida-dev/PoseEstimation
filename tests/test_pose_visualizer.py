@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import numpy as np
 import pytest
 from array_type import FloatArray, UInt8Array
@@ -199,3 +201,27 @@ def test_every_layout_draws(standard: StandardLayout, backend: DrawingBackend) -
     image = SyntheticScene.gradient(120, 90)
     drawn = PoseVisualizer(PoseStyle.tracking(), backend).draw(image, poses, channel_order=ChannelOrder.RGB)
     assert not np.array_equal(drawn, image)
+
+
+def test_label_size_groups_are_drawn_from_the_highest_priority(monkeypatch: pytest.MonkeyPatch) -> None:
+    poses = PoseBatch.create(
+        COCO_17,
+        ImageCoordinateSpace(width=320, height=240),
+        SyntheticScene.standing_coco(320, 240, [(0.3, 0.55, 0.95), (0.8, 0.6, 0.15)]),
+        person_scores=np.asarray([0.9, 0.2]),
+    )
+    drawn: list[list[float]] = []
+    original: Callable[..., Canvas[UInt8Array]] = Canvas[UInt8Array].draw_box_labels
+
+    def recording(self: Canvas[UInt8Array], *args: object, **kwargs: object) -> Canvas[UInt8Array]:
+        priorities: object = kwargs["priorities"]
+        assert isinstance(priorities, np.ndarray)
+        drawn.append(priorities.tolist())
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Canvas, "draw_box_labels", recording)
+    PoseVisualizer().draw(
+        SyntheticScene.gradient(320, 240), poses, channel_order=ChannelOrder.RGB, labels=["large", "small"]
+    )
+    # The two people get different label sizes; the higher-scored large person's group goes before the smaller size.
+    assert drawn == [[0.9], [0.2]]

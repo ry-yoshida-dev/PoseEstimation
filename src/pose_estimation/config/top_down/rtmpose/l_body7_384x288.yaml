@@ -1,0 +1,45 @@
+top_down:
+  method: rtmpose
+  parameters:
+    simcc_split_ratio: 2.0
+    simcc_score_rule: minimum
+  weights: rtmpose-l-body7-384x288
+  layout: coco_17
+  input_width: 288
+  input_height: 384
+  cropping:
+    padding: 1.25
+    alignment: standard
+    sampler: torch
+  pixels:
+    mean: [123.675, 116.28, 103.53]
+    std: [58.395, 57.12, 57.375]
+    channel_order: rgb
+  is_flip_test: true
+  max_batch_size: 64
+  triton_model_name: null
+  device: auto
+  precision: float32
+  runtime: onnx
+  onnx_runtime:
+    accelerator: auto
+    tensorrt:
+      is_fp16_enabled: false
+      is_bf16_enabled: false
+      engine_cache_directory: null
+      timing_cache_directory: null
+      max_workspace_bytes: null
+      builder_optimization_level: 3
+    cuda:
+      memory_limit_bytes: null
+      arena_extend_strategy: next_power_of_two
+      convolution_algorithm_search: exhaustive
+      is_tf32_enabled: true
+    coreml:
+      compute_units: all
+      model_format: ml_program
+      specialization_strategy: default
+      is_low_precision_gpu_accumulation_allowed: false
+      model_cache_directory: null
+  triton_url: localhost:8000
+  triton_protocol: http

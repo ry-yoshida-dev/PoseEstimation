@@ -1,3 +1,4 @@
+from .style_config import PoseStyleConfig
 from .styles import (
     DEFAULT_PALETTE,
     BoxShape,
@@ -12,6 +13,7 @@ from .styles import (
     SizeRule,
 )
 from .visualizer import PoseVisualizer
+from .visualizer_config import PoseVisualizerConfig
 
 __all__ = [
     "DEFAULT_PALETTE",
@@ -21,7 +23,9 @@ __all__ = [
     "PartScale",
     "PersonLabel",
     "PoseStyle",
+    "PoseStyleConfig",
     "PoseVisualizer",
+    "PoseVisualizerConfig",
     "ReferenceLength",
     "SidePalette",
     "SizeReference",

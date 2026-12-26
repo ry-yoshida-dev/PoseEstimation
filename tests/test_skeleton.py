@@ -52,7 +52,7 @@ def test_side_colors_follow_the_layout() -> None:
 def test_instance_colors_cycle_the_palette() -> None:
     style = PoseStyle(color_mode=ColorMode.BY_INSTANCE)
     skeleton = Skeleton.prepare(COCO_17, style)
-    palette = RGBColors.of(style.palette)
+    palette = style.palette.rgb
     colors = skeleton.keypoint_colors(np.asarray([0, 1, len(palette)], dtype=np.intp))
     np.testing.assert_array_equal(colors[:, 0], palette[[0, 1, 0]])
     assert (colors == colors[:, :1]).all()

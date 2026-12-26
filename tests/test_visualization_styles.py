@@ -96,8 +96,6 @@ def test_side_palette_lookup() -> None:
 
 def test_pose_style_validation_and_presets() -> None:
     with pytest.raises(ValueError):
-        PoseStyle(palette=())
-    with pytest.raises(ValueError):
         PoseStyle(outline_opacity=1.5)
     with pytest.raises(ValueError):
         PoseStyle(box_padding=-0.1)

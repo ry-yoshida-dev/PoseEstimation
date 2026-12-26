@@ -12,6 +12,7 @@ or 3D coordinates with an explicit origin, CartesianAxis3D axis convention and l
 | Component | Description |
 | --------- | ----------- |
 | [batch.py](batch.py) | `PoseBatch`, poses of one image or one track. |
+| [packed_batch.py](packed_batch.py) | `PackedPoseBatch`, poses of several images packed along one person axis with offsets, as the estimators return them. |
 | [selection.py](selection.py) | `PoseSelection`, sub-arrays for a body part or chosen keypoints. |
 | [sequence.py](sequence.py) | `PoseSequence`, batches over video frames, gathered per track for temporal models. |
 | [coordinate_space.py](coordinate_space.py) | `CoordinateSpace`, the abstract space of pose coordinates. |

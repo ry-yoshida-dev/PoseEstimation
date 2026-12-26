@@ -12,6 +12,8 @@ keypoint score, and drawn finer for hands and face. It needs the `visualization`
 | Component | Description |
 | --------- | ----------- |
 | [visualizer.py](visualizer.py) | `PoseVisualizer`: draws poses, boxes and labels on PIL images, arrays or open canvases. |
+| [visualizer_config.py](visualizer_config.py) | `PoseVisualizerConfig`: a style and a drawing backend as a configuration section, built into a visualizer. |
+| [style_config.py](style_config.py) | `PoseStyleConfig`: `PoseStyle` in plain values (hex colors, palette preset, part scales by name) for YAML or Hydra. |
 | [styles/](styles/README.md) | `PoseStyle` and the rules, palettes and enums it is made of. |
 | [skeleton.py](skeleton.py) | `Skeleton`: a layout's edges, size factors and colors for one style. |
 | [person_geometry.py](person_geometry.py) | `PersonGeometry`: keypoints in canvas pixels, opacities, reference lengths and boxes per person. |

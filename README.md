@@ -5,7 +5,10 @@
 `pose_estimation` defines what a human pose is, independently of any model: keypoint layouts that map indices to
 body parts, skeleton edges with body sides for drawing, named and nested body parts (right arm within arms within
 the upper body), data-defined conversion between layouts, typed, validated 2D and 3D pose containers, and a
-resolution-independent pose visualizer. The core needs NumPy only; drawing is the optional `visualization` extra.
+resolution-independent pose visualizer, plus state-of-the-art estimators that fill them: top-down ViTPose, RTMPose,
+RTMW and DWPose, one-stage RTMO and MotionBERT 3D lifting, with the reference pre- and post-processing (exact with
+the OpenCV crop sampler; the default PyTorch sampler matches `cv2.warpAffine` within one gray level), batched end to
+end and device-resident on request. The core needs NumPy only; drawing and estimation are optional extras.
 
 | Layout | Enum | Keypoints | Body parts | OKS sigmas | Source |
 | ------ | ---- | --------- | ---------- | ---------- | ------ |
@@ -30,6 +33,8 @@ tables. See [keypoints/](src/pose_estimation/keypoints/README.md) for adding a l
 ```bash
 pip install .                   # keypoints, poses, conversion and metrics
 pip install ".[visualization]"  # plus PoseVisualizer (Pillow and OpenCV through ImageDrawing)
+pip install ".[estimation]"     # plus the estimators run by PyTorch (ViTPose, MotionBERT)
+pip install ".[onnx]"           # plus ONNX Runtime for RTMPose, RTMW, DWPose and RTMO (use onnxruntime-gpu for CUDA/TensorRT)
 ```
 
 ## Usage
@@ -94,4 +99,99 @@ space = SpatialCoordinateSpace(
 )
 joints = np.zeros((1, 17, 3))  # e.g. a lifter's (N, 17, 3) output in millimeters
 poses_3d = PoseBatch.create(HUMAN36M_17, space, joints)
+```
+
+## Estimation
+
+| Model | Kind | Layout | Runtime | Weights license | Training data terms | Mirrorable |
+| ----- | ---- | ------ | ------- | --------------- | ------------------- | ---------- |
+| ViTPose, ViTPose++ (`top_down/vitpose/*`) | top-down, heatmaps | COCO-17 | PyTorch (transformers) | Apache-2.0 + CC BY-NC 4.0 (MAE pre-training) | COCO; AIC, MPII, AP-10K, APT-36K, COCO-WholeBody for the multi-dataset models | yes, non-commercial terms carry over |
+| RTMPose Body7 (`top_down/rtmpose/*_body7_*`) | top-down, SimCC | COCO-17, Halpe-26 | ONNX Runtime, Triton | Apache-2.0 | COCO, AIC, CrowdPose, MPII, JHMDB, Halpe, PoseTrack18, ImageNet-1K; COCO-WholeBody for Halpe-26 | yes |
+| RTMPose Hand5 (`top_down/rtmpose/m_hand5_256x256`) | top-down, SimCC | Hand-21 | ONNX Runtime, Triton | Apache-2.0 | COCO-WholeBody hands, OneHand10K, FreiHAND, RHD, Halpe hands; AIC, COCO and ImageNet-1K initialization | yes |
+| RTMW (`top_down/rtmw/*`) | top-down, SimCC | COCO-WholeBody 133 | ONNX Runtime, Triton | Apache-2.0 | Cocktail14, including 300W (no commercial use) | yes |
+| DWPose (`top_down/dwpose/*`) | top-down, SimCC | COCO-WholeBody 133 | ONNX Runtime, Triton | Apache-2.0 | COCO-WholeBody, UBody; AIC, COCO and ImageNet-1K initialization | yes |
+| RTMO (`bottom_up/rtmo/*`) | one-stage | COCO-17 | ONNX Runtime, Triton | Apache-2.0 | COCO, AIC, CrowdPose, MPII, JHMDB, Halpe, PoseTrack18 | yes |
+| MotionBERT (`lifting/motionbert/*`) | 2D-to-3D lifting | Human3.6M-17 | PyTorch | Apache-2.0 | Human3.6M, AMASS (no commercial use), PoseTrack18, InstaVariety | yes |
+
+Every checkpoint is pinned by SHA-256 in [weights/](src/pose_estimation/weights/README.md) and has a preset in
+[config/](src/pose_estimation/config/README.md); its licensing combines the weights license with the terms of each
+training dataset ([licensing/](src/pose_estimation/licensing/README.md)), and an optional `license_kit.UsePolicy` is
+checked before anything is downloaded. Not included yet: Sapiens and Sapiens2 (Goliath-308 layout, custom license),
+DETRPose and RF-DETR keypoints, HRNet, YOLO-pose (AGPL-3.0), VideoPose3D and mesh recovery.
+
+Top-down estimators take persons in two ways, each in a NumPy and a tensor form, and batch every person of every
+image into chunked model calls:
+
+```python
+from geometry import Box2DFormat, Boxes2D
+
+from pose_estimation import TOP_DOWN_PRESETS, TopDownMethod
+
+estimator = TOP_DOWN_PRESETS.load(TopDownMethod.RTMPOSE, "m_body7_256x192").build()
+# Whole images and person boxes in any format, packed image after image as a detection batch holds them.
+poses = estimator.estimate_boxes(images, Boxes2D.register(boxes_xywh, Box2DFormat.XYWH), offsets=offsets)
+poses.image(0)  # PoseBatch of the first image, in its pixels
+# Person crops cut out by the caller: crop pixels, or image pixels with a CropPlacement.
+crop_poses = estimator.estimate_crops(crops, placement)
+```
+
+On a GPU, keep images, boxes and results on the device; the tensor entry points return `PoseTensors` whose offsets
+and image indices are computed without waiting for the host. Constants are uploaded once per device and host
+inputs are copied through pinned memory; the host still waits where a size must be known (counting the persons
+per image for the offsets, and the kept persons of RTMO):
+
+```python
+tensors = estimator.estimate_box_tensors(frames_cuda, boxes_cuda, Box2DFormat.XYXY, offsets_cuda)
+tensors.coordinates  # (N, K, 2) on the device; tensors.to_packed() copies to NumPy
+```
+
+RTMO finds the persons itself, and MotionBERT lifts tracked Human3.6M poses:
+
+```python
+from pose_estimation import BOTTOM_UP_PRESETS, LIFTER_PRESETS, BottomUpMethod, LifterMethod
+
+people = BOTTOM_UP_PRESETS.load(BottomUpMethod.RTMO, "m_body7_640x640").build().estimate_images(images)
+lifted = LIFTER_PRESETS.load(LifterMethod.MOTIONBERT, "h36m").build().lift(sequence)
+```
+
+Build everything from one Hydra or YAML config, with optional `hub`, `use_policy` and `visualizer` sections:
+
+```python
+from pose_estimation import PoseConfig
+
+config = PoseConfig.from_config(cfg)  # sections top_down / bottom_up / lifter, hub, use_policy, visualizer
+estimator = config.build_top_down()
+visualizer = config.build_visualizer()
+```
+
+Each section names its `method` and holds only that method's `parameters`, which are built into the method's
+parameter dataclass and validated when the settings are made; omitted parameters take their defaults. The runtime
+fields of InferenceEngine's `RuntimeSettings` (`device`, `precision`, `runtime`, `onnx_runtime`, `triton_url`,
+`triton_protocol`) sit beside them in the section. `onnx_runtime.accelerator` chooses the hardware ONNX Runtime runs
+on (`auto`, `tensorrt`, `cuda`, `coreml` or `cpu`), with the TensorRT, CUDA and Core ML options below it; the presets
+write every option at its default:
+
+```yaml
+top_down:
+  method: rtmpose
+  parameters:
+    simcc_split_ratio: 2.0
+    simcc_score_rule: minimum
+  weights: rtmpose-m-body7-256x192
+  layout: coco_17
+  # input size, cropping, pixels, is_flip_test, max_batch_size, ...
+  runtime: onnx
+  onnx_runtime:
+    accelerator: auto
+    tensorrt: {is_fp16_enabled: false, ...}
+```
+
+With `pkg://pose_estimation` on Hydra's search path and `config@_global_` in the defaults list
+([config/](src/pose_estimation/config/README.md)), any field is overridden from the command line:
+
+```bash
+python app.py config@_global_=top_down/rtmpose/m_body7_256x192 \
+    top_down.parameters.simcc_score_rule=mean top_down.onnx_runtime.accelerator=tensorrt \
+    top_down.onnx_runtime.tensorrt.is_fp16_enabled=true
+pose-estimate --preset top_down/rtmpose/m_body7_256x192 --boxes-directory boxes --output-directory poses images/
 ```

@@ -4,8 +4,9 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from color import ColorContainer, ColorType
+from color import CategoricalPalette, ColorContainer, ColorType, PalettePreset, ReadableTextColor
 from color.container import Hex
+from image_drawing import BoxLabelPlacement
 
 from ...keypoints import BodyPart, EdgeSidePolicy
 from .box_shape import BoxShape
@@ -18,17 +19,9 @@ from .side_palette import SidePalette
 from .size_reference import SizeReference
 from .size_rule import SizeRule
 
-DEFAULT_PALETTE: tuple[ColorContainer[ColorType], ...] = (
-    Hex(value="#33d1ff"),
-    Hex(value="#ff6b5b"),
-    Hex(value="#ffd166"),
-    Hex(value="#7bed9f"),
-    Hex(value="#c084fc"),
-    Hex(value="#ff8fd8"),
-    Hex(value="#5eead4"),
-    Hex(value="#ffa94d"),
-)
-"""Vivid, mutually distinct colors for persons, body parts and boxes; they read well on dark outlines."""
+DEFAULT_PALETTE: CategoricalPalette = CategoricalPalette.from_preset(PalettePreset.BRIGHT)
+"""``color.PalettePreset.BRIGHT``: vivid, mutually distinct colors for persons, body parts and boxes, which read well
+on dark outlines."""
 
 
 @dataclass(frozen=True)
@@ -47,8 +40,9 @@ class PoseStyle:
         What decides the color of edges and joints.
     side_palette : SidePalette
         Colors of the left side, right side and midline for ``ColorMode.BY_SIDE``.
-    palette : tuple[ColorContainer[ColorType], ...]
-        Colors cycled through for ``BY_INSTANCE`` and ``BY_BODY_PART``, and for boxes without ``box_color``.
+    palette : color.CategoricalPalette
+        Colors cycled through for ``BY_INSTANCE`` and ``BY_BODY_PART``, and for boxes without ``box_color``: a track
+        id or body part keeps its color across frames.
     edge_side_policy : EdgeSidePolicy
         Side of edges between the midline and one side.
     size_reference : SizeReference
@@ -89,20 +83,25 @@ class PoseStyle:
     label_font_path : pathlib.Path | None
         Font file for the labels, or None for Pillow's bundled font, which has no CJK glyphs.
     label_text_color : ColorContainer[ColorType] | None
-        Text color, or None for black or white, whichever contrasts more with the plate.
+        Text color of every label, or None to choose ``readable_text_color``'s dark or light color per plate.
+    readable_text_color : color.ReadableTextColor
+        Dark and light label text, chosen per plate by WCAG contrast.
+    label_placement : image_drawing.BoxLabelPlacement
+        Positions around each box a label may take, and how labels avoid each other; by default greedily, the most
+        confident person first.
     label_plate_opacity : float
         Weight of the label plates in ``[0, 1]``.
 
     Raises
     ------
     ValueError
-        If ``palette`` is empty, an opacity is outside ``[0, 1]``, ``box_corner_length`` is outside ``(0, 0.5]``,
+        If an opacity is outside ``[0, 1]``, ``box_corner_length`` is outside ``(0, 0.5]``,
         ``box_padding`` is negative or a part is scaled twice.
     """
 
     color_mode: ColorMode = ColorMode.BY_SIDE
     side_palette: SidePalette = SidePalette()
-    palette: tuple[ColorContainer[ColorType], ...] = DEFAULT_PALETTE
+    palette: CategoricalPalette = DEFAULT_PALETTE
     edge_side_policy: EdgeSidePolicy = EdgeSidePolicy.LATERAL_PRIORITY
     size_reference: SizeReference = SizeReference()
     line_width: SizeRule = SizeRule(ratio=0.013, minimum=1.0, maximum=48.0)
@@ -129,10 +128,10 @@ class PoseStyle:
     label_font_path: Path | None = None
     label_text_color: ColorContainer[ColorType] | None = None
     label_plate_opacity: float = 0.85
+    readable_text_color: ReadableTextColor = ReadableTextColor()
+    label_placement: BoxLabelPlacement = BoxLabelPlacement()
 
     def __post_init__(self) -> None:
-        if not self.palette:
-            raise ValueError("palette needs at least one color.")
         for name, opacity in (
             ("outline_opacity", self.outline_opacity),
             ("box_fill_opacity", self.box_fill_opacity),

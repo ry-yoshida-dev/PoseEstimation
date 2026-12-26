@@ -8,7 +8,7 @@ version = "0.0.1"
 authors = [
   { name = "Ryuto Yoshida" },
 ]
-description = "Keypoint layouts, layout conversion and typed pose containers for 2D and 3D human pose estimation."
+description = "Keypoint layouts, typed 2D/3D pose containers, and device-resident ViTPose, RTMPose, RTMW, DWPose, RTMO and MotionBERT estimators."
 readme = "README.md"
 requires-python = ">=3.12"
 classifiers = [
@@ -21,9 +21,12 @@ dependencies = [
     "numpy>=2.2",
     "array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git@9000dfb88da405c2bff976895afdfff6a76096b4",
     "cartesian-axis-3d @ git+https://github.com/ry-yoshida-dev/CartesianAxis3D.git",
-    "geometry @ git+https://github.com/ry-yoshida-dev/Geometry.git@v0.1.0",
+    "geometry @ git+https://github.com/ry-yoshida-dev/Geometry.git@v0.2.1",
     "units @ git+https://github.com/ry-yoshida-dev/Units.git",
 ]
+
+[project.scripts]
+pose-estimate = "pose_estimation.cli:EstimateCommand.main"
 
 [project.urls]
 Homepage = "https://github.com/ry-yoshida-dev/PoseEstimation"
@@ -36,8 +39,33 @@ visualization = [
     "color @ git+https://github.com/ry-yoshida-dev/Color.git",
     "pillow>=10.1",
 ]
+# Estimators run models through InferenceEngine (PyTorch), download and check weights with ModelDownloader, and crop
+# with OpenCV; ``opencv-contrib-python`` is the distribution ImageDrawing installs, so the extras never install two.
+estimation = [
+    "torch>=2.5",
+    "transformers>=5.9,<6",
+    "safetensors>=0.4",
+    "pyyaml>=6.0",
+    "opencv-contrib-python>=4.9",
+    "pillow>=10.1",
+    "dataclass-initializer @ git+https://github.com/ry-yoshida-dev/DataclassInitializer.git",
+    "dictconfig-handler @ git+https://github.com/ry-yoshida-dev/DictConfigHandler.git",
+    "omegaconf>=2.3",
+    "file-downloader @ git+https://github.com/ry-yoshida-dev/FileDownloader.git",
+    "hugging-face-account @ git+https://github.com/ry-yoshida-dev/HuggingFaceAccount.git",
+    "image-container @ git+https://github.com/ry-yoshida-dev/ImageContainer.git",
+    "inference-engine @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git",
+    "license-kit @ git+https://github.com/ry-yoshida-dev/License.git",
+    "model-downloader @ git+https://github.com/ry-yoshida-dev/ModelDownloader.git",
+]
+# The RTMPose, RTMW, DWPose and RTMO graphs run in ONNX Runtime; install onnxruntime-gpu instead for CUDA and TensorRT.
+onnx = [
+    "pose-estimation[estimation]",
+    "inference-engine[onnx] @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git",
+]
 dev = [
-    "pose-estimation[visualization]",
+    "pose-estimation[visualization,onnx]",
+    "types-PyYAML>=6.0",
     "pytest>=8.0",
     "mypy>=1.13",
     "basedpyright>=1.20",
@@ -48,19 +76,27 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-pose_estimation = ["py.typed"]
+pose_estimation = ["py.typed", "config/*/*/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = ["pretrained: downloads real model weights and compares them with reference outputs; run with --run-pretrained"]
 
 [tool.mypy]
 strict = true
 mypy_path = "src"
 files = ["src", "tests"]
+exclude = ["tests/reference/"]
+untyped_calls_exclude = ["transformers"]
+
+[[tool.mypy.overrides]]
+module = ["onnxruntime.*", "scipy.*"]
+ignore_missing_imports = true
 
 [tool.pyright]
 include = ["src", "tests"]
+exclude = ["tests/reference"]
 typeCheckingMode = "strict"
 reportUnknownMemberType = false
 reportMissingTypeStubs = false
@@ -68,11 +104,12 @@ reportMissingTypeStubs = false
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+extend-exclude = ["tests/reference"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "D", "ANN", "ISC001", "ISC002", "PGH003"]
 # Only public classes, methods and functions need docstrings, and multi-line ones are the local style.
-ignore = ["D100", "D104", "D105", "D200"]
+ignore = ["D100", "D104", "D105", "D107", "D200"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
@@ -82,3 +119,4 @@ convention = "numpy"
 
 [tool.uv]
 exclude-newer = "7 days"
+

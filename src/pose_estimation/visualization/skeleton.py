@@ -67,7 +67,7 @@ class Skeleton:
         edge_indices: IndexArray = layout.edge_indices
         keypoint_scales: FloatArray = Skeleton._keypoint_scales(layout, style)
         edge_scales: FloatArray = np.minimum(keypoint_scales[edge_indices[:, 0]], keypoint_scales[edge_indices[:, 1]])
-        palette: UInt8Array = RGBColors.of(style.palette)
+        palette: UInt8Array = style.palette.rgb
         sides: UInt8Array = RGBColors.of([style.side_palette.color_of(side) for side in _SIDES])
         keypoint_keys: IndexArray
         edge_keys: IndexArray
