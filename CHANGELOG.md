@@ -5,6 +5,16 @@ All notable changes are recorded here. The format follows
 [Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may break
 the API.
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** `PoseStyleConfig.palette` is a `color.CategoricalPalette`, which Color 0.2.0 builds directly from the
+  YAML section in place of the removed `PaletteConfig`: `{preset: okabe_ito}` is unchanged, and custom colors are
+  written `colors: [{value: '#ff0000'}]` in place of `hex_colors: ['#ff0000']`.
+- The `visualization` extra requires Color 0.2.0 and ImageDrawing 0.2.1; installing 0.1.0 now resolves Color 0.2.0,
+  whose missing `PaletteConfig` breaks `pose_estimation.visualization`.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added

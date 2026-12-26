@@ -35,8 +35,8 @@ Homepage = "https://github.com/ry-yoshida-dev/PoseEstimation"
 [project.optional-dependencies]
 # Drawing pulls in Pillow and OpenCV, so it is opt-in: the keypoint and pose layer stays NumPy-only.
 visualization = [
-    "image-drawing>=0.1.1",
-    "color>=0.1.1",
+    "image-drawing>=0.2.1",
+    "color>=0.2.0",
     "pillow>=10.1",
 ]
 # Estimators run models through InferenceEngine (PyTorch), download and check weights with ModelDownloader, and crop

@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from color import PaletteConfig, PalettePreset, ReadableTextColor
+from color import CategoricalPalette, ReadableTextColor
 from color.container import Hex
 from image_drawing import BoxLabelPlacement
 
@@ -45,8 +45,8 @@ class PoseStyleConfig:
         Color of the subject's right side.
     center_color : str
         Color of the midline.
-    palette : color.PaletteConfig
-        Palette of persons, body parts and boxes: a preset name or hex colors.
+    palette : color.CategoricalPalette
+        Palette of persons, body parts and boxes: a preset name or custom colors.
     edge_side_policy : EdgeSidePolicy
         Side of edges between the midline and one side.
     size_reference : SizeReference
@@ -104,7 +104,7 @@ class PoseStyleConfig:
     left_color: str = "#33d1ff"
     right_color: str = "#ff6b5b"
     center_color: str = "#ffd166"
-    palette: PaletteConfig = PaletteConfig(preset=PalettePreset.BRIGHT)
+    palette: CategoricalPalette = _DEFAULT.palette
     edge_side_policy: EdgeSidePolicy = _DEFAULT.edge_side_policy
     size_reference: SizeReference = _DEFAULT.size_reference
     line_width: SizeRule = _DEFAULT.line_width
@@ -146,7 +146,7 @@ class PoseStyleConfig:
             side_palette=SidePalette(
                 left=Hex(value=self.left_color), right=Hex(value=self.right_color), center=Hex(value=self.center_color)
             ),
-            palette=self.palette.build(),
+            palette=self.palette,
             edge_side_policy=self.edge_side_policy,
             size_reference=self.size_reference,
             line_width=self.line_width,
