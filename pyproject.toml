@@ -1,0 +1,84 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pose-estimation"
+version = "0.0.1"
+authors = [
+  { name = "Ryuto Yoshida" },
+]
+description = "Keypoint layouts, layout conversion and typed pose containers for 2D and 3D human pose estimation."
+readme = "README.md"
+requires-python = ">=3.12"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=2.2",
+    "array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git@9000dfb88da405c2bff976895afdfff6a76096b4",
+    "cartesian-axis-3d @ git+https://github.com/ry-yoshida-dev/CartesianAxis3D.git",
+    "geometry @ git+https://github.com/ry-yoshida-dev/Geometry.git@v0.1.0",
+    "units @ git+https://github.com/ry-yoshida-dev/Units.git",
+]
+
+[project.urls]
+Homepage = "https://github.com/ry-yoshida-dev/PoseEstimation"
+"Bug Tracker" = "https://github.com/ry-yoshida-dev/PoseEstimation/issues"
+
+[project.optional-dependencies]
+# Drawing pulls in Pillow and OpenCV, so it is opt-in: the keypoint and pose layer stays NumPy-only.
+visualization = [
+    "image-drawing @ git+https://github.com/ry-yoshida-dev/ImageDrawing.git",
+    "color @ git+https://github.com/ry-yoshida-dev/Color.git",
+    "pillow>=10.1",
+]
+dev = [
+    "pose-estimation[visualization]",
+    "pytest>=8.0",
+    "mypy>=1.13",
+    "basedpyright>=1.20",
+    "ruff>=0.8",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pose_estimation = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.mypy]
+strict = true
+mypy_path = "src"
+files = ["src", "tests"]
+
+[tool.pyright]
+include = ["src", "tests"]
+typeCheckingMode = "strict"
+reportUnknownMemberType = false
+reportMissingTypeStubs = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "D", "ANN", "ISC001", "ISC002", "PGH003"]
+# Only public classes, methods and functions need docstrings, and multi-line ones are the local style.
+ignore = ["D100", "D104", "D105", "D200"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D100", "D101", "D102", "D103", "D104"]
+
+[tool.uv]
+exclude-newer = "7 days"
