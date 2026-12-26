@@ -5,8 +5,8 @@ from abc import ABC, abstractmethod
 from inference_engine import GraphRuntime, RuntimeKind, RuntimeSettings
 from model_downloader import DownloadedModel
 
-from ...decoding import KeypointDecoder
 from ...keypoints import StandardLayout
+from .keypoint_decoder import KeypointDecoder
 
 
 class TopDownParameters(ABC):

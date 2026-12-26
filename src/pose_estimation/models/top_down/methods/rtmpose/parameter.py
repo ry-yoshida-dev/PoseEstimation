@@ -5,9 +5,11 @@ from dataclasses import dataclass
 from inference_engine import GraphRuntime, RuntimeKind, RuntimeSettings
 from model_downloader import DownloadedModel
 
-from .....decoding import KeypointDecoder, SimccKeypointDecoder, SimccScoreRule
 from .....keypoints import StandardLayout
+from ...keypoint_decoder import KeypointDecoder
 from ...parameter import TopDownParameters
+from .keypoint_decoder import SimccKeypointDecoder
+from .simcc_score_rule import SimccScoreRule
 
 
 @dataclass(frozen=True, kw_only=True)

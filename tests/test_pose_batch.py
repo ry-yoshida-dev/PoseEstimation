@@ -41,7 +41,6 @@ def test_create_fills_defaults_from_finite_coordinates() -> None:
     assert poses.dimension == 2
     assert not poses.is_valid[0, 3]
     assert poses.is_valid.sum() == 33
-    np.testing.assert_array_equal(poses.is_visible, poses.is_valid)
     np.testing.assert_array_equal(poses.scores, poses.is_valid.astype(np.float64))
     assert "persons=2" in repr(poses)
 
@@ -56,7 +55,7 @@ def test_arrays_are_read_only() -> None:
 def test_empty_batch() -> None:
     poses = PoseBatch.empty(COCO_17, IMAGE)
     assert len(poses) == 0
-    assert poses.flip_horizontal().coordinates.shape == (0, 17, 2)
+    assert poses.coordinates.shape == (0, 17, 2)
 
 
 def test_create_accepts_geometry_boxes() -> None:
@@ -83,8 +82,6 @@ def valid_mask(count: int) -> BoolArray:
         ({"scores": np.zeros((1, 17), dtype=np.int64)}, TypeError, "floating"),
         ({"scores": np.zeros((2, 17))}, ValueError, "scores must have shape"),
         ({"is_valid": np.ones((1, 17), dtype=np.int64)}, TypeError, "boolean"),
-        ({"is_visible": np.ones((1, 17), dtype=np.bool_), "is_valid": np.zeros((1, 17), dtype=np.bool_)}, ValueError,
-         "also be valid"),
         ({"coordinates": np.full((1, 17, 2), np.nan)}, ValueError, "finite coordinates"),
         ({"scores": np.full((1, 17), np.inf)}, ValueError, "finite scores"),
         ({"person_scores": np.array([np.inf])}, ValueError, "Person scores must be finite"),
@@ -105,7 +102,6 @@ def test_invalid_batches_are_rejected(changes: dict[str, object], error: type[Ex
         "coordinates": np.zeros((1, 17, 2)),
         "scores": np.ones((1, 17)),
         "is_valid": valid_mask(1),
-        "is_visible": valid_mask(1),
     } | changes
     with pytest.raises(error, match=message):
         PoseBatch(**arguments)  # type: ignore[arg-type, type-var]
@@ -141,7 +137,7 @@ def test_select_returns_part_sub_arrays() -> None:
     np.testing.assert_array_equal(selection.indices, [6, 8, 10])
     np.testing.assert_array_equal(selection.coordinates, poses.coordinates[:, [6, 8, 10]])
     np.testing.assert_array_equal(selection.scores, poses.scores[:, [6, 8, 10]])
-    assert selection.is_valid.shape == selection.is_visible.shape == (2, 3)
+    assert selection.is_valid.shape == (2, 3)
     assert not selection.coordinates.flags.writeable
     single = poses.select("nose")
     assert single.coordinates.shape == (2, 1, 2)
@@ -158,30 +154,6 @@ def test_take_selects_persons_by_index_or_mask() -> None:
     assert masked.person_scores is not None
     with pytest.raises(ValueError, match="mask"):
         poses.take(np.array([True, False]))
-
-
-def test_flip_mirrors_and_swaps_left_and_right() -> None:
-    poses = image_poses()
-    flipped = poses.flip_horizontal()
-    left_wrist, right_wrist = CocoKeypoint.LEFT_WRIST, CocoKeypoint.RIGHT_WRIST
-    np.testing.assert_allclose(flipped.coordinates[:, right_wrist, 0], 199.0 - poses.coordinates[:, left_wrist, 0])
-    np.testing.assert_allclose(flipped.coordinates[:, right_wrist, 1], poses.coordinates[:, left_wrist, 1])
-    np.testing.assert_array_equal(flipped.scores[:, right_wrist], poses.scores[:, left_wrist])
-    np.testing.assert_allclose(flipped.coordinates[:, 0, 0], 199.0 - poses.coordinates[:, 0, 0])
-    assert flipped.boxes is not None
-    np.testing.assert_allclose(flipped.boxes[0], [139.0, 20.0, 189.0, 90.0])
-    twice = flipped.flip_horizontal()
-    np.testing.assert_allclose(twice.coordinates, poses.coordinates)
-    assert twice.boxes is not None and poses.boxes is not None
-    np.testing.assert_allclose(twice.boxes, poses.boxes)
-
-
-def test_flip_3d_negates_right_axis_and_swaps() -> None:
-    coordinates = random_coordinates(1, dimension=3)
-    poses = PoseBatch.create(HUMAN36M_17, SpatialCoordinateSpace(), coordinates)
-    flipped = poses.flip_horizontal()
-    np.testing.assert_allclose(flipped.coordinates[0, 1], coordinates[0, 4] * [-1.0, 1.0, 1.0])
-    np.testing.assert_allclose(flipped.coordinates[0, 0], coordinates[0, 0] * [-1.0, 1.0, 1.0])
 
 
 def test_keypoint_bounds_use_valid_keypoints_only() -> None:

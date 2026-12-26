@@ -7,9 +7,9 @@ from inference_engine import RuntimeSettings
 from license_kit import License
 from model_downloader import ModelDownloader
 
-from ...cropping import CropSampler
 from ...images import PixelNormalization
-from ...keypoints import StandardLayout
+from ...input_sampling import SamplingLibrary
+from ...keypoints import BodyPart, KeypointLayout, StandardLayout
 from ...runtime import ModelRuntime
 from .method import BottomUpMethod
 from .parameter import BottomUpParameters
@@ -47,13 +47,17 @@ class BottomUpSettings(RuntimeSettings):
         for licensing only.
     layout : StandardLayout
         Keypoint layout the model predicts.
+    body_parts : tuple[str, ...]
+        Body parts the results hold, by ``BodyPart`` value such as ``[face, right_hand]``; empty holds every keypoint.
+        The model still estimates every keypoint; the results then hold the union of the parts in layout order, while
+        persons are found, scored and boxed as without it.
     input_width : int
         Model input width in pixels, a multiple of 32.
     input_height : int
         Model input height in pixels, a multiple of 32.
     pixels : PixelNormalization
         Mean, standard deviation and channel order of the inputs: raw BGR pixels for RTMO.
-    sampler : CropSampler
+    sampler : SamplingLibrary
         Which implementation letterboxes images given to the NumPy API.
     max_batch_size : int
         Most images per model call.
@@ -68,7 +72,8 @@ class BottomUpSettings(RuntimeSettings):
     Raises
     ------
     ValueError
-        If the parameters are invalid, a size is not positive or not a multiple of 32, ``weights`` is blank,
+        If the parameters are invalid, ``body_parts`` holds an unknown name or a part ``layout`` does not define, a size
+        is not positive or not a multiple of 32, ``weights`` is blank,
         ``weights_license`` is given for catalog weights, the method does not run with ``runtime``, or a field of
         ``RuntimeSettings`` is invalid.
     TypeError
@@ -79,10 +84,11 @@ class BottomUpSettings(RuntimeSettings):
     parameters: dict[str, object | None] = field(default_factory=dict, compare=False)
     weights: str
     layout: StandardLayout = StandardLayout.COCO_17
+    body_parts: tuple[str, ...] = ()
     input_width: int = 640
     input_height: int = 640
     pixels: PixelNormalization = field(default_factory=_rtmo_pixels)
-    sampler: CropSampler = CropSampler.TORCH
+    sampler: SamplingLibrary = SamplingLibrary.TORCH
     max_batch_size: int = 8
     triton_model_name: str | None = None
     weights_license: License | None = None
@@ -90,6 +96,7 @@ class BottomUpSettings(RuntimeSettings):
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        _ = self.output_layout  # Reports unknown or unsupported body parts.
         ModelRuntime.check_weights(self.weights, self.weights_license)
         if self.input_width <= 0 or self.input_height <= 0 or self.input_width % 32 or self.input_height % 32:
             raise ValueError(
@@ -100,6 +107,18 @@ class BottomUpSettings(RuntimeSettings):
         parameters: BottomUpParameters = DataclassInitializer.build(self.method.parameters_type, self.parameters)
         ModelRuntime.check(self, parameters.runtimes, self.triton_model_name, self.method.value)
         object.__setattr__(self, "method_parameters", parameters)
+
+    @property
+    def output_layout(self) -> KeypointLayout:
+        """
+        Keypoint layout of the results: ``layout`` restricted to ``body_parts``.
+
+        Returns
+        -------
+        KeypointLayout
+            The restricted layout, or the whole one when ``body_parts`` is empty.
+        """
+        return self.layout.layout.restricted_to(BodyPart.from_names(self.body_parts))
 
     def build(self, model_downloader: ModelDownloader | None = None) -> "BottomUpPoseEstimator":
         """

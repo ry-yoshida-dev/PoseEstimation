@@ -6,6 +6,7 @@ bottom_up:
   weights: rtmo-l-body7-640x640
   weights_license: null
   layout: coco_17
+  body_parts: []
   input_width: 640
   input_height: 640
   pixels:

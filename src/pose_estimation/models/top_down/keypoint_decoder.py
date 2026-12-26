@@ -10,7 +10,7 @@ from .crop_keypoints import CropKeypoints
 
 class KeypointDecoder(ABC):
     """
-    Turns the raw outputs of a top-down model for a batch of crops into keypoints relative to the crops.
+    Turns the raw output of a top-down model into keypoint coordinates; ViTPose and RTMPose have one each.
 
     Decoders work on tensors on the device the model ran on, so one decoder serves the NumPy and the tensor APIs of
     the estimators and decoding needs no copy to the host.

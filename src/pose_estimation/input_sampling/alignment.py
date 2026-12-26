@@ -3,9 +3,11 @@ from __future__ import annotations
 from enum import Enum
 
 
-class CropAlignment(Enum):
+class InputAlignment(Enum):
     """
-    How the pixels of a model input are aligned with the region of the image they were sampled from.
+    Whether a model's input spans pixel edges or pixel centers, by which estimators map keypoints to the image.
+
+    The wrong choice shifts keypoints by a fraction of an input pixel.
 
     Both map the region's center to the input's center; they differ in which input coordinates the region's edges
     reach, which the model learned and its decoder must invert.
@@ -39,7 +41,7 @@ class CropAlignment(Enum):
             ``size`` for ``STANDARD``, ``size - 1`` for ``UNBIASED``.
         """
         match self:
-            case CropAlignment.STANDARD:
+            case InputAlignment.STANDARD:
                 return float(size)
-            case CropAlignment.UNBIASED:
+            case InputAlignment.UNBIASED:
                 return float(size - 1)

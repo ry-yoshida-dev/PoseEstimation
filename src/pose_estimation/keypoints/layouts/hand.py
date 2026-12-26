@@ -10,7 +10,9 @@ from ..layout import KeypointLayout
 
 class HandKeypoint(IntEnum):
     """
-    The 21 landmarks of one hand: the wrist, then four points per finger from the base to the tip.
+    The 21 landmarks of one hand, which RTMPose's hand model returns.
+
+    The wrist comes first, then four points per finger from the base to the tip.
 
     The order matches mmpose's hand datasets (``wrist``, ``thumb1..4``, ``forefinger1..4``, ...), OpenPose's hand
     output and MediaPipe Hands; joint names are anatomical (CMC, MCP, IP/PIP, DIP, tip). A standalone hand does not

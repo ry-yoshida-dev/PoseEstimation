@@ -22,7 +22,6 @@ from pose_estimation import (
     Body25Keypoint,
     CocoKeypoint,
     DerivedKeypoint,
-    DerivedScorePolicy,
     HalpeKeypoint,
     Human36mKeypoint,
     ImageCoordinateSpace,
@@ -104,32 +103,21 @@ def test_matches_mmpose_convert_keypoint_definition() -> None:
     np.testing.assert_allclose(converted.coordinates, expected)
 
 
-@pytest.mark.parametrize(
-    ("policy", "expected"),
-    [
-        (DerivedScorePolicy.MINIMUM, 0.2),
-        (DerivedScorePolicy.WEIGHTED_MEAN, 0.5),
-        (DerivedScorePolicy.PRODUCT, 0.16),
-    ],
-)
-def test_score_policies(policy: DerivedScorePolicy, expected: float) -> None:
+def test_derived_keypoints_score_as_their_weakest_source() -> None:
     scores = np.full((1, 17), 0.9)
     scores[0, CocoKeypoint.LEFT_HIP] = 0.2
     scores[0, CocoKeypoint.RIGHT_HIP] = 0.8
-    coco = PoseBatch.create(COCO_17, IMAGE, np.ones((1, 17, 2)), scores=scores)
-    human = COCO_TO_HUMAN36M.apply(coco, score_policy=policy)
-    np.testing.assert_allclose(human.scores[0, Human36mKeypoint.ROOT], expected)
+    human = COCO_TO_HUMAN36M.apply(PoseBatch.create(COCO_17, IMAGE, np.ones((1, 17, 2)), scores=scores))
+    np.testing.assert_allclose(human.scores[0, Human36mKeypoint.ROOT], 0.2)
     np.testing.assert_allclose(human.scores[0, Human36mKeypoint.RIGHT_HIP], 0.8)
 
 
-def test_invalid_or_hidden_sources_propagate() -> None:
+def test_invalid_sources_propagate() -> None:
     coordinates = np.ones((2, 17, 2))
     is_valid = np.ones((2, 17), dtype=np.bool_)
     is_valid[0, CocoKeypoint.LEFT_HIP] = False
-    is_visible = is_valid.copy()
-    is_visible[1, CocoKeypoint.RIGHT_HIP] = False
     coordinates[0, CocoKeypoint.LEFT_HIP] = np.nan
-    coco = PoseBatch.create(COCO_17, IMAGE, coordinates, is_valid=is_valid, is_visible=is_visible)
+    coco = PoseBatch.create(COCO_17, IMAGE, coordinates, is_valid=is_valid)
     human = COCO_TO_HUMAN36M.apply(coco)
     assert not human.is_valid[0, Human36mKeypoint.ROOT]
     assert not human.is_valid[0, Human36mKeypoint.SPINE]
@@ -137,8 +125,6 @@ def test_invalid_or_hidden_sources_propagate() -> None:
     assert np.all(np.isnan(human.coordinates[0, Human36mKeypoint.ROOT]))
     assert human.is_valid[0, Human36mKeypoint.THORAX]
     assert human.is_valid[1, Human36mKeypoint.ROOT]
-    assert not human.is_visible[1, Human36mKeypoint.ROOT]
-    assert human.is_visible[1, Human36mKeypoint.THORAX]
 
 
 def test_coco_to_body25_marks_feet_missing() -> None:
@@ -222,12 +208,6 @@ def test_rules_are_validated() -> None:
         DerivedKeypoint(Human36mKeypoint.ROOT, ())
     with pytest.raises(ValueError, match="twice"):
         DerivedKeypoint(Human36mKeypoint.ROOT, (CocoKeypoint.LEFT_HIP, CocoKeypoint.LEFT_HIP))
-    with pytest.raises(ValueError, match="weights"):
-        DerivedKeypoint(Human36mKeypoint.ROOT, (CocoKeypoint.LEFT_HIP,), weights=(0.5, 0.5))
-    with pytest.raises(ValueError, match="positive"):
-        DerivedKeypoint(Human36mKeypoint.ROOT, (CocoKeypoint.LEFT_HIP, 12), weights=(1.5, -0.5))  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="sum to one"):
-        DerivedKeypoint(Human36mKeypoint.ROOT, (CocoKeypoint.LEFT_HIP, CocoKeypoint.RIGHT_HIP), weights=(0.5, 0.6))
     rule = DerivedKeypoint(Human36mKeypoint.ROOT, (CocoKeypoint.LEFT_HIP, CocoKeypoint.RIGHT_HIP))
     with pytest.raises(ValueError, match="two rules"):
         LayoutConversion(COCO_17, HUMAN36M_17, (rule, rule))
@@ -235,11 +215,10 @@ def test_rules_are_validated() -> None:
         LayoutConversion(HUMAN36M_17, COCO_17, (rule,))
 
 
-def test_weighted_rules() -> None:
-    rule = DerivedKeypoint(Human36mKeypoint.ROOT, (CocoKeypoint.LEFT_HIP, CocoKeypoint.RIGHT_HIP), weights=(0.25, 0.75))
+def test_compiled_weights_average_the_sources() -> None:
+    rule = DerivedKeypoint(Human36mKeypoint.ROOT, (CocoKeypoint.LEFT_HIP, CocoKeypoint.RIGHT_HIP))
     conversion = LayoutConversion(COCO_17, HUMAN36M_17, (rule,))
-    coco = poses_of(COCO_17)
-    root = conversion.apply(coco).coordinates[:, Human36mKeypoint.ROOT]
-    np.testing.assert_allclose(root, 0.25 * coco.coordinates[:, 11] + 0.75 * coco.coordinates[:, 12])
     assert conversion.weights.shape == (17, 17)
+    np.testing.assert_array_equal(conversion.weights[0, [11, 12]], 0.5)
+    assert np.count_nonzero(conversion.weights) == 2
     assert len(conversion.missing_keypoints) == 16

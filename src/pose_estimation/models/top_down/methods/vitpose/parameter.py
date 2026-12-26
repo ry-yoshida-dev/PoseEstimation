@@ -5,10 +5,12 @@ from dataclasses import dataclass
 from inference_engine import GraphRuntime, RuntimeKind, RuntimeSettings, TorchGraphRuntime, TorchRuntime
 from model_downloader import DownloadedModel
 
-from .....decoding import HeatmapKeypointDecoder, HeatmapRefinement, KeypointDecoder
 from .....keypoints import StandardLayout
+from ...keypoint_decoder import KeypointDecoder
 from ...parameter import TopDownParameters
 from .expert import VitPoseExpert
+from .heatmap_refinement import HeatmapRefinement
+from .keypoint_decoder import HeatmapKeypointDecoder
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -27,12 +29,10 @@ class VitPoseParameters(TopDownParameters):
         Expert of ViTPose++ checkpoints, whose dataset's layout must be the layout of the settings; single-expert
         checkpoints are COCO models.
     heatmap_refinement : HeatmapRefinement
-        Sub-pixel refinement of heatmap maxima: ``dark_legacy`` is what the ViTPose paper was evaluated with.
+        ``dark`` locates keypoints between heatmap pixels, as the ViTPose paper was evaluated; ``none`` takes the
+        highest pixel.
     dark_kernel_size : int
-        Odd Gaussian kernel size of the DARK refinements, 11 for heatmaps trained with sigma 2.
-    is_shifting_flipped_heatmaps : bool
-        Whether mirrored heatmaps move one pixel right in the flip test, mmpose's ``shift_heatmap`` for biased
-        heatmaps; ViTPose's unbiased heatmaps need no shift.
+        Odd size of the kernel DARK smooths heatmaps with, 11 for heatmaps trained with sigma 2.
 
     Raises
     ------
@@ -42,9 +42,8 @@ class VitPoseParameters(TopDownParameters):
 
     config_path: str | None = None
     expert: VitPoseExpert = VitPoseExpert.COCO
-    heatmap_refinement: HeatmapRefinement = HeatmapRefinement.DARK_LEGACY
+    heatmap_refinement: HeatmapRefinement = HeatmapRefinement.DARK
     dark_kernel_size: int = 11
-    is_shifting_flipped_heatmaps: bool = False
 
     def __post_init__(self) -> None:
         if self.config_path is not None and not self.config_path.strip():
@@ -91,10 +90,7 @@ class VitPoseParameters(TopDownParameters):
             If the expert predicts another keypoint set.
         """
         if self.expert.layout is not layout:
-            predicted: str = (
-                "a layout this package does not define" if self.expert.layout is None else self.expert.layout.value
-            )
-            raise ValueError(f"the {self.expert.value} expert predicts {predicted}, not {layout.value}.")
+            raise ValueError(f"the {self.expert.value} expert predicts {self.expert.layout.value}, not {layout.value}.")
 
     def build_decoder(self, input_width: int, input_height: int) -> KeypointDecoder:
         """
@@ -112,11 +108,7 @@ class VitPoseParameters(TopDownParameters):
         KeypointDecoder
             A ``HeatmapKeypointDecoder`` with the configured refinement.
         """
-        return HeatmapKeypointDecoder(
-            refinement=self.heatmap_refinement,
-            kernel_size=self.dark_kernel_size,
-            is_shifting_flipped=self.is_shifting_flipped_heatmaps,
-        )
+        return HeatmapKeypointDecoder(refinement=self.heatmap_refinement, kernel_size=self.dark_kernel_size)
 
     def open_graph(self, model: DownloadedModel, runtime: RuntimeSettings, layout: StandardLayout) -> GraphRuntime:
         """

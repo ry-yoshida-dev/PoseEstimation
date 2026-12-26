@@ -10,8 +10,8 @@ from inference_engine import Device, Precision, TorchGraphRuntime, TorchRuntime
 from PIL import Image
 
 from pose_estimation import COCO_17
-from pose_estimation.cropping import CropSampler
 from pose_estimation.images import PixelNormalization
+from pose_estimation.input_sampling import SamplingLibrary
 from pose_estimation.models.bottom_up import BottomUpPoseEstimator, RtmoParameters
 from pose_estimation.poses import PackedPoseBatch
 from pose_estimation.tensors import PoseTensors
@@ -64,7 +64,7 @@ def _devices() -> list[Device]:
 
 
 def make_estimator(
-    sampler: CropSampler = CropSampler.TORCH,
+    sampler: SamplingLibrary = SamplingLibrary.TORCH,
     max_batch_size: int = 8,
     device: Device = Device.CPU,
     model: torch.nn.Module | None = None,
@@ -97,8 +97,8 @@ def _expected() -> FloatArray:
     return np.broadcast_to(np.asarray(_DOTS, dtype=np.float64)[:, None], (len(_DOTS), COCO_17.size, 2))
 
 
-@pytest.mark.parametrize("sampler", list(CropSampler))
-def test_persons_above_the_threshold_are_kept_in_image_pixels(sampler: CropSampler) -> None:
+@pytest.mark.parametrize("sampler", list(SamplingLibrary))
+def test_persons_above_the_threshold_are_kept_in_image_pixels(sampler: SamplingLibrary) -> None:
     poses: PackedPoseBatch = make_estimator(sampler).estimate_images([Image.fromarray(image) for image in _images()])
     np.testing.assert_array_equal(poses.offsets, [0, 1, 2, 3])
     np.testing.assert_allclose(poses.coordinates, _expected(), atol=_TOLERANCE)

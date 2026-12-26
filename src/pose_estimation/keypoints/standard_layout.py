@@ -17,7 +17,7 @@ from .layouts import (
 
 class StandardLayout(Enum):
     """
-    The keypoint layouts this package defines, by name, for selecting one from configuration.
+    The keypoint formats of this package by name, for choosing one in the settings of an estimator.
 
     Each value equals the ``name`` of its layout, so ``StandardLayout("coco_17").layout is COCO_17``.
 

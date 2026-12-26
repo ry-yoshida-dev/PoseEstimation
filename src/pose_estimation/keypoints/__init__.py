@@ -4,6 +4,7 @@ from .edge_side_policy import EdgeSidePolicy
 from .group import KeypointGroup
 from .lateral_name import LateralName
 from .layout import KeypointLayout
+from .layout_restriction import LayoutRestriction
 from .layouts import (
     COCO_17,
     COCO_WHOLEBODY_133,
@@ -49,6 +50,7 @@ __all__ = [
     "KeypointReference",
     "KeypointSelector",
     "LateralName",
+    "LayoutRestriction",
     "MpiiKeypoint",
     "Side",
     "StandardLayout",

@@ -91,7 +91,7 @@ class RtmoParameters(BottomUpParameters):
 
         return BottomUpPoseEstimator(
             graph=graph,
-            layout=settings.layout.layout,
+            layout=settings.output_layout,
             input_width=settings.input_width,
             input_height=settings.input_height,
             normalization=settings.pixels,

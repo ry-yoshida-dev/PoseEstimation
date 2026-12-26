@@ -1,5 +1,4 @@
 from .derived_keypoint import DerivedKeypoint
-from .derived_score_policy import DerivedScorePolicy
 from .layout_conversion import LayoutConversion
 from .presets import (
     BODY25_TO_COCO,
@@ -26,6 +25,5 @@ __all__ = [
     "WHOLEBODY_TO_LEFT_HAND",
     "WHOLEBODY_TO_RIGHT_HAND",
     "DerivedKeypoint",
-    "DerivedScorePolicy",
     "LayoutConversion",
 ]

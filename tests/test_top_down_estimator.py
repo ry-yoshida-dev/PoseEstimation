@@ -6,11 +6,20 @@ from geometry import Box2dConverter, Box2DFormat, Boxes2D
 from inference_engine import Device, Precision, TorchGraphRuntime, TorchRuntime
 from PIL import Image
 
-from pose_estimation import COCO_17
-from pose_estimation.cropping import CropAlignment, CropPlacement, CropSampler, CropSettings
-from pose_estimation.decoding import HeatmapKeypointDecoder, HeatmapRefinement, KeypointDecoder, SimccKeypointDecoder
+from pose_estimation import (
+    COCO_17,
+    CropPlacement,
+    CropSettings,
+    HeatmapRefinement,
+    InputAlignment,
+    KeypointLayout,
+    SamplingLibrary,
+)
 from pose_estimation.images import PixelNormalization
 from pose_estimation.models.top_down import TopDownPoseEstimator
+from pose_estimation.models.top_down.keypoint_decoder import KeypointDecoder
+from pose_estimation.models.top_down.methods.rtmpose.keypoint_decoder import SimccKeypointDecoder
+from pose_estimation.models.top_down.methods.vitpose.keypoint_decoder import HeatmapKeypointDecoder
 from pose_estimation.poses import PackedPoseBatch
 from pose_estimation.tensors import PoseTensors
 
@@ -63,11 +72,12 @@ def _devices() -> list[Device]:
 
 
 def make_estimator(
-    sampler: CropSampler = CropSampler.TORCH,
+    sampler: SamplingLibrary = SamplingLibrary.TORCH,
     is_flip_test: bool = False,
     max_batch_size: int = 64,
     is_heatmap: bool = False,
     device: Device = Device.CPU,
+    layout: KeypointLayout = COCO_17,
 ) -> TopDownPoseEstimator:
     module: torch.nn.Module = BrightestPixelHeatmaps() if is_heatmap else BrightestPixelSimcc()
     names: tuple[tuple[str, ...], tuple[str, ...]] = (
@@ -81,13 +91,13 @@ def make_estimator(
     return TopDownPoseEstimator(
         graph=TorchGraphRuntime(module, TorchRuntime(device, Precision.FLOAT32), *names),
         decoder=decoder,
-        layout=COCO_17,
+        layout=layout,
         input_width=_WIDTH,
         input_height=_HEIGHT,
         normalization=PixelNormalization(),
         cropping=CropSettings(
             padding=1.0,
-            alignment=CropAlignment.UNBIASED if is_heatmap else CropAlignment.STANDARD,
+            alignment=InputAlignment.UNBIASED if is_heatmap else InputAlignment.STANDARD,
             sampler=sampler,
         ),
         is_flip_test=is_flip_test,
@@ -130,8 +140,8 @@ def _pil(images: list[UInt8Array]) -> list[Image.Image]:
     return [Image.fromarray(image) for image in images]
 
 
-@pytest.mark.parametrize("sampler", list(CropSampler))
-def test_keypoints_land_on_the_dots_in_image_pixels(sampler: CropSampler) -> None:
+@pytest.mark.parametrize("sampler", list(SamplingLibrary))
+def test_keypoints_land_on_the_dots_in_image_pixels(sampler: SamplingLibrary) -> None:
     poses: PackedPoseBatch = make_estimator(sampler).estimate_boxes(
         _pil(_images()), Boxes2D.register(_boxes(), Box2DFormat.XYXY), offsets=_OFFSETS, box_scores=_SCORES
     )
@@ -162,8 +172,8 @@ def test_box_formats_give_the_same_poses() -> None:
 def test_host_and_device_samplers_agree() -> None:
     images: list[Image.Image] = _pil(_images())
     boxes: Boxes2D = Boxes2D.register(_boxes() + 0.3, Box2DFormat.XYXY)
-    opencv: PackedPoseBatch = make_estimator(CropSampler.OPENCV).estimate_boxes(images, boxes, offsets=_OFFSETS)
-    torch_poses: PackedPoseBatch = make_estimator(CropSampler.TORCH).estimate_boxes(images, boxes, offsets=_OFFSETS)
+    opencv: PackedPoseBatch = make_estimator(SamplingLibrary.OPENCV).estimate_boxes(images, boxes, offsets=_OFFSETS)
+    torch_poses: PackedPoseBatch = make_estimator(SamplingLibrary.TORCH).estimate_boxes(images, boxes, offsets=_OFFSETS)
     _assert_same(opencv, torch_poses, atol=0.51)
 
 

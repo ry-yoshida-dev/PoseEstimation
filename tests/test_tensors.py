@@ -34,6 +34,22 @@ def test_device_constant_uploads_once_per_device_and_dtype(device: torch.device)
     torch.testing.assert_close(first.cpu().flatten(), torch.arange(1.0, 7.0))
 
 
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs Apple MPS")
+@pytest.mark.parametrize("dtype", [torch.uint8, torch.float32], ids=str)
+def test_mps_uploads_hold_the_values_of_the_call(dtype: torch.dtype) -> None:
+    # A non-blocking MPS copy reads the host memory after the call returned, by when the caller may have reused it.
+    source: torch.Tensor = torch.ones((8, 3, 2160, 3840), dtype=dtype)
+    uploaded: torch.Tensor = HostUpload.move(source, torch.device("mps"))
+    source.fill_(7)
+    assert int((uploaded != 1).sum().item()) == 0
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs Apple MPS")
+def test_mps_results_are_complete_when_moved_to_the_host() -> None:
+    computed: torch.Tensor = torch.ones((8, 3, 2160, 3840), device="mps") * 3.0
+    assert bool((HostUpload.move(computed, torch.device("cpu")) == 3.0).all())
+
+
 def test_device_constant_rejects_a_shape_that_does_not_hold_the_values() -> None:
     with pytest.raises(ValueError, match="shape"):
         DeviceConstant((1.0, 2.0, 3.0), (2, 2))

@@ -3,9 +3,9 @@ from __future__ import annotations
 from enum import Enum
 
 
-class CropSampler(Enum):
+class SamplingLibrary(Enum):
     """
-    Which implementation samples model inputs out of images given as NumPy arrays.
+    Which library cuts the inputs of the estimators out of images: OpenCV on the host or PyTorch on the device.
 
     The tensor APIs of the estimators always sample with ``TORCH``, on the device of the images.
 

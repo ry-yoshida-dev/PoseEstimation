@@ -11,17 +11,16 @@ from ..keypoints import KeypointLayout
 from ..poses import CoordinateSpace, PoseBatch
 from ..read_only_array import ReadOnlyArray
 from .derived_keypoint import DerivedKeypoint
-from .derived_score_policy import DerivedScorePolicy
 
 
 @dataclass(frozen=True, eq=False)
 class LayoutConversion:
     """
-    Data-defined conversion of poses from one keypoint layout to another.
+    Converts poses between keypoint formats, such as COCO poses to the Human3.6M poses the lifter takes.
 
     Every target keypoint is either derived by one :class:`DerivedKeypoint` rule or missing. A derived keypoint is
-    valid only when all its sources are valid, and visible only when all are visible; missing keypoints and those
-    with an invalid source get NaN coordinates, score 0 and no validity, so nothing is ever fabricated. The rules
+    valid only when all its sources are valid and scores as its weakest source; missing keypoints and those with an
+    invalid source get NaN coordinates, score 0 and no validity, so nothing is ever fabricated. The rules
     are compiled into a (Kt, Ks) weight matrix, and conversion is one vectorized pass over all persons.
 
     Parameters
@@ -57,7 +56,7 @@ class LayoutConversion:
                 raise ValueError(f"Target keypoint {rule.target!r} of {self.target.name!r} has two rules.")
             seen.add(target_index)
             source_indices: list[int] = [self.source.index_of(source) for source in rule.sources]
-            weights[target_index, source_indices] = rule.resolved_weights
+            weights[target_index, source_indices] = 1.0 / len(source_indices)
             is_approximate[target_index] = rule.is_approximate
         object.__setattr__(self, "_weights", ReadOnlyArray.of(weights))
         object.__setattr__(self, "_is_approximate", ReadOnlyArray.of(is_approximate))
@@ -138,7 +137,6 @@ class LayoutConversion:
     def apply[SpaceT: CoordinateSpace[object]](
         self,
         poses: PoseBatch[SpaceT],
-        score_policy: DerivedScorePolicy = DerivedScorePolicy.MINIMUM,
         is_approximation_allowed: bool = False,
         space: SpaceT | None = None,
     ) -> PoseBatch[SpaceT]:
@@ -149,8 +147,6 @@ class LayoutConversion:
         ----------
         poses : PoseBatch[SpaceT]
             Poses in the source layout.
-        score_policy : DerivedScorePolicy
-            How derived keypoints combine their source scores.
         is_approximation_allowed : bool
             Whether to apply approximate rules; otherwise their targets are missing.
         space : SpaceT | None
@@ -175,19 +171,17 @@ class LayoutConversion:
         is_derived: BoolArray = is_required.any(axis=1)
         is_valid_source: BoolArray = poses.is_valid[:, np.newaxis, :]
         is_valid: BoolArray = is_derived & ~(is_required & ~is_valid_source).any(axis=2)
-        is_visible: BoolArray = is_valid & ~(is_required & ~poses.is_visible[:, np.newaxis, :]).any(axis=2)
         known_coordinates: FloatArray = np.where(poses.is_valid[:, :, np.newaxis], poses.coordinates, 0.0)
         coordinates: FloatArray = np.einsum("ts,nsd->ntd", weights, known_coordinates)
         coordinates[~is_valid] = np.nan
-        known_scores: FloatArray = np.where(poses.is_valid, poses.scores, 0.0)
-        scores: FloatArray = np.where(is_valid, score_policy.combine(known_scores, is_required, weights), 0.0)
+        source_scores: FloatArray = np.where(is_required, poses.scores[:, np.newaxis, :], np.inf).min(axis=2)
+        scores: FloatArray = np.where(is_valid, source_scores, 0.0)
         return PoseBatch(
             layout=self.target,
             space=poses.space if space is None else space,
             coordinates=coordinates.astype(poses.coordinates.dtype, copy=False),
             scores=scores.astype(poses.scores.dtype, copy=False),
             is_valid=is_valid,
-            is_visible=is_visible,
             person_scores=poses.person_scores,
             boxes=poses.boxes,
             track_ids=poses.track_ids,

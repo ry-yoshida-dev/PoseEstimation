@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import Enum
 
 from .lateral_name import LateralName
@@ -8,7 +9,7 @@ from .side import Side
 
 class BodyPart(Enum):
     """
-    Shared vocabulary of named keypoint groups, such as the right arm or the upper body.
+    Names, such as ``right_arm``, by which users choose the keypoints an estimator returns or a pose selects.
 
     Each layout maps the parts it can express to its own keypoints and nests them (right arm within arms within the
     upper body within the body), so generic code asks any layout for ``BodyPart.RIGHT_ARM`` without knowing its
@@ -112,6 +113,36 @@ class BodyPart(Enum):
     MIDDLE_FINGER = "middle_finger"
     RING_FINGER = "ring_finger"
     LITTLE_FINGER = "little_finger"
+
+    @classmethod
+    def from_names(cls, names: Sequence[str]) -> tuple[BodyPart, ...]:
+        """
+        Look up body parts by name, as a configuration or a command line writes them.
+
+        Parameters
+        ----------
+        names : Sequence[str]
+            Values of the members, such as ``("face", "right_hand")``.
+
+        Returns
+        -------
+        tuple[BodyPart, ...]
+            The parts, in the order of ``names``.
+
+        Raises
+        ------
+        ValueError
+            If a name is not a body part; the message lists the valid names.
+        TypeError
+            If ``names`` is one string instead of a list.
+        """
+        if isinstance(names, str):
+            raise TypeError(f"body parts must be a list of names, such as [{names}]. got {names!r}")
+        parts: dict[str, BodyPart] = {part.value: part for part in cls}
+        unknown: list[str] = [name for name in names if name not in parts]
+        if unknown:
+            raise ValueError(f"unknown body parts {unknown}. valid names: {', '.join(parts)}")
+        return tuple(parts[name] for name in names)
 
     @property
     def side(self) -> Side:

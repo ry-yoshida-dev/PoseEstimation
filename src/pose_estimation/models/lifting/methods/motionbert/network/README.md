@@ -8,10 +8,10 @@ An inference port of MotionBERT's DSTformer (`lib/model/DSTformer.py` of https:/
 
 | Component | Description |
 | --------- | ----------- |
-| [dstformer.py](dstformer.py) | `DSTformer`: the dual-stream spatio-temporal transformer. |
-| [block.py](block.py) | `MotionBertBlock`: one spatial-temporal or temporal-spatial block. |
-| [attention.py](attention.py) | `MotionBertAttention`: multi-head self-attention along joints or frames. |
-| [mlp.py](mlp.py) | `MotionBertMlp`: the feed-forward layer of a block. |
-| [attention_axis.py](attention_axis.py) | `AttentionAxis`: joints or frames. |
-| [block_order.py](block_order.py) | `BlockOrder`: spatial first or temporal first. |
-| [checkpoint.py](checkpoint.py) | `MotionBertCheckpoint`: the `model_pos` state of a training checkpoint, read with `weights_only=True`. |
+| [dstformer.py](dstformer.py) | `DSTformer`: The MotionBERT network (DSTformer), which turns the 2D motion of a person into 3D joints. |
+| [block.py](block.py) | `MotionBertBlock`: One layer block of the MotionBERT network: attention over joints and over frames. |
+| [attention.py](attention.py) | `MotionBertAttention`: Attention layer of the MotionBERT network, relating the joints of a frame or the frames of a joint. |
+| [mlp.py](mlp.py) | `MotionBertMlp`: Feed-forward layer after each attention layer of the MotionBERT network. |
+| [attention_axis.py](attention_axis.py) | `AttentionAxis`: Whether a MotionBERT attention layer relates the joints of a frame or the frames of a joint. |
+| [block_order.py](block_order.py) | `BlockOrder`: Whether a block of the MotionBERT network looks at joints or at frames first. |
+| [checkpoint.py](checkpoint.py) | `MotionBertCheckpoint`: Reads the network weights out of MotionBERT training checkpoints (`best_epoch.bin`). |

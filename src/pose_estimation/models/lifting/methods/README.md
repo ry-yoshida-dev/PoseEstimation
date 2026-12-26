@@ -8,4 +8,4 @@ The parameters of each lifting method, the `parameters` section of `LifterSettin
 
 | Component | Description |
 | --------- | ----------- |
-| [motionbert/](motionbert/README.md) | MotionBERT: architecture, normalization, flip test, root handling and clip length, with the DSTformer port. |
+| [motionbert/](motionbert/README.md) | MotionBERT: its parameters and its network. |

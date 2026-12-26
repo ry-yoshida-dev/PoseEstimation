@@ -13,7 +13,7 @@ from .styles import PoseStyle
 @dataclass(frozen=True)
 class PersonGeometry:
     """
-    Where and how large every person is drawn on a canvas.
+    Where and how large the visualizer draws every person.
 
     Attributes
     ----------

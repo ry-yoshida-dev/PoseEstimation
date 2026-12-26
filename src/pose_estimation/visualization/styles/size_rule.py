@@ -10,7 +10,7 @@ from array_type import FloatArray
 @dataclass(frozen=True)
 class SizeRule:
     """
-    A size in pixels proportional to a reference length, kept within pixel bounds.
+    Size of something the visualizer draws, such as a line, relative to the person and within pixel bounds.
 
     The ratio makes the size follow the resolution; the bounds keep tiny persons legible and huge ones from turning
     into blobs. Within the bounds, scaling the image scales the size by the same factor.

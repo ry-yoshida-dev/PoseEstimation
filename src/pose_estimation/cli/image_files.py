@@ -7,7 +7,7 @@ from PIL import Image, ImageOps
 
 class ImageFiles:
     """
-    Finds image files in files and directories given on the command line and reads them upright.
+    Finds the images ``pose-estimate`` was given as files and directories, and reads them upright.
     """
 
     IMAGE_SUFFIXES: ClassVar[frozenset[str]] = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".webp", ".gif", ".tiff"})

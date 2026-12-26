@@ -5,7 +5,7 @@ import torch
 
 class CoordinateDtype:
     """
-    Floating-point type of pixel coordinates and of the geometry computed from them.
+    Precision keypoint coordinates are computed in on a device: double, except on Apple GPUs, which lack it.
 
     Coordinates are ``float64``, as the NumPy references compute them, except on Apple MPS devices, which have no
     ``float64``.

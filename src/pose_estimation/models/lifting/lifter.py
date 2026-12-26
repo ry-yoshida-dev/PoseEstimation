@@ -6,7 +6,7 @@ from array_type import BoolArray, FloatArray, IndexArray, IntegerArray
 from inference_engine import GraphRuntime
 from license_kit import UseAssessment
 
-from ...keypoints import StandardLayout
+from ...keypoints import KeypointLayout, LayoutRestriction, StandardLayout
 from ...poses import ImageCoordinateSpace, PoseBatch, PoseSequence, SpatialCoordinateSpace, SpatialReference
 from ...runtime import PoseModel
 from ...tensors import CoordinateDtype, DeviceConstant, HostUpload
@@ -33,6 +33,9 @@ class PoseLifter(PoseModel):
     ----------
     graph : GraphRuntime
         Model taking ``motion`` of shape (B, T, 17, 3) and returning 3D joints of the same shape.
+    layout : KeypointLayout
+        Keypoint layout of the 3D poses: Human3.6M-17, or a restriction of it to body parts, to which the lifted
+        joints are narrowed on the device. The 2D input always needs all 17 keypoints.
     normalization : LiftingNormalization
         Normalization of the 2D input and scale of the 3D output.
     is_flip_test : bool
@@ -50,7 +53,8 @@ class PoseLifter(PoseModel):
     Raises
     ------
     ValueError
-        If the graph does not take and return one tensor, or ``clip_length`` or ``max_batch_size`` is too small.
+        If the graph does not take and return one tensor, ``layout`` is of another format, or ``clip_length`` or
+        ``max_batch_size`` is too small.
     """
 
     LAYOUT: StandardLayout = StandardLayout.HUMAN36M_17
@@ -59,6 +63,7 @@ class PoseLifter(PoseModel):
         self,
         *,
         graph: GraphRuntime,
+        layout: KeypointLayout = LAYOUT.layout,
         normalization: LiftingNormalization = LiftingNormalization.BOUNDING_SQUARE,
         is_flip_test: bool = True,
         is_root_relative: bool = True,
@@ -68,17 +73,18 @@ class PoseLifter(PoseModel):
     ) -> None:
         if len(graph.input_names) != 1 or len(graph.output_names) != 1:
             raise ValueError(f"lifting graphs take and return one tensor. got {graph.input_names}")
+        if layout.full is not self.LAYOUT.layout:
+            raise ValueError(f"the lifter returns {self.LAYOUT.value} poses. got {layout.name}")
         if clip_length <= 0 or max_batch_size < (2 if is_flip_test else 1):
             raise ValueError(f"clip_length and max_batch_size are too small. got {clip_length}, {max_batch_size}")
-        super().__init__(graph, self.LAYOUT.layout, use_assessment)
+        super().__init__(graph, layout, use_assessment)
         self._normalization: LiftingNormalization = normalization
         self._is_flip_test: bool = is_flip_test
         self._is_root_relative: bool = is_root_relative
         self._clip_length: int = clip_length
         self._max_batch_size: int = max_batch_size
-        joints: int = self.LAYOUT.layout.size
         self._flip_indices: DeviceConstant = DeviceConstant(
-            tuple(int(index) for index in self.LAYOUT.layout.flip_permutation), (joints,)
+            tuple(int(index) for index in self.model_layout.flip_permutation), (self.model_layout.size,)
         )
 
     @property
@@ -91,10 +97,15 @@ class PoseLifter(PoseModel):
         SpatialCoordinateSpace
             Root-relative, or camera-aligned with the root depth of each clip's first frame set to zero (not an
             absolute camera position); OpenCV axes, without a length unit: the output is normalized by the person's
-            bounding square or by half the shorter image side.
+            bounding square or by half the shorter image side. Poses restricted to parts without the root stay
+            relative to it, but the space cannot name it.
         """
         if self._is_root_relative:
-            return SpatialCoordinateSpace(reference=SpatialReference.ROOT_RELATIVE, length_unit=None, root_name="root")
+            return SpatialCoordinateSpace(
+                reference=SpatialReference.ROOT_RELATIVE,
+                length_unit=None,
+                root_name="root" if "root" in self.layout.names else None,
+            )
         return SpatialCoordinateSpace(reference=SpatialReference.CAMERA, length_unit=None)
 
     def lift(self, sequence: PoseSequence[ImageCoordinateSpace]) -> PoseSequence[SpatialCoordinateSpace]:
@@ -118,13 +129,18 @@ class PoseLifter(PoseModel):
         Raises
         ------
         ValueError
-            If the layout is not Human3.6M-17 or a frame has no track ids.
+            If the layout is not Human3.6M-17 with all its keypoints, or a frame has no track ids.
         """
-        if sequence.layout is not self.layout:
-            raise ValueError(f"the lifter takes {self.layout.name} poses. got {sequence.layout.name}")
+        if sequence.layout is not self.model_layout:
+            hint: str = (
+                ""
+                if sequence.layout.restriction is None
+                else "; lifting needs every keypoint, so restrict body_parts on the lifter, not on its input"
+            )
+            raise ValueError(f"the lifter takes {self.model_layout.name} poses. got {sequence.layout.name}{hint}")
         track_ids: IntegerArray = sequence.track_ids()
         frame_count: int = len(sequence)
-        joints: int = self.layout.size
+        joints: int = self.model_layout.size
         coordinates: FloatArray = np.full((track_ids.size, frame_count, joints, 2), np.nan)
         scores: FloatArray = np.zeros((track_ids.size, frame_count, joints))
         is_present: BoolArray = np.zeros((track_ids.size, frame_count), dtype=np.bool_)
@@ -137,7 +153,7 @@ class PoseLifter(PoseModel):
             is_present[rows, time] = True
         first: IndexArray = np.argmax(is_present, axis=1)
         lengths: IndexArray = frame_count - np.argmax(is_present[:, ::-1], axis=1) - first
-        lifted: FloatArray = np.full((track_ids.size, frame_count, joints, 3), np.nan)
+        lifted: FloatArray = np.full((track_ids.size, frame_count, self.layout.size, 3), np.nan)
         image_size: tuple[float, float] = (float(sequence.space.width), float(sequence.space.height))
         for length in np.unique(lengths):
             group: IndexArray = np.flatnonzero(lengths == length)
@@ -148,13 +164,15 @@ class PoseLifter(PoseModel):
                 image_size,
             )
             lifted[group[:, np.newaxis], spans] = result.detach().cpu().to(torch.float64).numpy()
+        restriction: LayoutRestriction | None = self.layout.restriction
+        lifted_scores: FloatArray = scores if restriction is None else scores[:, :, restriction.indices]
         frames: list[PoseBatch[SpatialCoordinateSpace]] = [
             PoseBatch.create(
                 self.layout,
                 self.output_space,
                 lifted[rows, time],
-                scores=scores[rows, time],
-                is_valid=np.ones((rows.size, joints), dtype=np.bool_),
+                scores=lifted_scores[rows, time],
+                is_valid=np.ones((rows.size, self.layout.size), dtype=np.bool_),
                 person_scores=frame.person_scores,
                 track_ids=frame.track_ids,
             )
@@ -180,14 +198,15 @@ class PoseLifter(PoseModel):
         Returns
         -------
         torch.Tensor
-            3D joints of shape (P, T, 17, 3) on the model's device, in the units ``normalization`` describes.
+            3D joints of shape (P, T, K, 3) on the model's device, in the units ``normalization`` describes, for the K
+            keypoints of ``layout``: 17, or fewer when it is restricted to body parts.
 
         Raises
         ------
         ValueError
             If the shapes do not match.
         """
-        joints: int = self.layout.size
+        joints: int = self.model_layout.size
         if keypoints.ndim != 4 or tuple(keypoints.shape[2:]) != (joints, 2):
             raise ValueError(f"keypoints must have shape (P, T, {joints}, 2). got {tuple(keypoints.shape)}")
         if tuple(scores.shape) != tuple(keypoints.shape[:3]):
@@ -205,7 +224,9 @@ class PoseLifter(PoseModel):
             pieces.append(self._lift_clips(clips).reshape(tracks, full, joints, 3))
         if frames > full:
             pieces.append(self._lift_clips(motion[:, full:]))
-        lifted: torch.Tensor = torch.cat(pieces, dim=1) if pieces else motion.new_zeros((tracks, 0, joints, 3))
+        lifted: torch.Tensor = self._narrow(
+            torch.cat(pieces, dim=1) if pieces else motion.new_zeros((tracks, 0, joints, 3)), 2
+        )
         if self._normalization is LiftingNormalization.IMAGE:
             width, height = image_size
             scaled: torch.Tensor = lifted * (min(width, height) / 2.0)

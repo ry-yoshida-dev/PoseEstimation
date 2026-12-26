@@ -13,7 +13,6 @@ from .conversion import (
     WHOLEBODY_TO_LEFT_HAND,
     WHOLEBODY_TO_RIGHT_HAND,
     DerivedKeypoint,
-    DerivedScorePolicy,
     LayoutConversion,
 )
 from .keypoints import (
@@ -68,18 +67,12 @@ if TYPE_CHECKING:
         TritonProtocol,
     )
 
-    from .cropping import (
-        CropAlignment,
-        CropPlacement,
-        CropSampler,
-        CropSettings,
-    )
-    from .decoding import (
-        HeatmapRefinement,
-        SimccScoreRule,
-    )
     from .images import (
         PixelNormalization,
+    )
+    from .input_sampling import (
+        InputAlignment,
+        SamplingLibrary,
     )
     from .models.bottom_up import (
         BottomUpMethod,
@@ -98,7 +91,11 @@ if TYPE_CHECKING:
         PoseLifter,
     )
     from .models.top_down import (
+        CropPlacement,
+        CropSettings,
+        HeatmapRefinement,
         RtmPoseParameters,
+        SimccScoreRule,
         TopDownMethod,
         TopDownParameters,
         TopDownPoseEstimator,
@@ -122,7 +119,6 @@ if TYPE_CHECKING:
     )
     from .visualization import (
         DEFAULT_PALETTE,
-        BoxShape,
         ColorMode,
         ConfidenceOpacity,
         PartScale,
@@ -152,7 +148,6 @@ _LAZY_MODULES: dict[str, str] = {
     "RuntimeKind": "inference_engine",
     "TensorRTOptions": "inference_engine",
     "TritonProtocol": "inference_engine",
-    "BoxShape": ".visualization",
     "ColorMode": ".visualization",
     "ConfidenceOpacity": ".visualization",
     "DEFAULT_PALETTE": ".visualization",
@@ -185,13 +180,13 @@ _LAZY_MODULES: dict[str, str] = {
     "MotionBertArchitecture": ".models.lifting",
     "MotionBertParameters": ".models.lifting",
     "PoseLifter": ".models.lifting",
-    "CropAlignment": ".cropping",
-    "CropPlacement": ".cropping",
-    "CropSampler": ".cropping",
-    "CropSettings": ".cropping",
+    "InputAlignment": ".input_sampling",
+    "CropPlacement": ".models.top_down",
+    "SamplingLibrary": ".input_sampling",
+    "CropSettings": ".models.top_down",
     "PixelNormalization": ".images",
-    "HeatmapRefinement": ".decoding",
-    "SimccScoreRule": ".decoding",
+    "HeatmapRefinement": ".models.top_down",
+    "SimccScoreRule": ".models.top_down",
     "PoseTensors": ".tensors",
     "POSE_WEIGHTS": ".weights",
     "PoseConfig": ".pose_config",
@@ -219,7 +214,6 @@ __all__ = [
     "BottomUpParameters",
     "BottomUpPoseEstimator",
     "BottomUpSettings",
-    "BoxShape",
     "COCO_17",
     "COCO_TO_BODY25",
     "COCO_TO_HUMAN36M",
@@ -229,14 +223,13 @@ __all__ = [
     "ConfidenceOpacity",
     "CoordinateSpace",
     "CoreMLOptions",
-    "CropAlignment",
+    "InputAlignment",
     "CropPlacement",
-    "CropSampler",
+    "SamplingLibrary",
     "CropSettings",
     "CudaOptions",
     "DEFAULT_PALETTE",
     "DerivedKeypoint",
-    "DerivedScorePolicy",
     "Device",
     "Edge",
     "EdgeSidePolicy",

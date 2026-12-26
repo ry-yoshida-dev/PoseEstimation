@@ -6,6 +6,7 @@ top_down:
   weights: rtmpose-x-body7-384x288
   weights_license: null
   layout: coco_17
+  body_parts: []
   input_width: 288
   input_height: 384
   cropping:

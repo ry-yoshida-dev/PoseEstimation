@@ -3,7 +3,7 @@ from enum import Enum
 
 class BlockOrder(Enum):
     """
-    Order of the halves of a DSTformer block.
+    Whether a block of the MotionBERT network looks at joints or at frames first.
 
     Order of the spatial and temporal halves of a DSTformer block: ``st_mode`` ``"stage_st"`` and ``"stage_ts"`` of
     MotionBERT's ``Block``, the two streams DSTformer fuses.

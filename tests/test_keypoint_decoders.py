@@ -2,23 +2,20 @@ import importlib
 from collections.abc import Callable
 from types import ModuleType
 
+import cv2
 import numpy as np
 import pytest
 import torch
 from array_type import BoolArray, FloatArray
 
-from pose_estimation.decoding import (
-    CropKeypoints,
-    GaussianBlur,
-    HeatmapKeypointDecoder,
-    HeatmapRefinement,
-    SimccKeypointDecoder,
-    SimccScoreRule,
-    TaylorRefinement,
-)
+from pose_estimation import HeatmapRefinement, SimccScoreRule
+from pose_estimation.models.top_down.crop_keypoints import CropKeypoints
+from pose_estimation.models.top_down.methods.rtmpose.keypoint_decoder import SimccKeypointDecoder
+from pose_estimation.models.top_down.methods.vitpose.dark_refinement import DarkRefinement
+from pose_estimation.models.top_down.methods.vitpose.keypoint_decoder import HeatmapKeypointDecoder
 
-# Vendored verbatim from mmpose 759b39c, rtmlib 5ea82df and transformers 5.27.1 (tests/reference); loaded as modules
-# so that the untyped reference code stays out of the type checkers.
+# Vendored verbatim from mmpose 759b39c and rtmlib 5ea82df (tests/reference); loaded as modules so
+# that the untyped reference code stays out of the type checkers.
 MMPOSE: ModuleType = importlib.import_module("reference.mmpose_post_processing")
 RTMLIB: ModuleType = importlib.import_module("reference.rtmlib_post_processing")
 
@@ -135,15 +132,14 @@ def test_simcc_rejects_bad_settings_and_outputs() -> None:
         decoder.decode({"simcc_x": torch.zeros(2, 5, 10), "simcc_y": torch.zeros(2, 4, 10)})
 
 
-@pytest.mark.parametrize("is_shifting", [False, True])
-def test_heatmap_unflip_matches_flip_heatmaps(is_shifting: bool) -> None:
+def test_heatmap_unflip_matches_flip_heatmaps() -> None:
     heatmaps, _ = gaussian_heatmaps(3)
-    decoder: HeatmapKeypointDecoder = HeatmapKeypointDecoder(is_shifting_flipped=is_shifting)
+    decoder: HeatmapKeypointDecoder = HeatmapKeypointDecoder()
     unflipped: torch.Tensor = decoder.unflip({"heatmaps": torch.from_numpy(heatmaps)}, torch.tensor(FLIP_INDICES))[
         "heatmaps"
     ]
     expected: torch.Tensor = MMPOSE.flip_heatmaps(
-        torch.from_numpy(heatmaps.copy()), flip_indices=FLIP_INDICES, flip_mode="heatmap", shift_heatmap=is_shifting
+        torch.from_numpy(heatmaps.copy()), flip_indices=FLIP_INDICES, flip_mode="heatmap", shift_heatmap=False
     )
     torch.testing.assert_close(unflipped, expected)
 
@@ -159,21 +155,7 @@ def test_no_refinement_takes_the_integer_maxima() -> None:
     assert not bool(keypoints.is_valid[0, 2])
 
 
-def mmpose_dark(heatmaps: FloatArray, kernel_size: int) -> FloatArray:
-    """
-    Decode as mmpose 1.x ``UDPHeatmap.decode`` does.
-
-    Integer maxima are refined by ``refine_keypoints_dark_udp``, one instance at a time.
-    """
-    refine: Refine = MMPOSE.refine_keypoints_dark_udp
-    refined: list[FloatArray] = []
-    for instance in heatmaps:
-        locations, _ = MMPOSE.get_heatmap_maximum(instance.copy())
-        refined.append(refine(locations[None].copy(), instance.copy(), kernel_size)[0])
-    return np.stack(refined)
-
-
-def legacy_dark(heatmaps: FloatArray, kernel_size: int) -> FloatArray:
+def reference_dark(heatmaps: FloatArray, kernel_size: int) -> FloatArray:
     """
     Decode with mmpose 0.x's ``post_dark_udp`` as rtmlib and the ViTPose repository run it, on the whole batch.
     """
@@ -182,39 +164,12 @@ def legacy_dark(heatmaps: FloatArray, kernel_size: int) -> FloatArray:
     return refine(locations.copy(), heatmaps.copy(), kernel_size)
 
 
-def transformers_dark(heatmaps: FloatArray, kernel_size: int) -> FloatArray:
-    """
-    Decode as the ViTPose processor of transformers does.
-
-    It runs ``get_keypoint_predictions`` and ``post_dark_unbiased_data_processing``.
-    """
-    # Vendored, since the processor module imports torchvision; its blur needs SciPy.
-    pytest.importorskip("scipy")
-    processing: ModuleType = importlib.import_module("reference.transformers_vitpose")
-    locations, _ = processing.get_keypoint_predictions(heatmaps.copy())
-    refine: Refine = processing.post_dark_unbiased_data_processing
-    return refine(np.asarray(locations, dtype=np.float32).copy(), heatmaps.copy(), kernel_size)
-
-
 @pytest.mark.parametrize("device", DEVICES)
-@pytest.mark.parametrize(
-    ("refinement", "reference"),
-    [
-        (HeatmapRefinement.DARK, mmpose_dark),
-        (HeatmapRefinement.DARK_LEGACY, legacy_dark),
-        (HeatmapRefinement.DARK_TRANSFORMERS, transformers_dark),
-    ],
-)
 @pytest.mark.parametrize("kernel_size", [11, 17])
-def test_dark_variants_match_their_references(
-    refinement: HeatmapRefinement,
-    reference: Callable[[FloatArray, int], FloatArray],
-    kernel_size: int,
-    device: str,
-) -> None:
+def test_dark_matches_mmpose_0x(kernel_size: int, device: str) -> None:
     heatmaps, centers = gaussian_heatmaps()
-    expected: FloatArray = reference(heatmaps, kernel_size)
-    decoder: HeatmapKeypointDecoder = HeatmapKeypointDecoder(refinement=refinement, kernel_size=kernel_size)
+    expected: FloatArray = reference_dark(heatmaps, kernel_size)
+    decoder: HeatmapKeypointDecoder = HeatmapKeypointDecoder(kernel_size=kernel_size)
     keypoints: CropKeypoints = decode_heatmaps(decoder, heatmaps, device)
     is_valid: BoolArray = keypoints.is_valid.cpu().numpy()
     located: FloatArray = heatmap_pixels(keypoints, 64, 48)
@@ -226,29 +181,6 @@ def test_dark_variants_match_their_references(
     assert float(np.median(errors)) < 0.25
 
 
-def test_dark_variants_differ_only_slightly_away_from_the_borders() -> None:
-    # The variants only smooth differently; where the kernel stays inside the heatmap, the zero, reflected and
-    # symmetric borders do not matter and the refined points agree to hundredths of a pixel. Near the borders they may
-    # differ by tenths, which is why each variant is tested against its own reference above.
-    heatmaps, _ = gaussian_heatmaps(5)
-    locations, values = MMPOSE.get_heatmap_maximum(heatmaps.copy())
-    margin: int = 6
-    is_interior: BoolArray = (
-        (values > 0.0)
-        & (locations[..., 0] >= margin)
-        & (locations[..., 0] <= 47 - margin)
-        & (locations[..., 1] >= margin)
-        & (locations[..., 1] <= 63 - margin)
-    )
-    assert int(is_interior.sum()) >= 5
-    results: list[FloatArray] = [
-        heatmap_pixels(decode_heatmaps(HeatmapKeypointDecoder(refinement=refinement), heatmaps), 64, 48)[is_interior]
-        for refinement in (HeatmapRefinement.DARK, HeatmapRefinement.DARK_LEGACY, HeatmapRefinement.DARK_TRANSFORMERS)
-    ]
-    for result in results[1:]:
-        assert float(np.max(np.abs(result - results[0]))) < 0.05
-
-
 def test_heatmap_decoder_rejects_bad_settings_and_outputs() -> None:
     with pytest.raises(ValueError, match="odd"):
         HeatmapKeypointDecoder(kernel_size=10)
@@ -256,9 +188,9 @@ def test_heatmap_decoder_rejects_bad_settings_and_outputs() -> None:
         HeatmapKeypointDecoder().decode({"heatmaps": torch.zeros(2, 5, 1, 8)})
 
 
-def test_taylor_refinement_leaves_singular_hessians_unrefined() -> None:
+def test_dark_leaves_singular_hessians_unrefined() -> None:
     # Around a maximum of 1 (log 0), the float32 logarithms of these values are exactly -2^-24 and -2^-23, which makes
-    # dxx = dyy = -2^-23 + eps = 0 and dxy = 0: a singular Hessian, on which np.linalg.inv raises in the references.
+    # dxx = dyy = -2^-23 + eps = 0 and dxy = 0: a singular Hessian, on which np.linalg.inv raises in the reference.
     heatmaps: torch.Tensor = torch.full((1, 1, 5, 5), 0.5, dtype=torch.float32)
     heatmaps[0, 0, 2, 2] = 1.0
     for row, column in ((2, 1), (2, 3), (1, 2), (3, 2)):
@@ -269,17 +201,42 @@ def test_taylor_refinement_leaves_singular_hessians_unrefined() -> None:
     epsilon: float = float(np.finfo(np.float32).eps)
     assert logs[2, 1] - 2.0 * logs[2, 2] + logs[2, 3] + epsilon == 0.0
     locations: torch.Tensor = torch.tensor([[[2.0, 2.0]]])
-    refined: torch.Tensor = TaylorRefinement.refine(locations, heatmaps, torch.tensor([[True]]))
+    # A kernel of size 1 leaves the heatmap as it is.
+    refined: torch.Tensor = DarkRefinement(kernel_size=1).refine(locations, heatmaps, torch.tensor([[True]]))
     torch.testing.assert_close(refined, locations)
 
 
-def test_taylor_refinement_keeps_invalid_locations_and_dtype() -> None:
+def test_dark_keeps_invalid_locations_and_dtype() -> None:
     heatmaps, _ = gaussian_heatmaps(7)
-    blur: GaussianBlur | None = HeatmapRefinement.DARK_LEGACY.blur(11)
-    assert blur is not None
-    smoothed: torch.Tensor = HeatmapRefinement.DARK_LEGACY.smooth(torch.from_numpy(heatmaps), blur)
     locations: torch.Tensor = torch.full((3, 5, 2), -1.0)
     is_valid: torch.Tensor = torch.zeros((3, 5), dtype=torch.bool)
-    refined: torch.Tensor = TaylorRefinement.refine(locations, smoothed, is_valid)
+    refined: torch.Tensor = DarkRefinement().refine(locations, torch.from_numpy(heatmaps), is_valid)
     assert refined.dtype == torch.float32
     torch.testing.assert_close(refined, locations)
+
+
+@pytest.mark.parametrize("kernel_size", [1, 3, 5, 7, 9, 11, 17])
+def test_dark_smooths_like_cv2_gaussian_blur(kernel_size: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    heatmaps: FloatArray = np.random.default_rng(0).uniform(0.1, 1.0, size=(1, 3, 64, 48)).astype(np.float32)
+    logarithms: list[torch.Tensor] = []
+    original: Callable[[torch.Tensor], torch.Tensor] = torch.log
+
+    def recording(values: torch.Tensor) -> torch.Tensor:
+        logarithms.append(values)
+        return original(values)
+
+    monkeypatch.setattr(torch, "log", recording)
+    DarkRefinement(kernel_size).refine(
+        torch.zeros((1, 3, 2)), torch.from_numpy(heatmaps), torch.ones((1, 3), dtype=torch.bool)
+    )
+    expected: FloatArray = np.empty((3, 64, 48), dtype=np.float32)
+    for index in range(3):
+        expected[index] = cv2.GaussianBlur(heatmaps[0, index], (kernel_size, kernel_size), 0)
+    # Both sides sum float32 products in different orders, a few float32 ulps of values in [0, 1].
+    np.testing.assert_allclose(logarithms[0].numpy()[0], expected, rtol=0.0, atol=2e-6)
+
+
+def test_dark_rejects_even_kernels() -> None:
+    for kernel_size in (0, 4):
+        with pytest.raises(ValueError, match="odd"):
+            DarkRefinement(kernel_size)

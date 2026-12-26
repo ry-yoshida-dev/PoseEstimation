@@ -10,7 +10,7 @@ from .block_order import BlockOrder
 
 class DSTformer(torch.nn.Module):
     """
-    MotionBERT's DSTformer.
+    The MotionBERT network (DSTformer), which turns the 2D motion of a person into 3D joints.
 
     MotionBERT's dual-stream spatio-temporal transformer (Zhu et al., ICCV 2023), ported for inference from
     ``DSTformer`` in ``lib/model/DSTformer.py`` of https://github.com/Walter0807/MotionBERT at commit 705d3a9

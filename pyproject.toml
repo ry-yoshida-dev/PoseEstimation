@@ -91,7 +91,7 @@ exclude = ["tests/reference/"]
 untyped_calls_exclude = ["transformers"]
 
 [[tool.mypy.overrides]]
-module = ["onnxruntime.*", "scipy.*"]
+module = ["onnxruntime.*"]
 ignore_missing_imports = true
 
 [tool.pyright]

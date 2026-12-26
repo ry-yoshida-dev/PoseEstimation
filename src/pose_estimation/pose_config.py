@@ -17,10 +17,9 @@ if TYPE_CHECKING:
 @dataclass(frozen=True, kw_only=True)
 class PoseConfig:
     """
-    One configuration of pose estimation.
+    Everything an application configures for pose estimation, read from one Hydra or YAML file.
 
-    Everything a configuration file states about pose estimation: the estimators, the downloader of their weights
-    with its Hub access and intended use, and the drawing of results, each in its own section.
+    Each has its own section; the downloader carries the Hub access and the intended use of the weights.
 
     Every section maps one-to-one onto the fields of its dataclass (enums by value, nested dataclasses as nested
     sections); an estimator section names its ``method`` and that method's ``parameters``, as in the presets under

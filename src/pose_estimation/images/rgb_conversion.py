@@ -10,7 +10,7 @@ from .image_input import ImageInput
 
 class RgbConversion:
     """
-    Turns images of any 8-bit mode or channel order into (H, W, 3) RGB ``uint8`` arrays, the input of every estimator.
+    Turns images of any 8-bit mode or channel order into the RGB arrays the estimators work on.
     """
 
     HIGH_BIT_DEPTH_MODES: ClassVar[frozenset[str]] = frozenset({"I", "F", "I;16", "I;16L", "I;16B", "I;16N"})

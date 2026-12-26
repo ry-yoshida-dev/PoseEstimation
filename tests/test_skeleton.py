@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from color import CategoricalPalette
 
 from pose_estimation import (
     COCO_17,
@@ -12,7 +13,6 @@ from pose_estimation import (
     StandardLayout,
 )
 from pose_estimation.visualization import ColorMode, PartScale, PoseStyle
-from pose_estimation.visualization.rgb_colors import RGBColors
 from pose_estimation.visualization.skeleton import Skeleton
 
 
@@ -40,12 +40,12 @@ def test_side_colors_follow_the_layout() -> None:
     skeleton = Skeleton.prepare(COCO_17, style)
     colors = skeleton.edge_colors(np.arange(2))
     assert colors.shape == (2, len(COCO_17.edges), 3)
-    expected = RGBColors.of([style.side_palette.color_of(side) for side in COCO_17.edge_sides()])
+    expected = CategoricalPalette.from_colors([style.side_palette.color_of(side) for side in COCO_17.edge_sides()]).rgb
     np.testing.assert_array_equal(colors[1], expected)
     left = COCO_17.indices_on(Side.LEFT)
     np.testing.assert_array_equal(
         skeleton.keypoint_colors(np.arange(1))[0, left],
-        np.repeat(RGBColors.of([style.side_palette.left]), len(left), 0),
+        np.repeat(CategoricalPalette.from_colors([style.side_palette.left]).rgb, len(left), 0),
     )
 
 

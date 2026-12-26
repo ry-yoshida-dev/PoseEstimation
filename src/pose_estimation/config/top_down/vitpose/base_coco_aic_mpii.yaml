@@ -3,12 +3,12 @@ top_down:
   parameters:
     config_path: null
     expert: coco
-    heatmap_refinement: dark_legacy
+    heatmap_refinement: dark
     dark_kernel_size: 11
-    is_shifting_flipped_heatmaps: false
   weights: vitpose-base-coco-aic-mpii
   weights_license: null
   layout: coco_17
+  body_parts: []
   input_width: 192
   input_height: 256
   cropping:

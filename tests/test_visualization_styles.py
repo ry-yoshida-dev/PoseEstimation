@@ -69,13 +69,8 @@ def test_size_reference_kinds() -> None:
     np.testing.assert_allclose(
         SizeReference(kind=ReferenceLength.IMAGE_DIAGONAL, image_share=0.5).lengths(diagonals, 300, 400), [250, 250]
     )
-    np.testing.assert_allclose(
-        SizeReference(kind=ReferenceLength.FIXED_PIXELS, fixed_pixels=80.0).lengths(diagonals, 300, 400), [80, 80]
-    )
     with pytest.raises(ValueError):
         SizeReference(image_share=0.0)
-    with pytest.raises(ValueError):
-        SizeReference(fixed_pixels=math.inf)
 
 
 def test_person_label_texts() -> None:
@@ -107,6 +102,4 @@ def test_pose_style_validation_and_presets() -> None:
         PartScale(BodyPart.FACE, 0.0)
     assert PoseStyle.tracking().color_mode is ColorMode.BY_INSTANCE
     assert PoseStyle.tracking().is_box_drawn
-    assert PoseStyle.uniform().size_reference.kind is ReferenceLength.IMAGE_DIAGONAL
-    assert PoseStyle.flat().outline_color is None
     assert hash(PoseStyle()) == hash(PoseStyle())

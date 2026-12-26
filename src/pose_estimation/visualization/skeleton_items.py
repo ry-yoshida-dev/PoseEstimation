@@ -8,7 +8,7 @@ from array_type import FloatArray, Int64Array, UInt8Array
 @dataclass(frozen=True)
 class SkeletonItems:
     """
-    Edges and joints of one opacity level, in canvas pixels, ready to draw.
+    Edges and joints that share one opacity, which the visualizer draws together.
 
     Attributes
     ----------

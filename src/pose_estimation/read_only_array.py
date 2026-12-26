@@ -5,7 +5,7 @@ import numpy as np
 
 class ReadOnlyArray:
     """
-    Read-only views of the arrays an immutable value type stores.
+    Keeps the arrays of poses, layouts and conversions from being changed after they were checked.
 
     ``np.asarray`` returns the caller's own array untouched whenever its dtype already fits. Storing that array
     directly makes ``frozen=True`` a statement about the fields alone: the contents stay writable, so

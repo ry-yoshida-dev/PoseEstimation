@@ -9,7 +9,7 @@ from .visualizer import PoseVisualizer
 @dataclass(frozen=True, kw_only=True)
 class PoseVisualizerConfig:
     """
-    ``PoseVisualizer`` in the shape of a configuration file section, built by any dataclass builder.
+    ``PoseVisualizer`` as a section of a YAML or Hydra configuration.
 
     Attributes
     ----------

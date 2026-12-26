@@ -14,7 +14,9 @@ from ..pixel_origin import PixelOrigin
 @dataclass(frozen=True)
 class ImageCoordinateSpace(CoordinateSpace[Points2D]):
     """
-    Pixel coordinates (x, y) of one image: x to the right, y downwards, origin at the top-left.
+    Says that pose coordinates are pixels (x, y) of an image of a known size, for estimators and the visualizer.
+
+    x points to the right and y downwards, from the top-left of the image.
 
     Parameters
     ----------
@@ -23,7 +25,7 @@ class ImageCoordinateSpace(CoordinateSpace[Points2D]):
     height : float
         Image height in pixels.
     pixel_origin : PixelOrigin
-        Where integer coordinates sit within a pixel, which decides the horizontal flip.
+        Where integer coordinates sit within a pixel.
 
     Raises
     ------
@@ -51,24 +53,6 @@ class ImageCoordinateSpace(CoordinateSpace[Points2D]):
         """
         return 2
 
-    def mirror(self, coordinates: FloatArray) -> FloatArray:
-        """
-        Flip coordinates horizontally across the image's vertical center line.
-
-        Parameters
-        ----------
-        coordinates : FloatArray
-            Array of shape (..., 2).
-
-        Returns
-        -------
-        FloatArray
-            New array with x mapped to ``pixel_origin.mirror_sum(width) - x``.
-        """
-        mirrored: FloatArray = coordinates.copy()
-        mirrored[..., 0] = self.pixel_origin.mirror_sum(self.width) - coordinates[..., 0]
-        return mirrored
-
     def validate_layout(self, layout: KeypointLayout) -> None:
         """
         Accept every layout; image coordinates refer to no keypoint.
@@ -88,26 +72,6 @@ class ImageCoordinateSpace(CoordinateSpace[Points2D]):
         boxes : FloatArray
             Boxes of shape (N, 4) as x1, y1, x2, y2.
         """
-
-    def mirror_boxes(self, boxes: FloatArray) -> FloatArray:
-        """
-        Flip boxes horizontally with the same reflection as the keypoints.
-
-        Parameters
-        ----------
-        boxes : FloatArray
-            Boxes of shape (N, 4) as x1, y1, x2, y2.
-
-        Returns
-        -------
-        FloatArray
-            Mirrored boxes; the flipped right edge becomes the new left edge.
-        """
-        mirror_sum: float = self.pixel_origin.mirror_sum(self.width)
-        mirrored: FloatArray = boxes.copy()
-        mirrored[:, 0] = mirror_sum - boxes[:, 2]
-        mirrored[:, 2] = mirror_sum - boxes[:, 0]
-        return mirrored
 
     def to_points(self, coordinates: FloatArray) -> Points2D:
         """

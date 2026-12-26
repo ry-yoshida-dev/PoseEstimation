@@ -9,7 +9,7 @@ from transformers import VitPoseBackboneConfig, VitPoseConfig, VitPoseForPoseEst
 
 class VitPoseGraph(torch.nn.Module):
     """
-    A transformers ViTPose model as a graph from normalized crops to heatmaps.
+    Runs ViTPose with transformers, from normalized person crops to one heatmap per keypoint.
 
     ViTPose++ checkpoints hold mixture-of-experts layers, one expert per training dataset; ``dataset_index`` selects
     one, 0 being COCO (transformers ``VitPoseForPoseEstimation``, ``dataset_index``, ``VitPoseExpert`` here).

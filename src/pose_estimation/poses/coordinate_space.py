@@ -9,7 +9,7 @@ from ..keypoints import KeypointLayout
 
 class CoordinateSpace[PointsT](ABC):
     """
-    The space pose coordinates are expressed in: their dimension, frame, units and how they mirror.
+    What the coordinates of a pose mean: pixels of an image or positions in 3D.
 
     A space is the typed counterpart of the coordinate axis of a pose array, so ``PoseBatch[ImageCoordinateSpace]``
     holds 2D image poses and ``PoseBatch[SpatialCoordinateSpace]`` 3D ones.
@@ -30,22 +30,6 @@ class CoordinateSpace[PointsT](ABC):
         -------
         int
             D, the size of the last axis of coordinate arrays.
-        """
-
-    @abstractmethod
-    def mirror(self, coordinates: FloatArray) -> FloatArray:
-        """
-        Reflect coordinates left-right, without reordering keypoints.
-
-        Parameters
-        ----------
-        coordinates : FloatArray
-            Array of shape (..., D).
-
-        Returns
-        -------
-        FloatArray
-            New array of the same shape.
         """
 
     @abstractmethod
@@ -78,22 +62,6 @@ class CoordinateSpace[PointsT](ABC):
         ------
         ValueError
             If the space has no image plane for boxes.
-        """
-
-    @abstractmethod
-    def mirror_boxes(self, boxes: FloatArray) -> FloatArray:
-        """
-        Reflect person boxes left-right, consistently with :meth:`mirror`.
-
-        Parameters
-        ----------
-        boxes : FloatArray
-            Boxes of shape (N, 4) as x1, y1, x2, y2.
-
-        Returns
-        -------
-        FloatArray
-            Mirrored boxes, still with x1 <= x2.
         """
 
     @abstractmethod

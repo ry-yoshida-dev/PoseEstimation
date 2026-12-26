@@ -5,7 +5,7 @@ from .side import Side
 
 class LateralName:
     """
-    The naming convention that makes body sides and left-right mirrors derivable from names alone.
+    Derives the side and the mirror image of a keypoint from its name, for layouts and the flip test.
 
     A snake_case name starting with ``left_`` or ``right_`` is on that side of the subject, and its mirror is the
     same name with the prefix swapped; every other name is on the midline and is its own mirror. Keypoint layouts

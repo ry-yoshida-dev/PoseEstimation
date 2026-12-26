@@ -4,16 +4,15 @@ from collections.abc import Mapping
 
 import torch
 
-from ..crop_keypoints import CropKeypoints
-from ..gaussian_blur import GaussianBlur
-from ..heatmap_refinement import HeatmapRefinement
-from ..keypoint_decoder import KeypointDecoder
-from ..taylor_refinement import TaylorRefinement
+from ...crop_keypoints import CropKeypoints
+from ...keypoint_decoder import KeypointDecoder
+from .dark_refinement import DarkRefinement
+from .heatmap_refinement import HeatmapRefinement
 
 
 class HeatmapKeypointDecoder(KeypointDecoder):
     """
-    Decoder of unbiased (UDP) Gaussian heatmaps, the output of ViTPose and ViTPose++.
+    Turns ViTPose's heatmaps, one per keypoint, into keypoint coordinates and confidences.
 
     The maximum of each heatmap (mmpose ``get_heatmap_maximum``, transformers ``get_keypoint_predictions``) is refined
     by ``refinement`` and mapped to the crop as ``x / (W_heatmap - 1)``, the unbiased mapping of mmpose's
@@ -22,13 +21,9 @@ class HeatmapKeypointDecoder(KeypointDecoder):
     Parameters
     ----------
     refinement : HeatmapRefinement
-        Sub-pixel refinement.
+        Whether keypoints are located between heatmap pixels.
     kernel_size : int
-        Odd Gaussian kernel size of the DARK variants, 11 for ViTPose (``modulate_kernel=11``, ``blur_kernel_size``
-        default of ``UDPHeatmap``, ``kernel_size`` default of transformers' ``post_process_pose_estimation``).
-    is_shifting_flipped : bool
-        Whether flipped heatmaps move one pixel right after mirroring, mmpose's ``shift_heatmap`` for biased heatmaps.
-        Unbiased heatmaps need no shift (ViTPose ``test_cfg`` ``shift_heatmap=False``, transformers ``flip_back``).
+        Odd size of the kernel DARK smooths heatmaps with, 11 for ViTPose (``modulate_kernel=11``).
     output_name : str
         Name of the heatmap output.
 
@@ -40,18 +35,21 @@ class HeatmapKeypointDecoder(KeypointDecoder):
 
     def __init__(
         self,
-        refinement: HeatmapRefinement = HeatmapRefinement.DARK_LEGACY,
+        refinement: HeatmapRefinement = HeatmapRefinement.DARK,
         kernel_size: int = 11,
-        is_shifting_flipped: bool = False,
         output_name: str = "heatmaps",
     ) -> None:
         if kernel_size <= 0 or kernel_size % 2 == 0:
             raise ValueError(f"kernel_size must be a positive odd integer. got {kernel_size}")
         self.refinement: HeatmapRefinement = refinement
         self.kernel_size: int = kernel_size
-        self.is_shifting_flipped: bool = is_shifting_flipped
         self.output_name: str = output_name
-        self._blur: GaussianBlur | None = refinement.blur(kernel_size)
+        self._dark: DarkRefinement | None = None
+        match refinement:
+            case HeatmapRefinement.NONE:
+                pass
+            case HeatmapRefinement.DARK:
+                self._dark = DarkRefinement(kernel_size)
 
     @property
     def output_names(self) -> tuple[str, ...]:
@@ -81,10 +79,7 @@ class HeatmapKeypointDecoder(KeypointDecoder):
         dict[str, torch.Tensor]
             Heatmaps aligned with the original crops.
         """
-        heatmaps: torch.Tensor = outputs[self.output_name].index_select(1, flip_indices).flip(-1)
-        if self.is_shifting_flipped:
-            heatmaps = torch.cat((heatmaps[..., :1], heatmaps[..., :-1]), dim=-1)
-        return {self.output_name: heatmaps}
+        return {self.output_name: outputs[self.output_name].index_select(1, flip_indices).flip(-1)}
 
     def decode(self, outputs: Mapping[str, torch.Tensor]) -> CropKeypoints:
         """
@@ -115,9 +110,8 @@ class HeatmapKeypointDecoder(KeypointDecoder):
         locations: torch.Tensor = torch.stack((flat % width, torch.div(flat, width, rounding_mode="floor")), dim=-1)
         locations = locations.float()
         is_valid: torch.Tensor = scores > 0.0
-        if self._blur is not None:
-            smoothed: torch.Tensor = self.refinement.smooth(heatmaps, self._blur)
-            locations = TaylorRefinement.refine(locations, smoothed, is_valid)
+        if self._dark is not None:
+            locations = self._dark.refine(locations, heatmaps, is_valid)
         fractions: torch.Tensor = torch.stack(
             (locations[..., 0] / (width - 1), locations[..., 1] / (height - 1)), dim=-1
         )

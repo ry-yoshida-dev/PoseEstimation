@@ -7,16 +7,16 @@ import torch
 from array_type import FloatArray, IndexArray, UInt8Array
 
 from ..tensors import HostUpload
-from .crop_alignment import CropAlignment
-from .crop_regions import CropRegions
-from .crop_sampler import CropSampler
-from .opencv_cropper import OpenCvCropper
-from .torch_cropper import TorchCropper
+from .alignment import InputAlignment
+from .library import SamplingLibrary
+from .opencv_sampler import OpenCvSampler
+from .regions import InputRegions
+from .torch_sampler import TorchSampler
 
 
 class InputSampler:
     """
-    Samples the model inputs of crop regions with the configured sampler, on the host or on the device.
+    Cuts the inputs of the top-down and bottom-up estimators out of images, on the host or on the device.
 
     Images given as NumPy arrays are sampled by ``sampler``: ``OPENCV`` warps them on the host, from regions computed
     on the CPU, and uploads only the inputs; ``TORCH`` samples images already uploaded to the device. Images given as
@@ -28,9 +28,9 @@ class InputSampler:
         Model input width in pixels.
     input_height : int
         Model input height in pixels.
-    alignment : CropAlignment
+    alignment : InputAlignment
         How input pixels align with the regions.
-    sampler : CropSampler
+    sampler : SamplingLibrary
         Sampler of images given as NumPy arrays.
     fill_value : float
         Value of input pixels outside the image.
@@ -45,16 +45,16 @@ class InputSampler:
         self,
         input_width: int,
         input_height: int,
-        alignment: CropAlignment,
-        sampler: CropSampler,
+        alignment: InputAlignment,
+        sampler: SamplingLibrary,
         fill_value: float = 0.0,
     ) -> None:
         if input_width <= 0 or input_height <= 0:
             raise ValueError(f"the input size must be positive. got {input_width}x{input_height}")
         self.input_width: int = input_width
         self.input_height: int = input_height
-        self.alignment: CropAlignment = alignment
-        self.sampler: CropSampler = sampler
+        self.alignment: InputAlignment = alignment
+        self.sampler: SamplingLibrary = sampler
         self.fill_value: float = fill_value
 
     @property
@@ -67,7 +67,7 @@ class InputSampler:
         bool
             True for ``OPENCV``.
         """
-        return self.sampler is CropSampler.OPENCV
+        return self.sampler is SamplingLibrary.OPENCV
 
     def region_device(self, device: torch.device) -> torch.device:
         """
@@ -87,7 +87,7 @@ class InputSampler:
 
     def sample(
         self,
-        regions: CropRegions,
+        regions: InputRegions,
         image_indices: torch.Tensor,
         device: torch.device,
         images: torch.Tensor | Sequence[torch.Tensor] | None = None,
@@ -98,7 +98,7 @@ class InputSampler:
 
         Parameters
         ----------
-        regions : CropRegions
+        regions : InputRegions
             Regions, on the CPU with ``host_images``, on the device of ``images`` otherwise.
         image_indices : torch.Tensor
             ``int64`` image of each region, shape (M,), on the device of the regions.
@@ -127,11 +127,11 @@ class InputSampler:
                 return torch.empty((0, 3, height, width), device=device)
             matrices: FloatArray = regions.image_to_input(width, height, self.alignment).double().numpy()
             indices: IndexArray = image_indices.numpy().astype(np.intp)
-            crops: UInt8Array = OpenCvCropper.crop(host_images, indices, matrices, width, height, self.fill_value)
+            crops: UInt8Array = OpenCvSampler.sample(host_images, indices, matrices, width, height, self.fill_value)
             return HostUpload.move(torch.from_numpy(crops), device).permute(0, 3, 1, 2)
         if images is None:
             raise ValueError("exactly one of device and host images is needed.")
-        return TorchCropper.crop(
+        return TorchSampler.sample(
             images,
             image_indices,
             regions.input_to_image(width, height, self.alignment),

@@ -10,8 +10,8 @@ from image_container import ChannelOrder
 from inference_engine import GraphRuntime
 from license_kit import UseAssessment
 
-from ...cropping import CropAlignment, CropRegions, CropSampler, InputSampler
 from ...images import ImageInput, ImageTensors, PixelNormalization, RgbConversion
+from ...input_sampling import InputAlignment, InputRegions, InputSampler, SamplingLibrary
 from ...keypoints import KeypointLayout
 from ...poses import PackedPoseBatch
 from ...runtime import PoseModel
@@ -20,7 +20,7 @@ from ...tensors import CoordinateDtype, HostUpload, PoseTensors
 
 class BottomUpPoseEstimator(PoseModel):
     """
-    Finds every person of whole images with their keypoints in one model call per batch of images: RTMO.
+    Finds every person of whole images together with their keypoints, one model call per batch of images: RTMO.
 
     Each image is scaled to fit the input and centered on a border of ``fill_value``, mmpose's ``BottomupResize``
     (``resize_mode='fit'``, non-UDP warp); the graph returns at most ``N`` persons per image after its own
@@ -43,7 +43,8 @@ class BottomUpPoseEstimator(PoseModel):
         Model taking normalized images of shape (B, 3, H, W) as its only input and returning ``dets`` and
         ``keypoints``.
     layout : KeypointLayout
-        Keypoint layout the model predicts.
+        Keypoint layout of the results: the layout the model predicts, or a restriction of it to body parts, to which
+        the keypoints are narrowed on the device. Persons are found, scored and boxed as without a restriction.
     input_width : int
         Model input width in pixels.
     input_height : int
@@ -55,7 +56,7 @@ class BottomUpPoseEstimator(PoseModel):
     nms_score_threshold : float
         Score threshold of the suppression inside the graph, below which its rows are filler; the
         ``RtmoParameters`` of the settings hold it.
-    sampler : CropSampler
+    sampler : SamplingLibrary
         Which implementation letterboxes images given to the NumPy API.
     fill_value : float
         Value of the border around letterboxed images.
@@ -85,7 +86,7 @@ class BottomUpPoseEstimator(PoseModel):
         normalization: PixelNormalization,
         score_threshold: float = 0.1,
         nms_score_threshold: float,
-        sampler: CropSampler = CropSampler.TORCH,
+        sampler: SamplingLibrary = SamplingLibrary.TORCH,
         fill_value: float = 114.0,
         max_batch_size: int = 8,
         use_assessment: UseAssessment | None = None,
@@ -109,7 +110,7 @@ class BottomUpPoseEstimator(PoseModel):
         self._normalization: PixelNormalization = normalization
         self._score_threshold: float = score_threshold
         self._sampler: InputSampler = InputSampler(
-            input_width, input_height, CropAlignment.STANDARD, sampler, fill_value
+            input_width, input_height, InputAlignment.STANDARD, sampler, fill_value
         )
         self._max_batch_size: int = max_batch_size
         self._boxes_output: str = boxes_output
@@ -197,12 +198,12 @@ class BottomUpPoseEstimator(PoseModel):
         for start in range(0, len(sizes), self._max_batch_size):
             rows: slice = slice(start, start + self._max_batch_size)
             chunk_sizes: tuple[tuple[int, int], ...] = sizes[rows]
-            regions: CropRegions = (
-                CropRegions.letterbox_uniform(
+            regions: InputRegions = (
+                InputRegions.letterbox_uniform(
                     len(chunk_sizes), *chunk_sizes[0], self._input_width, self._input_height, dtype, region_device
                 )
                 if is_uniform
-                else CropRegions.letterbox(
+                else InputRegions.letterbox(
                     HostUpload.tensor([[float(w), float(h)] for w, h in chunk_sizes], dtype, region_device),
                     self._input_width,
                     self._input_height,
@@ -240,24 +241,24 @@ class BottomUpPoseEstimator(PoseModel):
         )
 
     def _map(
-        self, regions: CropRegions, detections: torch.Tensor, keypoints: torch.Tensor
+        self, regions: InputRegions, detections: torch.Tensor, keypoints: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-        keypoint_count: int = self._layout.size
+        keypoint_count: int = self.model_layout.size
         if detections.ndim != 3 or detections.shape[2] != 5:
             raise ValueError(f"dets must have shape (B, N, 5). got {tuple(detections.shape)}")
         if tuple(keypoints.shape) != (*detections.shape[:2], keypoint_count, 3):
             raise ValueError(f"keypoints must have shape (B, N, {keypoint_count}, 3). got {tuple(keypoints.shape)}")
         device: torch.device = self.device
         dtype: torch.dtype = CoordinateDtype.of(device)
-        placed: CropRegions = CropRegions(
+        placed: InputRegions = InputRegions(
             center=HostUpload.move(regions.center, device, dtype),
             scale=HostUpload.move(regions.scale, device, dtype),
         )
         detections = detections.to(device)
-        keypoints = keypoints.to(device)
+        keypoints = self._narrow(keypoints.to(device), 2)
         mapped_keypoints: torch.Tensor = placed.points_to_image(
             keypoints[..., :2].reshape(len(placed), -1, 2), self._input_width, self._input_height
-        ).reshape(keypoints.shape[0], -1, keypoint_count, 2)
+        ).reshape(keypoints.shape[0], -1, self._layout.size, 2)
         mapped_boxes: torch.Tensor = placed.boxes_to_image(detections[..., :4], self._input_width, self._input_height)
         return mapped_boxes, detections[..., 4], mapped_keypoints, keypoints[..., 2]
 

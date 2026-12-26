@@ -4,7 +4,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True, kw_only=True)
 class MotionBertArchitecture:
     """
-    Shape of a DSTformer, the ``architecture`` section of MotionBERT's parameters.
+    Size of the MotionBERT network a checkpoint holds, the ``architecture`` section of its parameters.
 
     The fields of MotionBERT's ``configs/pose3d/*.yaml``.
 

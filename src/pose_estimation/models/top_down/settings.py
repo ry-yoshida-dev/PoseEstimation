@@ -6,10 +6,10 @@ from inference_engine import RuntimeSettings
 from license_kit import License
 from model_downloader import ModelDownloader
 
-from ...cropping import CropSettings
 from ...images import PixelNormalization
-from ...keypoints import StandardLayout
+from ...keypoints import BodyPart, KeypointLayout, StandardLayout
 from ...runtime import ModelRuntime
+from .crop_settings import CropSettings
 from .method import TopDownMethod
 from .parameter import TopDownParameters
 
@@ -41,6 +41,10 @@ class TopDownSettings(RuntimeSettings):
         ``parameters.config_path``), an ``.onnx`` graph otherwise. With ``runtime`` ``triton``, used for licensing only.
     layout : StandardLayout
         Keypoint layout the model predicts.
+    body_parts : tuple[str, ...]
+        Body parts the results hold, by ``BodyPart`` value such as ``[face, right_hand]``; empty holds every keypoint.
+        The model still estimates every keypoint; the results then hold the union of the parts in layout order, while
+        person scores and boxes stay those of the whole person.
     input_width : int
         Model input width in pixels.
     input_height : int
@@ -65,9 +69,10 @@ class TopDownSettings(RuntimeSettings):
     Raises
     ------
     ValueError
-        If the parameters are invalid for the method or do not predict ``layout``, a size or the batch size is not
-        positive, ``weights`` is blank, ``weights_license`` is given for catalog weights, the method does not run with
-        ``runtime``, or a field of ``RuntimeSettings`` is invalid.
+        If the parameters are invalid for the method or do not predict ``layout``, ``body_parts`` holds an unknown name
+        or a part ``layout`` does not define, a size or the batch size is not positive, ``weights`` is blank,
+        ``weights_license`` is given for catalog weights, the method does not run with ``runtime``, or a field of
+        ``RuntimeSettings`` is invalid.
     TypeError
         If a parameter has a value of another type.
     """
@@ -76,6 +81,7 @@ class TopDownSettings(RuntimeSettings):
     parameters: dict[str, object | None] = field(default_factory=dict, compare=False)
     weights: str
     layout: StandardLayout
+    body_parts: tuple[str, ...] = ()
     input_width: int
     input_height: int
     cropping: CropSettings = field(default_factory=CropSettings)
@@ -88,6 +94,7 @@ class TopDownSettings(RuntimeSettings):
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        _ = self.output_layout  # Reports unknown or unsupported body parts.
         ModelRuntime.check_weights(self.weights, self.weights_license)
         if self.input_width <= 0 or self.input_height <= 0:
             raise ValueError(f"the input size must be positive. got {self.input_width}x{self.input_height}")
@@ -97,6 +104,18 @@ class TopDownSettings(RuntimeSettings):
         parameters.check_layout(self.layout)
         ModelRuntime.check(self, parameters.runtimes, self.triton_model_name, self.method.value)
         object.__setattr__(self, "method_parameters", parameters)
+
+    @property
+    def output_layout(self) -> KeypointLayout:
+        """
+        Keypoint layout of the results: ``layout`` restricted to ``body_parts``.
+
+        Returns
+        -------
+        KeypointLayout
+            The restricted layout, or the whole one when ``body_parts`` is empty.
+        """
+        return self.layout.layout.restricted_to(BodyPart.from_names(self.body_parts))
 
     def build(self, model_downloader: ModelDownloader | None = None) -> "TopDownPoseEstimator":
         """
@@ -138,7 +157,7 @@ class TopDownSettings(RuntimeSettings):
         return TopDownPoseEstimator(
             graph=graph,
             decoder=parameters.build_decoder(self.input_width, self.input_height),
-            layout=self.layout.layout,
+            layout=self.output_layout,
             input_width=self.input_width,
             input_height=self.input_height,
             normalization=self.pixels,

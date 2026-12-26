@@ -10,7 +10,9 @@ from ..layout import KeypointLayout
 
 class FaceKeypoint(IntEnum):
     """
-    The 68 facial landmarks of the iBUG 300-W markup, as used by COCO-WholeBody (``face-0`` to ``face-67``).
+    The 68 facial landmarks of whole-body poses, for a face handled on its own.
+
+    They are the iBUG 300-W markup, as COCO-WholeBody uses it (``face-0`` to ``face-67``).
 
     Sides are the subject's own, as everywhere in this package: the markup starts the jawline at the subject's right
     ear, which appears on the left of the image when the face looks at the camera, so ``RIGHT_JAW_0`` is index 0.

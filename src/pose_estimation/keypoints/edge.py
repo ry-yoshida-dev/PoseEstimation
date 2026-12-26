@@ -6,7 +6,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Edge:
     """
-    Skeleton edge connecting two keypoints of a layout, drawn as a line by visualizers.
+    Line of a skeleton between two keypoints of a layout, which the visualizer draws.
 
     Endpoints are keypoint indices; a layout's keypoint enum members can be given directly because they are
     integers. An edge has no direction for drawing, but ``start`` and ``end`` keep the order of the source

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from enum import Enum
 
-from ...cropping import CropAlignment
 from .methods import RtmPoseParameters, VitPoseParameters
 from .parameter import TopDownParameters
 
@@ -47,19 +46,3 @@ class TopDownMethod(Enum):
                 return VitPoseParameters
             case TopDownMethod.RTMPOSE | TopDownMethod.RTMW | TopDownMethod.DWPOSE:
                 return RtmPoseParameters
-
-    @property
-    def trained_alignment(self) -> CropAlignment:
-        """
-        Crop alignment the models of the family were trained with, which their decoder inverts.
-
-        Returns
-        -------
-        CropAlignment
-            ``UNBIASED`` for ViTPose (UDP), ``STANDARD`` for the RTMPose family.
-        """
-        match self:
-            case TopDownMethod.VITPOSE:
-                return CropAlignment.UNBIASED
-            case TopDownMethod.RTMPOSE | TopDownMethod.RTMW | TopDownMethod.DWPOSE:
-                return CropAlignment.STANDARD

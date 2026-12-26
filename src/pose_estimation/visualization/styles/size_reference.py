@@ -12,10 +12,10 @@ from .reference_length import ReferenceLength
 @dataclass(frozen=True)
 class SizeReference:
     """
-    How the reference length of every person is measured.
+    How the visualizer measures the length that the drawn sizes of a person are proportional to.
 
     The size ratios of :class:`PoseStyle` are tuned for a reference about the diagonal of a whole person, which is
-    what ``PER_POSE`` measures; ``image_share`` and ``fixed_pixels`` express the other references in that unit.
+    what ``PER_POSE`` measures; ``image_share`` expresses the image diagonal in that unit.
 
     Attributes
     ----------
@@ -24,24 +24,19 @@ class SizeReference:
     image_share : float
         Fraction of the image diagonal used as everybody's reference for ``IMAGE_DIAGONAL``, the size of a typical
         person relative to the image.
-    fixed_pixels : float
-        Reference length in pixels for ``FIXED_PIXELS``.
 
     Raises
     ------
     ValueError
-        If ``image_share`` or ``fixed_pixels`` is not positive and finite.
+        If ``image_share`` is not positive and finite.
     """
 
     kind: ReferenceLength = ReferenceLength.PER_POSE
     image_share: float = 0.5
-    fixed_pixels: float = 400.0
 
     def __post_init__(self) -> None:
         if not (math.isfinite(self.image_share) and self.image_share > 0.0):
             raise ValueError(f"image_share must be positive and finite. got {self.image_share}")
-        if not (math.isfinite(self.fixed_pixels) and self.fixed_pixels > 0.0):
-            raise ValueError(f"fixed_pixels must be positive and finite. got {self.fixed_pixels}")
 
     def lengths(self, person_diagonals: FloatArray, width: int, height: int) -> FloatArray:
         """
@@ -66,5 +61,3 @@ class SizeReference:
                 return np.asarray(person_diagonals, dtype=np.float64)
             case ReferenceLength.IMAGE_DIAGONAL:
                 return np.full(person_diagonals.shape, math.hypot(width, height) * self.image_share)
-            case ReferenceLength.FIXED_PIXELS:
-                return np.full(person_diagonals.shape, self.fixed_pixels)

@@ -8,12 +8,9 @@ import torch.nn.functional as functional
 from ..tensors import HostUpload
 
 
-class TorchCropper:
+class TorchSampler:
     """
-    Device sampler of model inputs built on ``grid_sample``.
-
-    Samples model inputs out of image tensors with one ``grid_sample`` call for every person of every image, on the
-    device of the images.
+    Cuts the inputs of the estimators out of images on the device, all persons of all images in one call.
 
     The images are placed in one zero canvas, each followed by a zero row and column, and the canvas is viewed as a
     single tall image, so one call samples crops of any number of images of any sizes; samples a full pixel or more
@@ -27,7 +24,7 @@ class TorchCropper:
     """
 
     @staticmethod
-    def crop(
+    def sample(
         images: torch.Tensor | Sequence[torch.Tensor],
         image_indices: torch.Tensor,
         input_to_image: torch.Tensor,
@@ -77,7 +74,7 @@ class TorchCropper:
         count: int = int(input_to_image.shape[0])
         if count == 0:
             return torch.empty((0, 3, input_height, input_width), dtype=torch.float32, device=device)
-        canvas, sizes = TorchCropper._canvas(images, stack, fill_value)
+        canvas, sizes = TorchSampler._canvas(images, stack, fill_value)
         image_count, _, slot_height, slot_width = canvas.shape
         tall: torch.Tensor = canvas.permute(1, 0, 2, 3).reshape(1, 3, image_count * slot_height, slot_width)
         matrices: torch.Tensor = input_to_image.to(device=device, dtype=torch.float32)

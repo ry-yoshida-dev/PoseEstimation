@@ -5,7 +5,7 @@ from enum import Enum
 
 class SpatialReference(Enum):
     """
-    What the origin of 3D pose coordinates is attached to.
+    What the origin of the lifter's 3D poses is attached to: the camera, the world or each person's root joint.
 
     Attributes
     ----------

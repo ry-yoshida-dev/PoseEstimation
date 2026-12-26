@@ -10,7 +10,9 @@ from ..layout import KeypointLayout
 
 class Body25Keypoint(IntEnum):
     """
-    OpenPose BODY_25 keypoints: COCO-style body with neck and mid-hip, then the feet.
+    The 25 keypoints of OpenPose, for exchanging poses with tools that expect them.
+
+    A COCO-style body with neck and mid-hip, then the feet.
 
     OpenPose's names are converted to snake_case (``RShoulder`` becomes ``RIGHT_SHOULDER``, ``MidHip`` becomes
     ``MID_HIP``); its trailing ``Background`` channel is not a keypoint and is left out.

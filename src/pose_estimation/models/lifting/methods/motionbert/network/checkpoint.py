@@ -9,7 +9,7 @@ import torch
 
 class MotionBertCheckpoint:
     """
-    Reads the ``model_pos`` state of MotionBERT training checkpoints (``best_epoch.bin``).
+    Reads the network weights out of MotionBERT training checkpoints (``best_epoch.bin``).
 
     The checkpoints are pickles; ModelDownloader scans catalog checkpoints before they reach here, and they are
     unpickled with ``weights_only=True``, which admits tensors and plain containers only.

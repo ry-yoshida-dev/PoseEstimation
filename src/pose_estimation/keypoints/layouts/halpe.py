@@ -10,7 +10,7 @@ from ..layout import KeypointLayout
 
 class HalpeKeypoint(IntEnum):
     """
-    Halpe body keypoints: COCO's 17, then head top, neck, mid-hip and the feet.
+    The 26 Halpe keypoints some RTMPose models return: COCO's 17, then head top, neck, mid-hip and the feet.
 
     The foot keypoints alternate left and right (big toes, small toes, heels), unlike COCO-WholeBody, which lists
     the left foot before the right.

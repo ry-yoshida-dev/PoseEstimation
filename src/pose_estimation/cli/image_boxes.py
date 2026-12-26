@@ -7,7 +7,7 @@ from geometry import Box2DFormat
 @dataclass(frozen=True)
 class ImageBoxes:
     """
-    Person boxes of one image, read from a box file.
+    Person boxes of one image, which ``BoxFiles`` reads and ``pose-estimate`` hands to a top-down estimator.
 
     Attributes
     ----------

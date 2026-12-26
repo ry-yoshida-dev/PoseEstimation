@@ -12,7 +12,7 @@ from ..weights import POSE_WEIGHTS
 
 class ModelRuntime:
     """
-    The runtime checks and graph loading every settings type shares.
+    Checks the runtime and loads the weights of a pose model, for the settings of all three kinds of models.
 
     A model supports some of the runtimes of ``RuntimeSettings``; with ``triton`` it is called on a server under
     ``triton_model_name`` and its weights are only assessed for the intended use, otherwise they are resolved to local

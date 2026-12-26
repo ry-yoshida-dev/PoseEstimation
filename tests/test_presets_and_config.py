@@ -12,7 +12,7 @@ from model_downloader import ModelWeights
 from omegaconf import DictConfig, OmegaConf
 
 from pose_estimation import StandardLayout
-from pose_estimation.cropping import CropAlignment
+from pose_estimation.input_sampling import InputAlignment
 from pose_estimation.models.bottom_up import BottomUpMethod, BottomUpSettings, RtmoParameters
 from pose_estimation.models.lifting import LifterMethod, LifterSettings, MotionBertParameters
 from pose_estimation.models.top_down import (
@@ -100,7 +100,8 @@ def test_top_down_presets_build_through_dictconfig_handler(method: TopDownMethod
     assert settings.method is method
     assert settings.is_flip_test
     # Every preset crops with the alignment its weights were trained with.
-    assert settings.cropping.alignment is method.trained_alignment
+    is_vitpose: bool = method is TopDownMethod.VITPOSE
+    assert settings.cropping.alignment is (InputAlignment.UNBIASED if is_vitpose else InputAlignment.STANDARD)
     parameters: object = settings.method_parameters
     match method:
         case TopDownMethod.VITPOSE:
@@ -373,11 +374,3 @@ def test_rtmo_thresholds_respect_the_graph_nms_threshold() -> None:
     )
     assert isinstance(local.method_parameters, RtmoParameters)
     assert local.method_parameters.nms_score_threshold == 0.25
-
-
-def test_trained_alignment_follows_the_method() -> None:
-    assert TopDownMethod.VITPOSE.trained_alignment is CropAlignment.UNBIASED
-    assert all(
-        method.trained_alignment is CropAlignment.STANDARD
-        for method in (TopDownMethod.RTMPOSE, TopDownMethod.RTMW, TopDownMethod.DWPOSE)
-    )

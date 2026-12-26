@@ -11,7 +11,7 @@ from model_downloader import ModelWeights, WeightFormat
 @dataclass(frozen=True, kw_only=True)
 class OpenMmlabOnnxArchive:
     """
-    An ONNX graph OpenMMLab publishes inside an mmdeploy SDK archive (``onnx_sdk`` zip), as a ``ModelWeights``.
+    Describes one pose model OpenMMLab publishes as an ONNX graph in a zip, for ``POSE_WEIGHTS``.
 
     Every archive holds ``end2end.onnx`` exported by mmdeploy with a dynamic batch axis, next to the SDK's
     ``pipeline.json``, ``deploy.json`` and ``detail.json``; the RTMPose v1 archives nest it in

@@ -9,7 +9,7 @@ from array_type import BoolArray, FloatArray, IndexArray
 @dataclass(frozen=True, eq=False)
 class PoseSelection:
     """
-    Sub-arrays of a pose batch for some of its keypoints, such as one body part.
+    Keypoints of one body part, or chosen ones, taken out of a pose batch by ``PoseBatch.select``.
 
     Every array is read-only and indexed by person first and selected keypoint second, in the order of
     ``keypoints``.
@@ -26,8 +26,6 @@ class PoseSelection:
         Shape (N, M).
     is_valid : BoolArray
         Shape (N, M).
-    is_visible : BoolArray
-        Shape (N, M).
     """
 
     keypoints: tuple[IntEnum, ...]
@@ -35,4 +33,3 @@ class PoseSelection:
     coordinates: FloatArray
     scores: FloatArray
     is_valid: BoolArray
-    is_visible: BoolArray

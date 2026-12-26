@@ -11,7 +11,7 @@ from .image_boxes import ImageBoxes
 
 class BoxFiles:
     """
-    Reads person boxes from one JSON file per image, in the format ``object-detect`` writes.
+    Reads the person boxes ``pose-estimate`` gives a top-down estimator from ``object-detect``'s JSON files.
 
     A file ``<stem>.json`` holds ``{"box_format": "xyxy", "detections": [{"box": [...], "confidence": 0.9,
     "class_name": "person"}, ...]}``; ``box_format`` is any ``Box2DFormat`` value, and ``confidence`` and

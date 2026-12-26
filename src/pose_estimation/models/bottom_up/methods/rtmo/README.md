@@ -10,4 +10,4 @@ The suppression threshold is baked into each exported graph: 0.05 for every cata
 
 | Component | Description |
 | --------- | ----------- |
-| [parameter.py](parameter.py) | `RtmoParameters`: kept score threshold, the graph's suppression threshold and the letterbox fill. |
+| [parameter.py](parameter.py) | `RtmoParameters`: Parameters of RTMO: the `parameters` section of `BottomUpSettings` with `method: rtmo`. |

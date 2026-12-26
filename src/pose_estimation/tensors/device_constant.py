@@ -7,7 +7,7 @@ from .host_upload import HostUpload
 
 class DeviceConstant:
     """
-    A constant tensor copied to each device and dtype once and reused.
+    Keeps a constant of an estimator, such as the flip order of its keypoints, on the device after the first use.
 
     Building a constant such as a normalization mean or an index permutation with ``torch.tensor(..., device=cuda)``
     on every call makes the host wait for the device each time; the owner of a ``DeviceConstant`` uploads it on first

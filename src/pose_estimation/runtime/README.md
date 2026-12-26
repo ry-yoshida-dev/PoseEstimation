@@ -8,5 +8,5 @@ What every model of [models/](../models/README.md) shares: the base of the loade
 
 | Component | Description |
 | --------- | ----------- |
-| [pose_model.py](pose_model.py) | `PoseModel`: graph, keypoint layout, device and use assessment of a loaded model. |
-| [model_runtime.py](model_runtime.py) | `ModelRuntime`: supported runtimes, and the Triton or local loading of a graph with its use check. |
+| [pose_model.py](pose_model.py) | `PoseModel`: What the estimators and the lifter have in common: graph, device, keypoint layout and use assessment. |
+| [model_runtime.py](model_runtime.py) | `ModelRuntime`: Checks the runtime and loads the weights of a pose model, for the settings of all three kinds of models. |

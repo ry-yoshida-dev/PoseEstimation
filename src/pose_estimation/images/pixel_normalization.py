@@ -14,7 +14,7 @@ from ..tensors import DeviceConstant
 @dataclass(frozen=True)
 class PixelNormalization:
     """
-    How the 8-bit pixels of a model input are normalized: ``(pixel - mean) / std`` per channel, in a channel order.
+    Normalizes the pixels an estimator gives its model the way the model was trained: ``(pixel - mean) / std``.
 
     Values are on the 0-255 scale of 8-bit pixels; ImageNet's ``mean=(0.485, 0.456, 0.406)`` and
     ``std=(0.229, 0.224, 0.225)`` of transformers processors are ``(123.675, 116.28, 103.53)`` and

@@ -10,7 +10,7 @@ from ..layout import KeypointLayout
 
 class MpiiKeypoint(IntEnum):
     """
-    MPII Human Pose keypoints; the value is the MPII joint id.
+    The 16 MPII Human Pose keypoints, which the MPII expert of ViTPose++ returns; the value is the MPII joint id.
     """
 
     RIGHT_ANKLE = 0

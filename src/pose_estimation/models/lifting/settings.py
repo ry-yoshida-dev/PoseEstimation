@@ -1,17 +1,15 @@
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
 from dataclass_initializer import DataclassInitializer
 from inference_engine import RuntimeSettings
 from license_kit import License
 from model_downloader import ModelDownloader
 
+from ...keypoints import BodyPart, KeypointLayout
 from ...runtime import ModelRuntime
+from .lifter import PoseLifter
 from .method import LifterMethod
 from .parameter import LifterParameters
-
-if TYPE_CHECKING:
-    from .lifter import PoseLifter
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -35,6 +33,10 @@ class LifterSettings(RuntimeSettings):
         Name of ``POSE_WEIGHTS`` weights, or path of a local checkpoint.
     max_batch_size : int
         Most clips per model call, mirrored ones included.
+    body_parts : tuple[str, ...]
+        Body parts the 3D poses hold, by ``BodyPart`` value such as ``[right_arm]``; empty holds every keypoint. The
+        lifter still needs the whole Human3.6M skeleton as its input, so ``body_parts`` of the 2D estimator feeding it
+        must be empty.
     weights_license : License | None
         License of local weights, written by its SPDX identifier, e.g. ``Apache-2.0``; None checks them as
         undeclared. Catalog weights declare their own, so it must be None for them.
@@ -44,7 +46,8 @@ class LifterSettings(RuntimeSettings):
     Raises
     ------
     ValueError
-        If the parameters are invalid, ``weights`` is blank, ``weights_license`` is given for catalog weights,
+        If the parameters are invalid, ``body_parts`` holds an unknown name or a part Human3.6M-17 does not define,
+        ``weights`` is blank, ``weights_license`` is given for catalog weights,
         ``max_batch_size`` is too small, the method does not run with ``runtime``, or a field of ``RuntimeSettings``
         is invalid.
     TypeError
@@ -55,18 +58,32 @@ class LifterSettings(RuntimeSettings):
     parameters: dict[str, object | None] = field(default_factory=dict, compare=False)
     weights: str
     max_batch_size: int = 32
+    body_parts: tuple[str, ...] = ()
     weights_license: License | None = None
     method_parameters: LifterParameters = field(init=False)
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        _ = self.output_layout  # Reports unknown or unsupported body parts.
         ModelRuntime.check_weights(self.weights, self.weights_license)
         parameters: LifterParameters = DataclassInitializer.build(self.method.parameters_type, self.parameters)
         parameters.check_batch_size(self.max_batch_size)
         ModelRuntime.check(self, parameters.runtimes, None, self.method.value)
         object.__setattr__(self, "method_parameters", parameters)
 
-    def build(self, model_downloader: ModelDownloader | None = None) -> "PoseLifter":
+    @property
+    def output_layout(self) -> KeypointLayout:
+        """
+        Keypoint layout of the results: Human3.6M-17 restricted to ``body_parts``.
+
+        Returns
+        -------
+        KeypointLayout
+            The restricted layout, or the whole one when ``body_parts`` is empty.
+        """
+        return PoseLifter.LAYOUT.layout.restricted_to(BodyPart.from_names(self.body_parts))
+
+    def build(self, model_downloader: ModelDownloader | None = None) -> PoseLifter:
         """
         Load the lifter of these settings, checking the intended use before anything is downloaded.
 

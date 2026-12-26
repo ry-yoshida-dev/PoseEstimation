@@ -2,12 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from functools import cache
-from pathlib import Path
 from typing import overload
 
 import numpy as np
 from array_type import BoolArray, FloatArray, Int64Array, IntegerArray, UInt8Array
+from color import CategoricalPalette
 from color.container import Hex
 from image_drawing import (
     BoxStyle,
@@ -18,6 +17,7 @@ from image_drawing import (
     FreeTypeTextRasterizer,
     LabelPlateStyle,
     LabelStyle,
+    LabelTextStyle,
     LineStyle,
     PointStyle,
 )
@@ -25,10 +25,9 @@ from PIL import Image
 
 from ..poses import ImageCoordinateSpace, PoseBatch
 from .person_geometry import PersonGeometry
-from .rgb_colors import RGBColors
 from .skeleton import Skeleton
 from .skeleton_items import SkeletonItems
-from .styles import BoxShape, PersonLabel, PoseStyle
+from .styles import PersonLabel, PoseStyle
 
 
 @dataclass(frozen=True)
@@ -261,39 +260,10 @@ class PoseVisualizer:
         if len(boxes) == 0:
             return
         thicknesses: Int64Array = np.maximum(np.rint(style.box_thickness.pixels(references)), 1).astype(np.int64)
-        if style.box_fill_opacity > 0.0:
-            canvas.draw_boxes(boxes, BoxStyle(thickness=0, fill_opacity=style.box_fill_opacity), colors=colors)
-        match style.box_shape:
-            case BoxShape.RECTANGLE:
-                for thickness in np.unique(thicknesses).tolist():
-                    is_selected: BoolArray = thicknesses == thickness
-                    canvas.draw_boxes(boxes[is_selected], BoxStyle(thickness=thickness), colors=colors[is_selected])
-            case BoxShape.CORNERS:
-                canvas.draw_polylines(
-                    list(self._corner_brackets(boxes, style.box_corner_length)),
-                    colors=np.repeat(colors, 4, axis=0),
-                    thicknesses=np.repeat(thicknesses, 4),
-                )
-
-    @staticmethod
-    def _corner_brackets(boxes: FloatArray, length_ratio: float) -> FloatArray:
-        """
-        Three-vertex polylines tracing each box's four corners, shape (4 * N, 3, 2).
-        """
-        x1, y1, x2, y2 = boxes[:, 0], boxes[:, 1], boxes[:, 2], boxes[:, 3]
-        length: FloatArray = np.minimum(x2 - x1, y2 - y1) * length_ratio
-        corners: list[FloatArray] = [
-            np.stack(
-                [
-                    np.stack([x, y + dy * length], axis=1),
-                    np.stack([x, y], axis=1),
-                    np.stack([x + dx * length, y], axis=1),
-                ],
-                axis=1,
-            )
-            for x, y, dx, dy in ((x1, y1, 1.0, 1.0), (x2, y1, -1.0, 1.0), (x2, y2, -1.0, -1.0), (x1, y2, 1.0, -1.0))
-        ]
-        return np.stack(corners, axis=1).reshape(-1, 3, 2)
+        box_style: BoxStyle = BoxStyle(
+            shape=style.box_shape, corner_length=style.box_corner_length, fill_opacity=style.box_fill_opacity
+        )
+        canvas.draw_boxes(boxes, box_style, colors=colors, thicknesses=thicknesses)
 
     def _draw_labels[ImageT](
         self,
@@ -306,49 +276,35 @@ class PoseVisualizer:
     ) -> None:
         style: PoseStyle = self.style
         sizes: Int64Array = np.maximum(np.rint(style.label_size.pixels(references)), 1).astype(np.int64)
-        text_colors: UInt8Array | None = (
-            None
-            if style.label_text_color is None
-            else np.repeat(RGBColors.of([style.label_text_color]), len(texts), axis=0)
-        )
         is_drawn: BoolArray = np.asarray([bool(text) for text in texts], dtype=np.bool_) & np.isfinite(boxes).all(1)
-        # Canvas.draw_box_labels takes one text size per call and treats labels drawn earlier as obstacles, so the
-        # size groups are drawn in the order of their highest priority: the most important label of the image is
-        # placed first. Within a group labels follow their priorities; across groups a lower-priority label of an
-        # earlier group can still take a position before a higher-priority label of a later one, which needs mixed
-        # sizes in one draw_box_labels call to remove.
-        group_sizes: list[int] = np.unique(sizes[is_drawn]).tolist()
-        group_sizes.sort(key=lambda size: -float(priorities[is_drawn & (sizes == size)].max()))
-        for size in group_sizes:
-            is_selected: BoolArray = is_drawn & (sizes == size)
-            label_style: LabelStyle = LabelStyle(
-                rasterizer=self._rasterizer(size, style.label_font_path),
-                plate=LabelPlateStyle(
-                    opacity=style.label_plate_opacity,
-                    horizontal_padding=max(round(size * 0.4), 1),
-                    vertical_padding=max(round(size * 0.2), 1),
-                ),
-                box_placement=style.label_placement,
-                contrast_text_color=style.readable_text_color,
-            )
-            canvas.draw_box_labels(
-                [text for text, is_kept in zip(texts, is_selected.tolist(), strict=True) if is_kept],
-                boxes[is_selected],
-                label_style,
-                plate_colors=plate_colors[is_selected],
-                text_colors=None if text_colors is None else text_colors[is_selected],
-                priorities=priorities[is_selected],
-            )
-
-    @staticmethod
-    @cache
-    def _rasterizer(size: int, font_path: Path | None) -> FreeTypeTextRasterizer:
-        return FreeTypeTextRasterizer(size=size, font_path=font_path)
+        paddings: Int64Array = np.maximum(np.rint(sizes[:, np.newaxis] * np.asarray([0.4, 0.2])), 1).astype(np.int64)
+        text_color: Hex | None = (
+            None if style.label_text_color is None else Hex.from_rgb_int(style.label_text_color.to_rgb_int)
+        )
+        label_style: LabelStyle = LabelStyle(
+            rasterizer=FreeTypeTextRasterizer(font_path=style.label_font_path),
+            text=LabelTextStyle() if text_color is None else LabelTextStyle(color=text_color),
+            plate=LabelPlateStyle(opacity=style.label_plate_opacity),
+            box_placement=style.label_placement,
+            contrast_text_color=style.readable_text_color if text_color is None else None,
+        )
+        canvas.draw_box_labels(
+            [text for text, is_kept in zip(texts, is_drawn.tolist(), strict=True) if is_kept],
+            boxes[is_drawn],
+            label_style,
+            plate_colors=plate_colors[is_drawn],
+            priorities=priorities[is_drawn],
+            text_sizes=sizes[is_drawn],
+            paddings=paddings[is_drawn],
+        )
 
     def _person_colors(self, instance_keys: IntegerArray) -> UInt8Array:
-        if self.style.box_color is not None:
-            return np.repeat(RGBColors.of([self.style.box_color]), len(instance_keys), axis=0)
-        return self.style.palette.colors_of(instance_keys)
+        palette: CategoricalPalette = (
+            self.style.palette
+            if self.style.box_color is None
+            else CategoricalPalette.from_colors([self.style.box_color])
+        )
+        return palette.colors_of(instance_keys)
 
     def _label_texts(self, poses: PoseBatch[ImageCoordinateSpace]) -> list[str]:
         label: PersonLabel = self.style.person_label

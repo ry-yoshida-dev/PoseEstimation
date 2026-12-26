@@ -3,11 +3,10 @@ from pathlib import Path
 
 from color import CategoricalPalette, ReadableTextColor
 from color.container import Hex
-from image_drawing import BoxLabelPlacement
+from image_drawing import BoxLabelPlacement, BoxShape
 
 from ..keypoints import BodyPart, EdgeSidePolicy
 from .styles import (
-    BoxShape,
     ColorMode,
     ConfidenceOpacity,
     PartScale,
@@ -28,7 +27,7 @@ def _default_part_scales() -> dict[str, float]:
 @dataclass(frozen=True, kw_only=True)
 class PoseStyleConfig:
     """
-    ``PoseStyle`` in the shape of a configuration file section, built by any dataclass builder.
+    ``PoseStyle`` as a section of a YAML or Hydra configuration, with colors and body parts as text.
 
     The fields are those of ``PoseStyle``, with colors as ``#rrggbb`` strings, the side palette as three colors, part
     scales as a mapping from ``BodyPart`` values to factors, the font as a path string, and the palette, text colors

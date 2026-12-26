@@ -8,4 +8,4 @@ The parameters of each bottom-up method, the `parameters` section of `BottomUpSe
 
 | Component | Description |
 | --------- | ----------- |
-| [rtmo/](rtmo/README.md) | RTMO: score thresholds and letterbox fill. |
+| [rtmo/](rtmo/README.md) | RTMO: its score thresholds and letterbox fill. |

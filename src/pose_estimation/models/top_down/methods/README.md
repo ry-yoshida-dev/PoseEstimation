@@ -8,5 +8,5 @@ The parameters of each top-down method, the `parameters` section of `TopDownSett
 
 | Component | Description |
 | --------- | ----------- |
-| [vitpose/](vitpose/README.md) | ViTPose and ViTPose++: transformers checkpoint, expert and heatmap refinement. |
-| [rtmpose/](rtmpose/README.md) | RTMPose, RTMW and DWPose: SimCC split ratio and score rule. |
+| [vitpose/](vitpose/README.md) | ViTPose and ViTPose++: loading with transformers and decoding of heatmaps. |
+| [rtmpose/](rtmpose/README.md) | RTMPose, RTMW and DWPose: ONNX graphs and decoding of SimCC scores. |

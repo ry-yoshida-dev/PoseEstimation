@@ -22,10 +22,9 @@ SpaceT = TypeVar("SpaceT", bound=CoordinateSpace[object], covariant=True)
 @dataclass(frozen=True, eq=False)
 class PoseBatch(Generic[SpaceT]):  # noqa: UP046
     """
-    Poses of N persons over the K keypoints of one layout, with D coordinates each.
+    Poses of the persons of one image, as conversions, the lifter and the visualizer take them.
 
-    Usually the rows are the persons of one image; :meth:`PoseSequence.track` also returns one person over frames as
-    a batch whose rows are frames. Coordinates of keypoints that are not valid carry no meaning (conversions set
+    Coordinates of keypoints that are not valid carry no meaning (conversions set
     them to NaN), so always combine them with ``is_valid``. Arrays are stored as read-only views: hand over arrays
     you no longer write to, or copies.
 
@@ -49,9 +48,6 @@ class PoseBatch(Generic[SpaceT]):  # noqa: UP046
         Per-keypoint confidence, shape (N, K); for ground truth, 1 where valid.
     is_valid : BoolArray
         Whether each keypoint's location is known (predicted or labeled), shape (N, K).
-    is_visible : BoolArray
-        Whether each keypoint is visible rather than occluded, shape (N, K); a subset of ``is_valid``. COCO's
-        visibility 0, 1 and 2 map to invalid, valid but not visible, and visible.
     person_scores : FloatArray | None
         Per-person confidence, shape (N,), NaN where unknown.
     boxes : FloatArray | None
@@ -64,8 +60,8 @@ class PoseBatch(Generic[SpaceT]):  # noqa: UP046
     TypeError
         If an array has the wrong dtype family.
     ValueError
-        If shapes disagree with the layout or space, valid keypoints are not finite, visible keypoints are not
-        valid, boxes are malformed or track ids repeat.
+        If shapes disagree with the layout or space, valid keypoints are not finite, boxes are malformed or
+        track ids repeat.
     """
 
     layout: KeypointLayout
@@ -73,7 +69,6 @@ class PoseBatch(Generic[SpaceT]):  # noqa: UP046
     coordinates: FloatArray
     scores: FloatArray
     is_valid: BoolArray
-    is_visible: BoolArray
     person_scores: FloatArray | None = None
     boxes: FloatArray | None = None
     track_ids: IntegerArray | None = None
@@ -82,7 +77,7 @@ class PoseBatch(Generic[SpaceT]):  # noqa: UP046
         self.space.validate_layout(self.layout)
         count: int = self._validate_keypoint_arrays()
         self._validate_person_arrays(count)
-        for name in ("coordinates", "scores", "is_valid", "is_visible", "person_scores", "boxes", "track_ids"):
+        for name in ("coordinates", "scores", "is_valid", "person_scores", "boxes", "track_ids"):
             values: np.ndarray | None = getattr(self, name)
             if values is not None:
                 object.__setattr__(self, name, ReadOnlyArray.of(values))
@@ -97,13 +92,11 @@ class PoseBatch(Generic[SpaceT]):  # noqa: UP046
         count: int = coordinates.shape[0]
         if not np.issubdtype(self.scores.dtype, np.floating):
             raise TypeError(f"Scores must be floating point, got {self.scores.dtype}.")
-        for name, values in (("scores", self.scores), ("is_valid", self.is_valid), ("is_visible", self.is_visible)):
+        for name, values in (("scores", self.scores), ("is_valid", self.is_valid)):
             if values.shape != (count, expected[0]):
                 raise ValueError(f"{name} must have shape ({count}, {expected[0]}), got {values.shape}.")
-        if self.is_valid.dtype != np.bool_ or self.is_visible.dtype != np.bool_:
-            raise TypeError(f"Masks must be boolean, got {self.is_valid.dtype} and {self.is_visible.dtype}.")
-        if np.any(self.is_visible & ~self.is_valid):
-            raise ValueError("A keypoint marked visible must also be valid.")
+        if self.is_valid.dtype != np.bool_:
+            raise TypeError(f"is_valid must be boolean, got {self.is_valid.dtype}.")
         if not np.all(np.isfinite(coordinates[self.is_valid])):
             raise ValueError("Valid keypoints must have finite coordinates.")
         if not np.all(np.isfinite(self.scores[self.is_valid])):
@@ -148,7 +141,6 @@ class PoseBatch(Generic[SpaceT]):  # noqa: UP046
         coordinates: FloatArray,
         scores: FloatArray | None = None,
         is_valid: BoolArray | None = None,
-        is_visible: BoolArray | None = None,
         person_scores: FloatArray | None = None,
         boxes: FloatArray | Boxes2D | None = None,
         track_ids: IntegerArray | None = None,
@@ -168,8 +160,6 @@ class PoseBatch(Generic[SpaceT]):  # noqa: UP046
             Shape (N, K); by default 1 for valid keypoints and 0 otherwise.
         is_valid : BoolArray | None
             Shape (N, K); by default the keypoints whose coordinates are all finite.
-        is_visible : BoolArray | None
-            Shape (N, K); by default equal to ``is_valid``.
         person_scores : FloatArray | None
             Shape (N,).
         boxes : FloatArray | Boxes2D | None
@@ -200,7 +190,6 @@ class PoseBatch(Generic[SpaceT]):  # noqa: UP046
             coordinates=coordinates,
             scores=resolved_scores,
             is_valid=resolved_is_valid,
-            is_visible=resolved_is_valid if is_visible is None else is_visible,
             person_scores=person_scores,
             boxes=resolved_boxes,
             track_ids=track_ids,
@@ -281,7 +270,6 @@ class PoseBatch(Generic[SpaceT]):  # noqa: UP046
             coordinates=ReadOnlyArray.of(self.coordinates[:, indices]),
             scores=ReadOnlyArray.of(self.scores[:, indices]),
             is_valid=ReadOnlyArray.of(self.is_valid[:, indices]),
-            is_visible=ReadOnlyArray.of(self.is_visible[:, indices]),
         )
 
     def take(self, persons: IndexArray | BoolArray | Sequence[int]) -> PoseBatch[SpaceT]:
@@ -314,36 +302,9 @@ class PoseBatch(Generic[SpaceT]):  # noqa: UP046
             coordinates=self.coordinates[selection],
             scores=self.scores[selection],
             is_valid=self.is_valid[selection],
-            is_visible=self.is_visible[selection],
             person_scores=None if self.person_scores is None else self.person_scores[selection],
             boxes=None if self.boxes is None else self.boxes[selection],
             track_ids=None if self.track_ids is None else self.track_ids[selection],
-        )
-
-    def flip_horizontal(self) -> PoseBatch[SpaceT]:
-        """
-        Mirror every pose left-right, swapping left and right keypoints so that names stay correct.
-
-        Coordinates are reflected by the space, then reordered with the layout's flip permutation, so the mirrored
-        left wrist becomes the new right wrist. Boxes are reflected with the coordinates. Flipping twice restores
-        the batch.
-
-        Returns
-        -------
-        PoseBatch[SpaceT]
-            The mirrored batch.
-        """
-        permutation: IndexArray = self.layout.flip_permutation
-        return PoseBatch(
-            layout=self.layout,
-            space=self.space,
-            coordinates=self.space.mirror(self.coordinates)[:, permutation],
-            scores=self.scores[:, permutation],
-            is_valid=self.is_valid[:, permutation],
-            is_visible=self.is_visible[:, permutation],
-            person_scores=self.person_scores,
-            boxes=None if self.boxes is None else self.space.mirror_boxes(self.boxes),
-            track_ids=self.track_ids,
         )
 
     def keypoint_bounds(self) -> tuple[FloatArray, FloatArray]:

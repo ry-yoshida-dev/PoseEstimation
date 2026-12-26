@@ -108,6 +108,25 @@ def test_top_down_estimation_writes_poses_and_drawings(tmp_path: Path, monkeypat
     assert output.getvalue() == f"{images / 'street.png'}: 1 persons\n"
 
 
+def test_body_parts_narrow_the_written_keypoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def build(settings: TopDownSettings, model_downloader: ModelDownloader | None = None) -> TopDownPoseEstimator:
+        return top_down_estimator(layout=settings.output_layout)
+
+    monkeypatch.setattr(TopDownSettings, "build", build)
+    images: Path = _scene(tmp_path)
+    arguments: list[str] = [str(images), "--preset", "top_down/rtmpose/m_body7_256x192"]
+    arguments += ["--boxes-directory", str(tmp_path / "boxes"), "--output-directory", str(tmp_path / "poses")]
+    arguments += ["--drawing-directory", str(tmp_path / "drawings"), "--body-parts", "right_arm", "head"]
+    EstimateCommand.run(arguments, io.StringIO(), io.StringIO())
+    document: dict[str, object] = _read(tmp_path / "poses" / "street.json")
+    names: list[str] = ["nose", "left_eye", "right_eye", "left_ear", "right_ear"]
+    names += ["right_shoulder", "right_elbow", "right_wrist"]
+    assert document["keypoint_names"] == names
+    keypoints: FloatArray = np.asarray(_persons(document)[0]["keypoints"], dtype=np.float64)
+    assert keypoints.shape == (len(names), 2)
+    assert (tmp_path / "drawings" / "street.png").is_file()
+
+
 def test_bottom_up_estimation_needs_no_boxes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(BottomUpSettings, "build", _bottom_up)
     images: Path = _scene(tmp_path)
@@ -165,6 +184,24 @@ def test_config_files_choose_the_estimator(tmp_path: Path, monkeypatch: pytest.M
         ["image.png", "--preset", "lifting/motionbert/h36m", "--output-directory", "out"],
         ["image.png", "--preset", "bottom_up/rtmo/s_body7_640x640", "--flip-test", "--output-directory", "out"],
         ["image.png", "--preset", "bottom_up/rtmo/s_body7_640x640"],
+        [
+            "image.png",
+            "--preset",
+            "bottom_up/rtmo/s_body7_640x640",
+            "--output-directory",
+            "out",
+            "--body-parts",
+            "face",
+        ],
+        [
+            "image.png",
+            "--preset",
+            "bottom_up/rtmo/s_body7_640x640",
+            "--output-directory",
+            "out",
+            "--body-parts",
+            "tail",
+        ],
         [
             "image.png",
             "--preset",

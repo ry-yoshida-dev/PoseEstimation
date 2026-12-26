@@ -19,7 +19,7 @@ def _opencv_camera_system() -> CartesianCoordinateSystem:
 @dataclass(frozen=True)
 class SpatialCoordinateSpace(CoordinateSpace[Points3D]):
     """
-    3D coordinates (x, y, z) with an explicit origin, axis convention and length unit.
+    Says that pose coordinates are 3D, with their origin, axes and unit, as the lifter returns them.
 
     The axis convention is a CartesianAxis3D system, which says which axis points right, up and forward and the
     handedness; the default is OpenCV's camera convention (x right, y down, z forward, right-handed).
@@ -67,28 +67,6 @@ class SpatialCoordinateSpace(CoordinateSpace[Points3D]):
         """
         return 3
 
-    def mirror(self, coordinates: FloatArray) -> FloatArray:
-        """
-        Reflect coordinates across the plane through the origin orthogonal to the right axis.
-
-        In a camera space this matches flipping the image about the principal point; in a root-relative space it
-        mirrors each pose about its root.
-
-        Parameters
-        ----------
-        coordinates : FloatArray
-            Array of shape (..., 3).
-
-        Returns
-        -------
-        FloatArray
-            New array with the right-axis coordinate negated.
-        """
-        axis: int = self.coordinate_system.right.to_index
-        mirrored: FloatArray = coordinates.copy()
-        mirrored[..., axis] = -coordinates[..., axis]
-        return mirrored
-
     def validate_layout(self, layout: KeypointLayout) -> None:
         """
         Check that the layout has the root keypoint, if one is named.
@@ -121,28 +99,6 @@ class SpatialCoordinateSpace(CoordinateSpace[Points3D]):
             Always.
         """
         raise ValueError("Person boxes belong to an image; 3D poses link to their 2D source by track id instead.")
-
-    def mirror_boxes(self, boxes: FloatArray) -> FloatArray:
-        """
-        Reject boxes, as :meth:`validate_boxes` does.
-
-        Parameters
-        ----------
-        boxes : FloatArray
-            Boxes of shape (N, 4).
-
-        Returns
-        -------
-        FloatArray
-            Never returns.
-
-        Raises
-        ------
-        ValueError
-            Always.
-        """
-        self.validate_boxes(boxes)
-        return boxes
 
     def to_points(self, coordinates: FloatArray) -> Points3D:
         """

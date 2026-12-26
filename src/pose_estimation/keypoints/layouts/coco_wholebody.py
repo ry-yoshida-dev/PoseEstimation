@@ -12,7 +12,9 @@ from .hand import HAND_21, HandKeypoint
 
 class WholeBodyKeypoint(IntEnum):
     """
-    COCO-WholeBody keypoints: COCO body (0-16), feet (17-22), face (23-90), left hand (91-111), right hand (112-132).
+    The 133 whole-body keypoints RTMW and DWPose return.
+
+    COCO body (0-16), feet (17-22), face (23-90), left hand (91-111), right hand (112-132).
 
     The feet list the left foot before the right (big toe, small toe, heel), unlike Halpe. The face block repeats
     :class:`FaceKeypoint` and the hand blocks repeat :class:`HandKeypoint` with a ``LEFT_HAND_`` or ``RIGHT_HAND_``

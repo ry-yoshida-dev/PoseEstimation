@@ -7,7 +7,7 @@ from .side import Side
 
 class EdgeSidePolicy(Enum):
     """
-    Rule deriving the side of a skeleton edge from the sides of its two keypoints.
+    Whether the visualizer colors edges between the midline and a side, like neck to shoulder, as that side.
 
     Endpoints on the same side always give that side, and an edge between the left and the right side is always
     ``CENTER``; the policies differ only for an edge between the midline and one side, such as neck to right

@@ -8,6 +8,6 @@ The three kinds of pose models, each a method family switched by a `method` Enum
 
 | Component | Description |
 | --------- | ----------- |
-| [top_down/](top_down/README.md) | ViTPose, RTMPose, RTMW and DWPose estimators of persons in boxes or crops. |
-| [bottom_up/](bottom_up/README.md) | RTMO estimator of every person in whole images. |
-| [lifting/](lifting/README.md) | MotionBERT lifting of 2D tracks to 3D. |
+| [top_down/](top_down/README.md) | Estimates the keypoints of persons whose boxes or crops are given: ViTPose, RTMPose, RTMW and DWPose. |
+| [bottom_up/](bottom_up/README.md) | Finds persons and their keypoints in whole images: RTMO. |
+| [lifting/](lifting/README.md) | Turns tracked 2D poses into 3D: MotionBERT. |

@@ -3,7 +3,7 @@ from typing import Protocol
 
 class PresetSettings(Protocol):
     """
-    Settings a preset holds: any settings dataclass naming its weights.
+    What ``PresetCatalog`` needs of the settings it reads a preset into: that they name their weights.
 
     Attributes
     ----------

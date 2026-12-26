@@ -6,7 +6,7 @@ from enum import Enum
 
 class PersonLabel(Enum):
     """
-    Text shown next to each person's box.
+    Text the visualizer writes next to each person's box.
 
     Attributes
     ----------

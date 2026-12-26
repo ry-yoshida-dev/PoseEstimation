@@ -7,32 +7,24 @@ from .....keypoints import StandardLayout
 
 class VitPoseExpert(Enum):
     """
-    Training dataset whose expert a ViTPose++ checkpoint runs, which decides the keypoints it predicts.
+    Which dataset's keypoints a ViTPose++ checkpoint predicts.
 
-    ViTPose++ shares one backbone among six datasets, each with its own mixture-of-experts layers and keypoint set
-    (transformers ``dataset_index``, in the order below); single-expert ViTPose checkpoints are COCO models.
+    ViTPose++ shares one backbone among six datasets, each with its own mixture-of-experts layers and keypoint set;
+    these are the experts whose keypoints this package has a layout for. Single-expert ViTPose checkpoints are COCO
+    models.
 
     Attributes
     ----------
     COCO : str
-        COCO, ``dataset_index`` 0: the 17 COCO keypoints.
-    AI_CHALLENGER : str
-        AI Challenger, 1: 14 keypoints, a layout this package does not define.
+        COCO: the 17 COCO keypoints.
     MPII : str
-        MPII Human Pose, 2: the 16 MPII keypoints.
-    AP_10K : str
-        AP-10K, 3: 17 animal keypoints, a layout this package does not define.
-    APT_36K : str
-        APT-36K, 4: 17 animal keypoints, a layout this package does not define.
+        MPII Human Pose: the 16 MPII keypoints.
     COCO_WHOLEBODY : str
-        COCO-WholeBody, 5: the 133 whole-body keypoints.
+        COCO-WholeBody: the 133 whole-body keypoints.
     """
 
     COCO = "coco"
-    AI_CHALLENGER = "ai_challenger"
     MPII = "mpii"
-    AP_10K = "ap_10k"
-    APT_36K = "apt_36k"
     COCO_WHOLEBODY = "coco_wholebody"
 
     @property
@@ -43,19 +35,25 @@ class VitPoseExpert(Enum):
         Returns
         -------
         int
-            0 to 5, in the order of the members.
+            0, 2 or 5; the checkpoints hold AI Challenger, AP-10K and APT-36K at 1, 3 and 4.
         """
-        return list(VitPoseExpert).index(self)
+        match self:
+            case VitPoseExpert.COCO:
+                return 0
+            case VitPoseExpert.MPII:
+                return 2
+            case VitPoseExpert.COCO_WHOLEBODY:
+                return 5
 
     @property
-    def layout(self) -> StandardLayout | None:
+    def layout(self) -> StandardLayout:
         """
         Keypoint layout the expert's dataset annotates.
 
         Returns
         -------
-        StandardLayout | None
-            The layout, or None for keypoint sets this package does not define.
+        StandardLayout
+            The layout.
         """
         match self:
             case VitPoseExpert.COCO:
@@ -64,5 +62,3 @@ class VitPoseExpert(Enum):
                 return StandardLayout.MPII_16
             case VitPoseExpert.COCO_WHOLEBODY:
                 return StandardLayout.COCO_WHOLEBODY_133
-            case VitPoseExpert.AI_CHALLENGER | VitPoseExpert.AP_10K | VitPoseExpert.APT_36K:
-                return None

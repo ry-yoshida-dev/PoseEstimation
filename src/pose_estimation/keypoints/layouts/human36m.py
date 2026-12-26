@@ -10,7 +10,7 @@ from ..layout import KeypointLayout
 
 class Human36mKeypoint(IntEnum):
     """
-    The 17 Human3.6M joints used by 3D pose lifters such as VideoPose3D and MotionBERT.
+    The 17 Human3.6M joints the MotionBERT lifter takes in 2D and returns in 3D.
 
     Names follow mmpose. ``ROOT`` is the pelvis, ``RIGHT_FOOT`` and ``LEFT_FOOT`` are the ankle joints, and
     ``HEAD`` is the top of the head.

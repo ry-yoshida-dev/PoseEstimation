@@ -3,10 +3,9 @@ from enum import Enum
 
 class LiftingNormalization(Enum):
     """
-    Normalization of 2D keypoints before lifting.
+    How 2D keypoints are scaled before MotionBERT lifts them: by the person's bounding square or by the image.
 
-    How 2D keypoints are normalized before lifting, and so the scale of the 3D output: the two modes of MotionBERT's
-    ``infer_wild.py``.
+    The choice also decides the scale of the 3D output; these are the two modes of MotionBERT's ``infer_wild.py``.
 
     Attributes
     ----------

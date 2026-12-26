@@ -144,6 +144,7 @@ class MotionBertParameters(LifterParameters):
 
         return PoseLifter(
             graph=graph,
+            layout=settings.output_layout,
             normalization=self.normalization,
             is_flip_test=self.is_flip_test,
             is_root_relative=self.is_root_relative,

@@ -5,17 +5,15 @@ from enum import Enum
 
 class PixelOrigin(Enum):
     """
-    Where integer pixel coordinates sit within a pixel, which decides how a horizontal flip maps x.
+    Whether pixel coordinates count from the center or the corner of the first pixel, for drawing on other sizes.
 
     Attributes
     ----------
     PIXEL_CENTER : str
         Integer coordinates are pixel centers: the first pixel's center is x = 0 and the last one's is
-        x = width - 1, so a flip maps x to ``width - 1 - x``. This is the convention of heatmap decoders such as
-        mmpose.
+        x = width - 1. This is the convention of mmpose, and of the estimators of this package.
     PIXEL_CORNER : str
-        Coordinates are continuous with the image spanning [0, width]: the first pixel's center is x = 0.5, so a
-        flip maps x to ``width - x``.
+        Coordinates are continuous with the image spanning [0, width]: the first pixel's center is x = 0.5.
     """
 
     PIXEL_CENTER = "pixel_center"
@@ -37,23 +35,3 @@ class PixelOrigin(Enum):
                 return 0.5
             case PixelOrigin.PIXEL_CORNER:
                 return 0.0
-
-    def mirror_sum(self, width: float) -> float:
-        """
-        Sum of an x coordinate and its horizontal mirror.
-
-        Parameters
-        ----------
-        width : float
-            Image width in pixels.
-
-        Returns
-        -------
-        float
-            ``s`` such that the flip maps x to ``s - x``.
-        """
-        match self:
-            case PixelOrigin.PIXEL_CENTER:
-                return width - 1.0
-            case PixelOrigin.PIXEL_CORNER:
-                return width

@@ -10,7 +10,7 @@ from .mlp import MotionBertMlp
 
 class MotionBertBlock(torch.nn.Module):
     """
-    One DSTformer block.
+    One layer block of the MotionBERT network: attention over joints and over frames.
 
     One DSTformer block, ported for inference from ``Block`` in ``lib/model/DSTformer.py`` of MotionBERT at commit
     705d3a9 (Apache-2.0) with ``st_mode`` ``stage_st`` or ``stage_ts``; dropout and stochastic depth, which are

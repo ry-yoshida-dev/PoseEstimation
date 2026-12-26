@@ -10,7 +10,7 @@ from ..layout import KeypointLayout
 
 class CocoKeypoint(IntEnum):
     """
-    COCO body keypoints; the value is the index in COCO keypoint arrays.
+    The 17 COCO body keypoints, which ViTPose, RTMPose and RTMO return; the value is the index in keypoint arrays.
 
     Sides are the subject's own, so ``LEFT_WRIST`` is the person's left wrist.
     """

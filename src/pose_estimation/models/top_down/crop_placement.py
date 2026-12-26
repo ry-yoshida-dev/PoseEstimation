@@ -6,16 +6,13 @@ import numpy as np
 from array_type import FloatArray, IndexArray
 from geometry.planar import Box2DFormat, Boxes2D
 
-from ..read_only_array import ReadOnlyArray
+from ...read_only_array import ReadOnlyArray
 
 
 @dataclass(frozen=True, eq=False)
 class CropPlacement:
     """
-    Placement of caller-cut crops in their original images.
-
-    Where person crops a caller cut out came from, so that keypoints found in the crops map exactly to the original
-    images.
+    Where crops the caller cut out come from, for the top-down estimator to return keypoints in image pixels.
 
     Each crop has an affine map from its pixel coordinates to its image's, both with integer coordinates at pixel
     centers, the convention of every decoder here. :meth:`from_slices` builds the maps of crops sliced out of images

@@ -15,6 +15,7 @@ lifter:
   weights: motionbert-lite-h36m
   weights_license: null
   max_batch_size: 32
+  body_parts: []
   device: auto
   precision: float32
   runtime: pytorch

@@ -8,11 +8,13 @@ from array_type import FloatArray, IndexArray
 
 class HostUpload:
     """
-    Copies of host values to a device that do not make the host wait for the device.
+    Copies images, boxes and keypoints from the host to the device a pose model runs on.
 
     ``torch.tensor(values, device=cuda)`` and ``.to(cuda)`` copy from pageable memory and then synchronize the
     stream. On CUDA the values are staged in pinned memory instead and copied with ``non_blocking=True``; PyTorch's
-    pinned allocator keeps the staging buffer alive until the copy has run. Other devices copy directly.
+    pinned allocator keeps the staging buffer alive until the copy has run. Every other copy waits: MPS reads the
+    source while a non-blocking copy runs, so a caller overwriting it would corrupt the upload, and a non-blocking copy
+    to the CPU could be read before its values arrive.
     """
 
     @staticmethod
@@ -72,4 +74,4 @@ class HostUpload:
     def _transfer(tensor: torch.Tensor, device: torch.device) -> torch.Tensor:
         if device.type == "cuda" and tensor.device.type == "cpu":
             return tensor.pin_memory().to(device, non_blocking=True)
-        return tensor.to(device, non_blocking=True)
+        return tensor.to(device)

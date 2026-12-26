@@ -10,7 +10,7 @@ from array_type import BoolArray, FloatArray
 @dataclass(frozen=True)
 class ConfidenceOpacity:
     """
-    Mapping from keypoint scores to the opacity they are drawn with.
+    How visibly the visualizer draws a keypoint of a given score: uncertain ones fade, hopeless ones are hidden.
 
     Keypoints scoring below ``visibility_threshold`` are hidden together with their edges. Above it, the opacity
     rises linearly from ``minimum_opacity`` to 1 at ``opaque_score``, rounded to ``levels`` steps: each step is

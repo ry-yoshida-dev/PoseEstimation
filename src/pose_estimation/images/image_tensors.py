@@ -12,7 +12,7 @@ from .rgb_conversion import RgbConversion
 
 class ImageTensors:
     """
-    Conversion of images to device tensors.
+    Uploads images to the model's device for the top-down and bottom-up estimators.
 
     Moves images given as PIL images, containers or arrays to a device as (3, H, W) ``uint8`` RGB tensors, the form the
     tensor APIs of the estimators take, copying 8-bit pixels only.

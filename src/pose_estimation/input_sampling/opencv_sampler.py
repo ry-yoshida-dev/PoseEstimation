@@ -6,16 +6,16 @@ import numpy as np
 from array_type import FloatArray, IndexArray, UInt8Array
 
 
-class OpenCvCropper:
+class OpenCvSampler:
     """
-    Host sampler of model inputs built on OpenCV.
+    Cuts the inputs of the estimators out of images on the host, exactly as mmpose does.
 
-    Samples model inputs out of 8-bit images on the host with ``cv2.warpAffine``, as mmpose's ``TopdownAffine``,
-    ``BottomupResize`` and rtmlib's ``top_down_affine`` do, one call per input.
+    The calls are those of mmpose's ``TopdownAffine`` and ``BottomupResize`` and of rtmlib's ``top_down_affine``, one
+    per input.
     """
 
     @staticmethod
-    def crop(
+    def sample(
         images: Sequence[UInt8Array],
         image_indices: IndexArray,
         image_to_input: FloatArray,

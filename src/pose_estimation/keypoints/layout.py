@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
 from types import MappingProxyType
@@ -14,6 +14,7 @@ from .edge import Edge
 from .edge_side_policy import EdgeSidePolicy
 from .group import KeypointGroup
 from .lateral_name import LateralName
+from .layout_restriction import LayoutRestriction
 from .selector import KeypointReference, KeypointSelector
 from .side import Side
 
@@ -21,7 +22,7 @@ from .side import Side
 @dataclass(frozen=True, eq=False)
 class KeypointLayout:
     """
-    Keypoint order, names, sides, skeleton and body parts of one pose format.
+    What each keypoint index of a pose format means, for every pose, estimator and drawing.
 
     The order comes from an ``IntEnum`` whose member values are the keypoint indices (``CocoKeypoint.RIGHT_ELBOW
     == 8``), so code that knows the format indexes arrays type-safely, while generic code, conversions and
@@ -29,7 +30,9 @@ class KeypointLayout:
     sides and left-right flip pairs are derived from them, never written as separate tables. Everything is
     validated at construction, so a new format is added as data alone.
 
-    Layouts compare by identity: each format has one layout object.
+    Layouts compare by identity: each format has one layout object, and :meth:`restricted_to` gives one object per set
+    of keypoints. A restricted layout keeps the enum of the whole format, so its members and names still find their
+    keypoints (:meth:`index_of`, :meth:`indices_of`), but their integer values are indices of the whole format only.
 
     Parameters
     ----------
@@ -43,6 +46,8 @@ class KeypointLayout:
         Body parts the format can express.
     reference : str
         Where the order and skeleton come from.
+    restriction : LayoutRestriction | None
+        What :meth:`restricted_to` restricted the layout from; None for a whole format.
 
     Raises
     ------
@@ -57,28 +62,36 @@ class KeypointLayout:
     edges: tuple[Edge, ...]
     groups: Mapping[BodyPart, KeypointGroup]
     reference: str = ""
+    restriction: LayoutRestriction | None = field(default=None, repr=False, kw_only=True)
     _keypoints: tuple[IntEnum, ...] = field(init=False, repr=False)
     _index_by_name: Mapping[str, int] = field(init=False, repr=False)
     _sides: tuple[Side, ...] = field(init=False, repr=False)
-    _flip_permutation: IndexArray = field(init=False, repr=False)
+    _flip_permutation: IndexArray | None = field(init=False, repr=False)
     _edge_indices: IndexArray = field(init=False, repr=False)
     _group_indices: Mapping[BodyPart, IndexArray] = field(init=False, repr=False)
+    _restrictions: dict[tuple[int, ...], KeypointLayout] = field(init=False, repr=False, default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.name:
             raise ValueError("A layout needs a name.")
-        keypoints: tuple[IntEnum, ...] = tuple(self.keypoint_type)
-        self._validate_keypoints(keypoints)
+        keypoints: tuple[IntEnum, ...]
+        if self.restriction is None:
+            keypoints = tuple(self.keypoint_type)
+            self._validate_keypoints(keypoints)
+        else:
+            keypoints = self.restriction.full.keypoints_at(self.restriction.indices)
         names: tuple[str, ...] = tuple(keypoint.name.lower() for keypoint in keypoints)
         index_by_name: dict[str, int] = {name: index for index, name in enumerate(names)}
-        flip_permutation: IndexArray = self._derive_flip_permutation(names, index_by_name)
+        flip_permutation: IndexArray | None = self._derive_flip_permutation(names, index_by_name)
         edge_indices: IndexArray = self._validate_edges(len(keypoints))
-        group_indices: dict[BodyPart, IndexArray] = self._resolve_groups()
+        group_indices: dict[BodyPart, IndexArray] = self._resolve_groups(index_by_name)
         object.__setattr__(self, "groups", MappingProxyType(dict(self.groups)))
         object.__setattr__(self, "_keypoints", keypoints)
         object.__setattr__(self, "_index_by_name", MappingProxyType(index_by_name))
         object.__setattr__(self, "_sides", tuple(LateralName.side_of(name) for name in names))
-        object.__setattr__(self, "_flip_permutation", ReadOnlyArray.of(flip_permutation))
+        object.__setattr__(
+            self, "_flip_permutation", None if flip_permutation is None else ReadOnlyArray.of(flip_permutation)
+        )
         object.__setattr__(self, "_edge_indices", ReadOnlyArray.of(edge_indices))
         object.__setattr__(self, "_group_indices", MappingProxyType(group_indices))
 
@@ -94,11 +107,13 @@ class KeypointLayout:
             if keypoint.name != keypoint.name.upper():
                 raise ValueError(f"Keypoint member {keypoint.name!r} of layout {self.name!r} must be upper case.")
 
-    def _derive_flip_permutation(self, names: tuple[str, ...], index_by_name: Mapping[str, int]) -> IndexArray:
+    def _derive_flip_permutation(self, names: tuple[str, ...], index_by_name: Mapping[str, int]) -> IndexArray | None:
         mirrored: list[int] = []
         for name in names:
             mirror_index: int | None = index_by_name.get(LateralName.mirror(name))
             if mirror_index is None:
+                if self.restriction is not None:
+                    return None
                 raise ValueError(
                     f"Keypoint {name!r} of layout {self.name!r} has no mirror {LateralName.mirror(name)!r}."
                 )
@@ -123,7 +138,7 @@ class KeypointLayout:
             seen.add(edge.endpoints)
         return np.asarray([(edge.start, edge.end) for edge in self.edges], dtype=np.intp).reshape(-1, 2)
 
-    def _resolve_groups(self) -> dict[BodyPart, IndexArray]:
+    def _resolve_groups(self, index_by_name: Mapping[str, int]) -> dict[BodyPart, IndexArray]:
         resolved: dict[BodyPart, frozenset[int]] = {}
 
         def resolve(part: BodyPart, path: tuple[BodyPart, ...]) -> frozenset[int]:
@@ -137,7 +152,7 @@ class KeypointLayout:
                 raise ValueError(f"Layout {self.name!r} nests undefined body part {part} in {path[-1]}.")
             for keypoint in group.keypoints:
                 self._check_member(keypoint, f"Body part {part}")
-            members: set[int] = {int(keypoint) for keypoint in group.keypoints}
+            members: set[int] = {index_by_name[keypoint.name.lower()] for keypoint in group.keypoints}
             for subpart in group.subparts:
                 members |= resolve(subpart, (*path, part))
             resolved[part] = frozenset(members)
@@ -162,6 +177,18 @@ class KeypointLayout:
             K.
         """
         return len(self._keypoints)
+
+    @property
+    def full(self) -> KeypointLayout:
+        """
+        The whole layout of the format.
+
+        Returns
+        -------
+        KeypointLayout
+            The layout this one was restricted from, or the layout itself when it is not restricted.
+        """
+        return self if self.restriction is None else self.restriction.full
 
     @property
     def keypoints(self) -> tuple[IntEnum, ...]:
@@ -211,7 +238,14 @@ class KeypointLayout:
         -------
         IndexArray
             Read-only array of shape (K,).
+
+        Raises
+        ------
+        ValueError
+            If the layout is restricted to one side, such as the right hand, whose mirror images it lacks.
         """
+        if self._flip_permutation is None:
+            raise ValueError(f"Layout {self.name!r} lacks the mirror images of some keypoints.")
         return self._flip_permutation
 
     @property
@@ -222,10 +256,12 @@ class KeypointLayout:
         Returns
         -------
         tuple[tuple[int, int], ...]
-            One pair per left keypoint.
+            One pair per left keypoint; a restricted layout leaves out keypoints without their mirror image.
         """
         return tuple(
-            (index, int(self._flip_permutation[index])) for index, side in enumerate(self._sides) if side is Side.LEFT
+            (index, self._index_by_name[LateralName.mirror(name)])
+            for name, index in self._index_by_name.items()
+            if self._sides[index] is Side.LEFT and LateralName.mirror(name) in self._index_by_name
         )
 
     @property
@@ -268,6 +304,67 @@ class KeypointLayout:
         """
         return part in self._group_indices
 
+    def restricted_to(self, parts: Collection[BodyPart]) -> KeypointLayout:
+        """
+        Layout of the keypoints of some body parts only.
+
+        The keypoints are the union of the parts in the order of this layout, whatever the order, overlap or nesting
+        of ``parts``. Names, sides and flip pairs stay as they are; edges are kept when both ends are, and body parts
+        when all their keypoints are, both re-indexed. The same keypoints always give the same layout object, also
+        when a restricted layout is restricted further, and all keypoints give the whole layout itself.
+
+        Parameters
+        ----------
+        parts : Collection[BodyPart]
+            Parts to keep; none keeps every keypoint.
+
+        Returns
+        -------
+        KeypointLayout
+            The restricted layout, named after the whole one and the outermost parts it holds, such as
+            ``coco_wholebody_133:right_hand+face``.
+
+        Raises
+        ------
+        ValueError
+            If the layout does not define a part; the message lists the parts it supports.
+        """
+        unsupported: list[str] = [part.value for part in parts if not self.supports(part)]
+        if unsupported:
+            supported: str = ", ".join(part.value for part in self.parts)
+            raise ValueError(f"Layout {self.name!r} has no body parts {unsupported}. supported: {supported}")
+        if not parts:
+            return self
+        full: KeypointLayout = self.full
+        indices: tuple[int, ...] = tuple(sorted({index for part in parts for index in full.indices_of(part).tolist()}))
+        if len(indices) == full.size:
+            return full
+        cached: KeypointLayout | None = full._restrictions.get(indices)
+        # ``setdefault`` keeps the first layout when two threads restrict to the same keypoints at once.
+        return full._restrictions.setdefault(indices, full._restrict(indices)) if cached is None else cached
+
+    def _restrict(self, indices: tuple[int, ...]) -> KeypointLayout:
+        positions: dict[int, int] = {index: position for position, index in enumerate(indices)}
+        members: dict[BodyPart, frozenset[int]] = {
+            part: frozenset(self._group_indices[part].tolist()) for part in self.groups
+        }
+        kept: dict[BodyPart, frozenset[int]] = {part: own for part, own in members.items() if own <= positions.keys()}
+        outermost: list[str] = [
+            part.value for part, own in kept.items() if not any(own < other for other in kept.values())
+        ]
+        return KeypointLayout(
+            name=f"{self.name}:{'+'.join(outermost)}",
+            keypoint_type=self.keypoint_type,
+            edges=tuple(
+                Edge(positions[int(edge.start)], positions[int(edge.end)])
+                for edge in self.edges
+                if edge.endpoints <= positions.keys()
+            ),
+            groups={part: self.groups[part] for part in kept},
+            reference=self.reference,
+            restriction=LayoutRestriction(full=self, indices=ReadOnlyArray.of(np.asarray(indices, dtype=np.intp))),
+        )
+
     def index_of(self, keypoint: KeypointReference) -> int:
         """
         Index of one keypoint.
@@ -287,14 +384,17 @@ class KeypointLayout:
         TypeError
             If ``keypoint`` is a member of another layout's enum.
         KeyError
-            If no keypoint has the given name.
+            If the layout has no such keypoint.
         """
+        name: str
         if isinstance(keypoint, IntEnum):
             self._check_member(keypoint, "A keypoint reference")
-            return int(keypoint)
-        index: int | None = self._index_by_name.get(keypoint)
+            name = keypoint.name.lower()
+        else:
+            name = keypoint
+        index: int | None = self._index_by_name.get(name)
         if index is None:
-            raise KeyError(f"Layout {self.name!r} has no keypoint named {keypoint!r}.")
+            raise KeyError(f"Layout {self.name!r} has no keypoint named {name!r}.")
         return index
 
     def keypoint_at(self, index: int) -> IntEnum:

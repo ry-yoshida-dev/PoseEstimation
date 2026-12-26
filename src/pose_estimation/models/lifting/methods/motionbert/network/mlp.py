@@ -5,7 +5,7 @@ import torch
 
 class MotionBertMlp(torch.nn.Module):
     """
-    Feed-forward layer of DSTformer blocks.
+    Feed-forward layer after each attention layer of the MotionBERT network.
 
     Two-layer GELU perceptron of DSTformer blocks, ported for inference from ``MLP`` in ``lib/model/DSTformer.py`` of
     MotionBERT at commit 705d3a9 (Apache-2.0); parameter names match its checkpoints (``fc1``, ``fc2``).

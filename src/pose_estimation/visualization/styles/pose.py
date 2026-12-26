@@ -6,15 +6,13 @@ from pathlib import Path
 
 from color import CategoricalPalette, ColorContainer, ColorType, PalettePreset, ReadableTextColor
 from color.container import Hex
-from image_drawing import BoxLabelPlacement
+from image_drawing import BoxLabelPlacement, BoxShape
 
 from ...keypoints import BodyPart, EdgeSidePolicy
-from .box_shape import BoxShape
 from .color_mode import ColorMode
 from .confidence_opacity import ConfidenceOpacity
 from .part_scale import PartScale
 from .person_label import PersonLabel
-from .reference_length import ReferenceLength
 from .side_palette import SidePalette
 from .size_reference import SizeReference
 from .size_rule import SizeRule
@@ -64,10 +62,10 @@ class PoseStyle:
     is_box_drawn : bool
         Whether each person's box is drawn; persons without a box get the box of their drawn keypoints, widened by
         ``box_padding``.
-    box_shape : BoxShape
+    box_shape : image_drawing.BoxShape
         Full rectangles or corner brackets.
     box_corner_length : float
-        Length of each corner bracket as a fraction of the box's shorter side, for ``BoxShape.CORNERS``.
+        Length of each corner bracket as a fraction of the drawn outline's shorter side, for ``BoxShape.CORNERS``.
     box_thickness : SizeRule
         Width of the box lines.
     box_fill_opacity : float
@@ -158,27 +156,3 @@ class PoseStyle:
             The preset.
         """
         return cls(color_mode=ColorMode.BY_INSTANCE, is_box_drawn=True, person_label=PersonLabel.TRACK_ID)
-
-    @classmethod
-    def uniform(cls) -> PoseStyle:
-        """
-        Preset sizing every person from the image diagonal, so near and far persons get the same line width.
-
-        Returns
-        -------
-        PoseStyle
-            The preset.
-        """
-        return cls(size_reference=SizeReference(kind=ReferenceLength.IMAGE_DIAGONAL))
-
-    @classmethod
-    def flat(cls) -> PoseStyle:
-        """
-        Preset without outlines or confidence fading, for plots and debugging.
-
-        Returns
-        -------
-        PoseStyle
-            The preset.
-        """
-        return cls(outline_color=None, confidence_opacity=ConfidenceOpacity(minimum_opacity=1.0))

@@ -5,13 +5,13 @@ from dataclasses import dataclass
 import torch
 from geometry.planar import Box2dConverter, Box2DFormat
 
-from .crop_alignment import CropAlignment
+from .alignment import InputAlignment
 
 
 @dataclass(frozen=True, eq=False)
-class CropRegions:
+class InputRegions:
     """
-    Axis-aligned regions of images that model inputs of one size are sampled from, as tensors.
+    Which part of an image a model input shows: a person for top-down, the whole image for bottom-up estimators.
 
     A region is its ``center`` and ``scale``, the width and height in image pixels that the model input covers, as
     mmpose and transformers describe top-down crops. Every geometric step of top-down and one-stage estimation is
@@ -43,7 +43,7 @@ class CropRegions:
     @classmethod
     def around_boxes(
         cls, center: torch.Tensor, size: torch.Tensor, padding: float, input_width: int, input_height: int
-    ) -> CropRegions:
+    ) -> InputRegions:
         """
         Regions around person boxes, enlarged and widened or heightened to the input's aspect ratio.
 
@@ -68,7 +68,7 @@ class CropRegions:
 
         Returns
         -------
-        CropRegions
+        InputRegions
             One region per box.
         """
         aspect_ratio: float = input_width / input_height
@@ -85,7 +85,7 @@ class CropRegions:
     @classmethod
     def from_boxes(
         cls, boxes: torch.Tensor, box_format: Box2DFormat, padding: float, input_width: int, input_height: int
-    ) -> CropRegions:
+    ) -> InputRegions:
         """
         Regions around person boxes of any format, as :meth:`around_boxes` computes them.
 
@@ -104,7 +104,7 @@ class CropRegions:
 
         Returns
         -------
-        CropRegions
+        InputRegions
             One region per box, on the device and in the dtype of ``boxes``.
 
         Raises
@@ -120,7 +120,7 @@ class CropRegions:
     @classmethod
     def letterbox(
         cls, image_sizes: torch.Tensor, input_width: int, input_height: int, size_factor: int = 32
-    ) -> CropRegions:
+    ) -> InputRegions:
         """
         Regions mapping whole images into an input of fixed size, scaled to fit and centered on a padded border.
 
@@ -141,7 +141,7 @@ class CropRegions:
 
         Returns
         -------
-        CropRegions
+        InputRegions
             One region per image, covering the image and the padding around it.
 
         Raises
@@ -164,7 +164,7 @@ class CropRegions:
     def __len__(self) -> int:
         return int(self.center.shape[0])
 
-    def input_to_image(self, input_width: int, input_height: int, alignment: CropAlignment) -> torch.Tensor:
+    def input_to_image(self, input_width: int, input_height: int, alignment: InputAlignment) -> torch.Tensor:
         """
         Affine maps from model input pixels to image pixels.
 
@@ -174,7 +174,7 @@ class CropRegions:
             Model input width in pixels.
         input_height : int
             Model input height in pixels.
-        alignment : CropAlignment
+        alignment : InputAlignment
             How input pixels align with the region.
 
         Returns
@@ -190,7 +190,7 @@ class CropRegions:
         rows_y: torch.Tensor = torch.stack((zeros, factor_y, offsets[:, 1]), dim=1)
         return torch.stack((rows_x, rows_y), dim=1)
 
-    def image_to_input(self, input_width: int, input_height: int, alignment: CropAlignment) -> torch.Tensor:
+    def image_to_input(self, input_width: int, input_height: int, alignment: InputAlignment) -> torch.Tensor:
         """
         Affine maps from image pixels to model input pixels, the matrices ``cv2.warpAffine`` takes.
 
@@ -200,7 +200,7 @@ class CropRegions:
             Model input width in pixels.
         input_height : int
             Model input height in pixels.
-        alignment : CropAlignment
+        alignment : InputAlignment
             How input pixels align with the region.
 
         Returns
@@ -291,7 +291,7 @@ class CropRegions:
         input_height: int,
         dtype: torch.dtype,
         device: torch.device,
-    ) -> CropRegions:
+    ) -> InputRegions:
         """
         Letterbox regions of ``count`` images of one size, built on the device from Python numbers.
 
@@ -314,7 +314,7 @@ class CropRegions:
 
         Returns
         -------
-        CropRegions
+        InputRegions
             The regions :meth:`letterbox` computes for these sizes.
         """
         sizes: torch.Tensor = torch.empty((count, 2), dtype=dtype, device=device)

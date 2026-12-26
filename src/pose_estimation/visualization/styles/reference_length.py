@@ -5,7 +5,7 @@ from enum import Enum
 
 class ReferenceLength(Enum):
     """
-    Length that line widths, joint radii, outlines and labels are proportional to.
+    Length that drawn line widths, joints and labels are proportional to: each person's size or the image's.
 
     Sizes given as ratios of a length measured in the image, rather than in pixels, make a drawing look the same at
     every resolution: rendering a scene at four times the size gives strokes four times as wide.
@@ -19,10 +19,7 @@ class ReferenceLength(Enum):
         does not collapse for a pose whose keypoints lie on one line.
     IMAGE_DIAGONAL : str
         A share of the image diagonal, the same for every person.
-    FIXED_PIXELS : str
-        A fixed number of pixels, the same for every person and every resolution, as for thumbnails of one size.
     """
 
     PER_POSE = "per_pose"
     IMAGE_DIAGONAL = "image_diagonal"
-    FIXED_PIXELS = "fixed_pixels"

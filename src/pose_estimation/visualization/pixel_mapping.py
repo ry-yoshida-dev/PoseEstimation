@@ -11,7 +11,7 @@ from ..poses import ImageCoordinateSpace
 @dataclass(frozen=True)
 class PixelMapping:
     """
-    Mapping from the pixel coordinates of a pose space to the pixel centers of the image drawn on.
+    Maps keypoints from the image a pose was estimated on to the image the visualizer draws on.
 
     Poses estimated on one image size can be drawn on another, such as a full-resolution frame, and coordinates
     whose integers are pixel corners land on the right pixels of a canvas whose integers are pixel centers.

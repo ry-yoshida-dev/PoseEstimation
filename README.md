@@ -7,19 +7,19 @@ body parts, skeleton edges with body sides for drawing, named and nested body pa
 the upper body), data-defined conversion between layouts, typed, validated 2D and 3D pose containers, and a
 resolution-independent pose visualizer, plus state-of-the-art estimators that fill them: top-down ViTPose, RTMPose,
 RTMW and DWPose, one-stage RTMO and MotionBERT 3D lifting, with the reference pre- and post-processing (exact with
-the OpenCV crop sampler; the default PyTorch sampler matches `cv2.warpAffine` within one gray level), batched end to
+the OpenCV sampler; the default PyTorch sampler matches `cv2.warpAffine` within one gray level), batched end to
 end and device-resident on request. The core needs NumPy only; drawing and estimation are optional extras.
 
-| Layout | Enum | Keypoints | Body parts | Source |
-| ------ | ---- | --------- | ---------- | ------ |
-| `COCO_17` | `CocoKeypoint` | 17 | body, arms, legs, head, torso | mmpose `coco.py` |
-| `COCO_WHOLEBODY_133` | `WholeBodyKeypoint` | 133: body, feet, face, both hands | body parts, feet, hands, face contours | mmpose `coco_wholebody.py` |
-| `HALPE_26` | `HalpeKeypoint` | 26: COCO, head, neck, hip, feet | body parts, feet | mmpose `halpe26.py` |
-| `MPII_16` | `MpiiKeypoint` | 16 | body, arms, legs, head, torso | mmpose `mpii.py` |
-| `HUMAN36M_17` | `Human36mKeypoint` | 17, the 3D lifter skeleton | body, arms, legs, head, torso | mmpose `h36m.py` |
-| `OPENPOSE_BODY_25` | `Body25Keypoint` | 25: COCO, neck, mid-hip, feet | body parts, feet | OpenPose `02_output.md` |
-| `HAND_21` | `HandKeypoint` | 21: wrist and four points per finger | hand, fingers | mmpose `coco_wholebody_hand.py` |
-| `FACE_68` | `FaceKeypoint` | 68 iBUG facial landmarks | face contours | mmpose `coco_wholebody_face.py` |
+| Layout | Enum | Keypoints | Source |
+| ------ | ---- | --------- | ------ |
+| `COCO_17` | `CocoKeypoint` | 17 | mmpose `coco.py` |
+| `COCO_WHOLEBODY_133` | `WholeBodyKeypoint` | 133: body, feet, face, both hands | mmpose `coco_wholebody.py` |
+| `HALPE_26` | `HalpeKeypoint` | 26: COCO, head, neck, hip, feet | mmpose `halpe26.py` |
+| `MPII_16` | `MpiiKeypoint` | 16 | mmpose `mpii.py` |
+| `HUMAN36M_17` | `Human36mKeypoint` | 17, the 3D lifter skeleton | mmpose `h36m.py` |
+| `OPENPOSE_BODY_25` | `Body25Keypoint` | 25: COCO, neck, mid-hip, feet | OpenPose `02_output.md` |
+| `HAND_21` | `HandKeypoint` | 21: wrist and four points per finger | mmpose `coco_wholebody_hand.py` |
+| `FACE_68` | `FaceKeypoint` | 68 iBUG facial landmarks | mmpose `coco_wholebody_face.py` |
 
 Left and right are always the subject's own, as in COCO, including the face landmarks and hands. Sides and
 left-right flip pairs are derived from the keypoint names (`left_*` mirrors `right_*`), never written as separate
@@ -58,7 +58,6 @@ coordinates = np.random.default_rng(0).uniform(0.0, 400.0, (2, 17, 2))  # e.g. a
 poses = PoseBatch.create(COCO_17, ImageCoordinateSpace(width=640, height=480), coordinates)
 right_elbows = poses.coordinates[:, CocoKeypoint.RIGHT_ELBOW]
 right_arm = poses.select(BodyPart.RIGHT_ARM)  # coordinates (N, 3, 2), scores, validity
-flipped = poses.flip_horizontal()  # mirrored, with left and right keypoints swapped
 ```
 
 Draw poses on a PIL image or an array; line widths, joints and labels are ratios of each person's size, so the
@@ -85,9 +84,9 @@ Convert 2D COCO detections for a Human3.6M 3D lifter; keypoints COCO cannot expr
 lifter's approximations are requested:
 
 ```python
-from pose_estimation import COCO_TO_HUMAN36M, DerivedScorePolicy
+from pose_estimation import COCO_TO_HUMAN36M
 
-lifter_input = COCO_TO_HUMAN36M.apply(poses, score_policy=DerivedScorePolicy.MINIMUM, is_approximation_allowed=True)
+lifter_input = COCO_TO_HUMAN36M.apply(poses, is_approximation_allowed=True)
 ```
 
 Describe 3D coordinates explicitly:
@@ -145,6 +144,50 @@ poses.image(0)  # PoseBatch of the first image, in its pixels
 # Person crops cut out by the caller: crop pixels, or image pixels with a CropPlacement.
 crop_poses = estimator.estimate_crops(crops, placement)
 ```
+
+### Body parts
+
+Name the body parts you need in the settings of an estimator or the lifter; nobody has to know a keypoint index:
+
+```yaml
+top_down:
+  layout: coco_wholebody_133
+  body_parts: [face, right_hand]  # [] returns every keypoint
+```
+
+```bash
+python app.py config@_global_=top_down/rtmw/x_l_cocktail14_384x288 'top_down.body_parts=[face,right_hand]'
+pose-estimate --preset top_down/rtmw/x_l_cocktail14_384x288 --body-parts face right_hand \
+    --boxes-directory boxes --output-directory poses images/
+```
+
+```python
+poses.image(0).select("right_hand_wrist")  # by name, also in narrowed results
+poses.image(0).select(BodyPart.FACE)
+```
+
+The results hold the union of the named parts in the order of the layout, whatever the order in the list; the skeleton
+keeps the edges between them, and the visualizer draws them as in the whole skeleton. The model still estimates every
+keypoint, so the coordinates are the same and nothing gets faster; person scores and boxes are those of the whole
+person. The lifter needs all 17 keypoints as its input, so set `body_parts` on the lifter to narrow its 3D output, not
+on the estimator before it. An unknown name, or a part the layout lacks, is reported before any weights are
+downloaded.
+
+| Layout | Body parts |
+| ------ | ---------- |
+| `coco_17` | `body`, `upper_body`, `lower_body`, `head`, `torso`, `arms`, `left_arm`, `right_arm`, `legs`, `left_leg`, `right_leg` |
+| `coco_wholebody_133` | `body`, `upper_body`, `lower_body`, `head`, `torso`, `arms`, `left_arm`, `right_arm`, `hands`, `left_hand`, `right_hand`, `legs`, `left_leg`, `right_leg`, `feet`, `left_foot`, `right_foot`, `face`, `jawline`, `right_eyebrow`, `left_eyebrow`, `nose`, `right_eye`, `left_eye`, `mouth` |
+| `halpe_26` | `body`, `upper_body`, `lower_body`, `head`, `torso`, `arms`, `left_arm`, `right_arm`, `legs`, `left_leg`, `right_leg`, `feet`, `left_foot`, `right_foot` |
+| `mpii_16` | `body`, `upper_body`, `lower_body`, `head`, `torso`, `arms`, `left_arm`, `right_arm`, `legs`, `left_leg`, `right_leg` |
+| `human36m_17` | `body`, `upper_body`, `lower_body`, `head`, `torso`, `arms`, `left_arm`, `right_arm`, `legs`, `left_leg`, `right_leg` |
+| `openpose_body_25` | `body`, `upper_body`, `lower_body`, `head`, `torso`, `arms`, `left_arm`, `right_arm`, `legs`, `left_leg`, `right_leg`, `feet`, `left_foot`, `right_foot` |
+| `hand_21` | `hand`, `thumb`, `index_finger`, `middle_finger`, `ring_finger`, `little_finger` |
+| `face_68` | `face`, `jawline`, `right_eyebrow`, `left_eyebrow`, `nose`, `right_eye`, `left_eye`, `mouth` |
+
+`body` is every keypoint of a layout, so for `coco_wholebody_133` it includes the face and the hands; the body alone is
+`[torso, arms, legs, feet]`.
+
+### Tensors on the device
 
 On a GPU, keep images, boxes and results on the device; the tensor entry points return `PoseTensors` whose offsets
 and image indices are computed without waiting for the host. Constants are uploaded once per device and host
@@ -222,6 +265,7 @@ top_down:
   weights: rtmpose-m-body7-256x192
   weights_license: null  # License of local weights only, e.g. Apache-2.0
   layout: coco_17
+  body_parts: []  # Every keypoint, or names such as [right_arm, head]
   # input size, cropping, pixels, is_flip_test, max_batch_size, ...
   runtime: onnx
   onnx_runtime:

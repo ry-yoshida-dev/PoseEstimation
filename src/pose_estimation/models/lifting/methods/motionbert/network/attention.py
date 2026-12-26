@@ -7,7 +7,7 @@ from .attention_axis import AttentionAxis
 
 class MotionBertAttention(torch.nn.Module):
     """
-    Multi-head self-attention of DSTformer.
+    Attention layer of the MotionBERT network, relating the joints of a frame or the frames of a joint.
 
     Multi-head self-attention of DSTformer along joints or frames, ported for inference from ``Attention`` in
     ``lib/model/DSTformer.py`` of https://github.com/Walter0807/MotionBERT at commit 705d3a9 (Apache-2.0), modes

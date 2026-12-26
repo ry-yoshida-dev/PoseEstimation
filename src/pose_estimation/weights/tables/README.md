@@ -2,7 +2,7 @@
 
 ## Overview
 
-Checkpoint tables, pinned to the files read in December 2026.
+The checkpoints of every pose model, which `POSE_WEIGHTS` collects, one table per source, pinned to the files read in December 2026. They stay together here instead of beside their models because only the catalog reads them, and it is used without loading any model code.
 
 ## Components
 

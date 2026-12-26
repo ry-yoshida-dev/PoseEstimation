@@ -4,14 +4,14 @@ from collections.abc import Mapping
 
 import torch
 
-from ..crop_keypoints import CropKeypoints
-from ..keypoint_decoder import KeypointDecoder
-from ..simcc_score_rule import SimccScoreRule
+from ...crop_keypoints import CropKeypoints
+from ...keypoint_decoder import KeypointDecoder
+from .simcc_score_rule import SimccScoreRule
 
 
 class SimccKeypointDecoder(KeypointDecoder):
     """
-    Decoder of SimCC outputs (Li et al., ECCV 2022), the coordinate classification of RTMPose, RTMW and DWPose.
+    Turns the column and row scores RTMPose, RTMW and DWPose return (SimCC) into keypoint coordinates.
 
     The model scores ``W * split_ratio`` horizontal and ``H * split_ratio`` vertical bins per keypoint; the decoder
     takes the best bin of each axis (mmpose ``SimCCLabel.decode`` with ``get_simcc_maximum``, commit 759b39c), so a

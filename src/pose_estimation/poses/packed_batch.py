@@ -16,7 +16,7 @@ from .pixel_origin import PixelOrigin
 @dataclass(frozen=True, eq=False)
 class PackedPoseBatch:
     """
-    2D poses of the persons of several images, packed along one person axis, image after image.
+    2D poses of the persons of several images, as the NumPy entry points of the estimators return them.
 
     This is the result of every estimator for a batch of images: the persons of all images form one array, as the
     model computed them, and ``offsets`` marks where each image's persons start (compressed sparse rows), so image

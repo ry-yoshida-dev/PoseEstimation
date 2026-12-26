@@ -4,12 +4,14 @@ import numpy as np
 import pytest
 from array_type import FloatArray, UInt8Array
 from color.container import Hex
-from image_drawing import Canvas, ChannelOrder, DrawingBackend, OpenCVDrawer
+from image_drawing import BoxShape, Canvas, ChannelOrder, DrawingBackend, OpenCVDrawer
 from PIL import Image
 from synthetic_scene import SyntheticScene
 
 from pose_estimation import (
     COCO_17,
+    COCO_WHOLEBODY_133,
+    BodyPart,
     CocoKeypoint,
     ImageCoordinateSpace,
     PixelOrigin,
@@ -17,16 +19,20 @@ from pose_estimation import (
     StandardLayout,
 )
 from pose_estimation.visualization import (
-    BoxShape,
     PersonLabel,
     PoseStyle,
     PoseVisualizer,
     ReferenceLength,
     SizeReference,
+    SizeRule,
 )
 from pose_estimation.visualization.person_geometry import PersonGeometry
 
 BACKENDS: list[DrawingBackend] = list(DrawingBackend)
+
+
+def _pixels(size: float) -> SizeRule:
+    return SizeRule(ratio=0.0, minimum=size, maximum=size)
 
 
 def _downsample(image: UInt8Array, factor: int) -> FloatArray:
@@ -48,7 +54,7 @@ def test_rendering_does_not_depend_on_resolution() -> None:
     difference = float(np.abs(low - high).mean())
     assert difference < 2.5
     # Fixed pixel sizes, the resolution-dependent alternative, differ far more.
-    fixed = PoseStyle(size_reference=SizeReference(kind=ReferenceLength.FIXED_PIXELS))
+    fixed = PoseStyle(line_width=_pixels(5.0), joint_radius=_pixels(4.0), outline_width=_pixels(1.0))
     fixed_difference = float(np.abs(_render(fixed, 320, 240) - _downsample(_render(fixed, 1280, 960), 4)).mean())
     assert fixed_difference > 2.0 * difference
 
@@ -65,7 +71,12 @@ def test_sizes_scale_linearly_with_the_image() -> None:
 def test_near_and_far_persons_get_proportional_widths() -> None:
     geometry = PersonGeometry.measure(SyntheticScene.coco_batch(640, 480), 640, 480, PoseStyle())
     np.testing.assert_allclose(geometry.references[0] / geometry.references[1], 0.6 / 0.35)
-    uniform = PersonGeometry.measure(SyntheticScene.coco_batch(640, 480), 640, 480, PoseStyle.uniform())
+    uniform = PersonGeometry.measure(
+        SyntheticScene.coco_batch(640, 480),
+        640,
+        480,
+        PoseStyle(size_reference=SizeReference(kind=ReferenceLength.IMAGE_DIAGONAL)),
+    )
     assert uniform.references[0] == uniform.references[1] == pytest.approx(800.0 * 0.5)
 
 
@@ -139,7 +150,7 @@ def test_pixel_center_coordinates_land_on_pixel_centers() -> None:
     coordinates = np.full((1, COCO_17.size, 2), np.nan)
     coordinates[0, CocoKeypoint.NOSE] = (10.0, 20.0)
     poses = PoseBatch.create(COCO_17, space, coordinates)
-    style = PoseStyle(size_reference=SizeReference(kind=ReferenceLength.FIXED_PIXELS, fixed_pixels=200.0))
+    style = PoseStyle(joint_radius=_pixels(2.0), outline_width=_pixels(1.0))
     drawn = PoseVisualizer(style).draw(np.zeros((40, 40, 3), dtype=np.uint8), poses, channel_order=ChannelOrder.RGB)
     columns = np.nonzero(drawn[20].any(axis=-1))[0]
     assert columns.min() + columns.max() == 20
@@ -203,25 +214,48 @@ def test_every_layout_draws(standard: StandardLayout, backend: DrawingBackend) -
     assert not np.array_equal(drawn, image)
 
 
-def test_label_size_groups_are_drawn_from_the_highest_priority(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_labels_of_all_sizes_are_placed_by_priority(monkeypatch: pytest.MonkeyPatch) -> None:
     poses = PoseBatch.create(
         COCO_17,
         ImageCoordinateSpace(width=320, height=240),
-        SyntheticScene.standing_coco(320, 240, [(0.3, 0.55, 0.95), (0.8, 0.6, 0.15)]),
-        person_scores=np.asarray([0.9, 0.2]),
+        SyntheticScene.standing_coco(320, 240, [(0.3, 0.55, 0.95), (0.8, 0.6, 0.15), (0.5, 0.5, 0.3)]),
+        person_scores=np.asarray([0.2, 0.9, 0.5]),
     )
-    drawn: list[list[float]] = []
+    calls: list[tuple[list[float], list[int], list[list[int]]]] = []
     original: Callable[..., Canvas[UInt8Array]] = Canvas[UInt8Array].draw_box_labels
 
     def recording(self: Canvas[UInt8Array], *args: object, **kwargs: object) -> Canvas[UInt8Array]:
-        priorities: object = kwargs["priorities"]
-        assert isinstance(priorities, np.ndarray)
-        drawn.append(priorities.tolist())
+        priorities, sizes, paddings = kwargs["priorities"], kwargs["text_sizes"], kwargs["paddings"]
+        assert isinstance(priorities, np.ndarray) and isinstance(sizes, np.ndarray) and isinstance(paddings, np.ndarray)
+        calls.append((priorities.tolist(), sizes.tolist(), paddings.tolist()))
         return original(self, *args, **kwargs)
 
     monkeypatch.setattr(Canvas, "draw_box_labels", recording)
-    PoseVisualizer().draw(
-        SyntheticScene.gradient(320, 240), poses, channel_order=ChannelOrder.RGB, labels=["large", "small"]
+    style = PoseStyle(label_size=SizeRule(ratio=0.1, minimum=5.0, maximum=72.0))
+    PoseVisualizer(style).draw(
+        SyntheticScene.gradient(320, 240), poses, channel_order=ChannelOrder.RGB, labels=["large", "small", ""]
     )
-    # The two people get different label sizes; the higher-scored large person's group goes before the smaller size.
-    assert drawn == [[0.9], [0.2]]
+    # One call for both sizes, so the higher-scored small person's label gets its position first.
+    assert len(calls) == 1
+    priorities, sizes, paddings = calls[0]
+    assert priorities == [0.2, 0.9]
+    assert sizes[0] > sizes[1]
+    assert paddings == [[max(round(size * 0.4), 1), max(round(size * 0.2), 1)] for size in sizes]
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_narrowed_hand_is_drawn_as_in_the_whole_skeleton(backend: DrawingBackend) -> None:
+    whole = SyntheticScene.spread_batch(COCO_WHOLEBODY_133, 320, 240)
+    boxes = np.tile([10.0, 10.0, 300.0, 230.0], (len(whole), 1))
+    hand = whole.select(BodyPart.RIGHT_HAND)
+    narrowed = PoseBatch.create(
+        COCO_WHOLEBODY_133.restricted_to([BodyPart.RIGHT_HAND]), whole.space, hand.coordinates, boxes=boxes
+    )
+    is_hand = np.zeros((len(whole), COCO_WHOLEBODY_133.size), dtype=np.bool_)
+    is_hand[:, hand.indices] = True
+    masked = PoseBatch.create(COCO_WHOLEBODY_133, whole.space, whole.coordinates, is_valid=is_hand, boxes=boxes)
+    image = SyntheticScene.gradient(320, 240)
+    visualizer = PoseVisualizer(backend=backend)
+    drawn = visualizer.draw(image, narrowed, channel_order=ChannelOrder.RGB)
+    assert not np.array_equal(drawn, image)
+    np.testing.assert_array_equal(drawn, visualizer.draw(image, masked, channel_order=ChannelOrder.RGB))

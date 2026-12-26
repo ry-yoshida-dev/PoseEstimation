@@ -10,13 +10,16 @@ from image_container import ChannelOrder
 from inference_engine import GraphRuntime
 from license_kit import UseAssessment
 
-from ...cropping import CropPlacement, CropRegions, CropSettings, InputSampler
-from ...decoding import CropKeypoints, KeypointDecoder
 from ...images import ImageInput, ImageTensors, PixelNormalization, RgbConversion
+from ...input_sampling import InputRegions, InputSampler
 from ...keypoints import KeypointLayout
 from ...poses import PackedPoseBatch
 from ...runtime import PoseModel
 from ...tensors import CoordinateDtype, DeviceConstant, HostUpload, PoseTensors
+from .crop_keypoints import CropKeypoints
+from .crop_placement import CropPlacement
+from .crop_settings import CropSettings
+from .keypoint_decoder import KeypointDecoder
 
 
 class TopDownPoseEstimator(PoseModel):
@@ -52,7 +55,8 @@ class TopDownPoseEstimator(PoseModel):
     decoder : KeypointDecoder
         Decoder of the model's outputs.
     layout : KeypointLayout
-        Keypoint layout the model predicts.
+        Keypoint layout of the results: the layout the model predicts, or a restriction of it to body parts, to which
+        the keypoints are narrowed on the device after decoding. Person scores and boxes stay those of the person.
     input_width : int
         Model input width in pixels.
     input_height : int
@@ -108,7 +112,7 @@ class TopDownPoseEstimator(PoseModel):
         self._is_flip_test: bool = is_flip_test
         self._max_batch_size: int = max_batch_size
         self._flip_indices: DeviceConstant = DeviceConstant(
-            tuple(int(index) for index in layout.flip_permutation), (layout.size,)
+            tuple(int(index) for index in self.model_layout.flip_permutation), (self.model_layout.size,)
         )
 
     def estimate_boxes(
@@ -234,7 +238,7 @@ class TopDownPoseEstimator(PoseModel):
         rows: torch.Tensor = torch.arange(count, dtype=torch.int64, device=device)
         indices: torch.Tensor = torch.searchsorted(device_offsets[1:], rows, right=True)
         device_boxes: torch.Tensor = HostUpload.move(boxes, device, dtype)
-        regions: CropRegions = CropRegions.from_boxes(
+        regions: InputRegions = InputRegions.from_boxes(
             device_boxes, box_format, self._padding, self._input_width, self._input_height
         )
         coordinates, scores, is_valid = self._estimate_regions(regions, indices, channel_order, images=stack)
@@ -286,7 +290,7 @@ class TopDownPoseEstimator(PoseModel):
             extents = HostUpload.tensor([[float(width), float(height)] for width, height in sizes], dtype, device)
         whole: torch.Tensor = torch.cat((torch.zeros_like(extents), extents), dim=1)
         indices: torch.Tensor = torch.arange(len(sizes), dtype=torch.int64, device=device)
-        regions: CropRegions = CropRegions.from_boxes(
+        regions: InputRegions = InputRegions.from_boxes(
             whole, Box2DFormat.XYXY, self._padding, self._input_width, self._input_height
         )
         coordinates, scores, is_valid = self._estimate_regions(regions, indices, channel_order, images=stack)
@@ -311,7 +315,7 @@ class TopDownPoseEstimator(PoseModel):
     ) -> PoseTensors:
         device: torch.device = self.device
         region_device: torch.device = self._sampler.region_device(device)
-        regions: CropRegions = CropRegions.from_boxes(
+        regions: InputRegions = InputRegions.from_boxes(
             HostUpload.tensor(boxes, CoordinateDtype.of(region_device), region_device),
             box_format,
             self._padding,
@@ -342,7 +346,7 @@ class TopDownPoseEstimator(PoseModel):
 
     def _estimate_regions(
         self,
-        regions: CropRegions,
+        regions: InputRegions,
         image_indices: torch.Tensor,
         channel_order: ChannelOrder,
         *,
@@ -363,19 +367,19 @@ class TopDownPoseEstimator(PoseModel):
         validity: list[torch.Tensor] = []
         for start in range(0, len(regions), step):
             rows: slice = slice(start, start + step)
-            chunk: CropRegions = CropRegions(center=regions.center[rows], scale=regions.scale[rows])
+            chunk: InputRegions = InputRegions(center=regions.center[rows], scale=regions.scale[rows])
             crops: torch.Tensor = self._sampler.sample(
                 chunk, image_indices[rows], device, images=images, host_images=host_images
             )
             located: CropKeypoints = self._infer(crops, channel_order)
             target: torch.device = located.fractions.device
-            placed: CropRegions = CropRegions(
+            placed: InputRegions = InputRegions(
                 center=HostUpload.move(chunk.center, target, CoordinateDtype.of(target)),
                 scale=HostUpload.move(chunk.scale, target, CoordinateDtype.of(target)),
             )
-            coordinates.append(placed.to_image(located.fractions))
-            scores.append(located.scores)
-            validity.append(located.is_valid)
+            coordinates.append(placed.to_image(self._narrow(located.fractions, 1)))
+            scores.append(self._narrow(located.scores, 1))
+            validity.append(self._narrow(located.is_valid, 1))
         return torch.cat(coordinates), torch.cat(scores), torch.cat(validity)
 
     def _infer(self, crops: torch.Tensor, channel_order: ChannelOrder) -> CropKeypoints:

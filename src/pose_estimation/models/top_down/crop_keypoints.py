@@ -8,13 +8,13 @@ import torch
 @dataclass(frozen=True, eq=False)
 class CropKeypoints:
     """
-    Keypoints a decoder located in model outputs, relative to the crop regions the inputs were sampled from.
+    Keypoints within person crops, which the decoders return and the top-down estimator maps to the images.
 
     Attributes
     ----------
     fractions : torch.Tensor
         Floating-point positions of shape (N, K, 2), as fractions of each region's width and height from its top-left
-        corner; ``CropRegions.to_image`` maps them to image pixels.
+        corner; ``InputRegions.to_image`` maps them to image pixels.
     scores : torch.Tensor
         Confidence of shape (N, K).
     is_valid : torch.Tensor

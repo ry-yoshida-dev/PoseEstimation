@@ -9,7 +9,7 @@ from .body_part import BodyPart
 @dataclass(frozen=True)
 class KeypointGroup:
     """
-    Definition of one body part in a layout: its own keypoints plus the parts nested in it.
+    Defines one body part of a layout: its own keypoints plus the parts nested in it.
 
     The members of the part are ``keypoints`` together with the members of every part in ``subparts``, resolved
     by the layout, so a hierarchy such as right arm within arms within upper body is written once.

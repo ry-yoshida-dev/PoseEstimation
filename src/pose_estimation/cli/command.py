@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 class EstimateCommand:
     """
-    Command line estimating the 2D poses of persons in image files and directories.
+    The ``pose-estimate`` command: estimates the 2D poses of persons in image files and directories.
 
     The estimator comes from a packaged preset (``--preset top_down/rtmpose/m_body7_256x192`` or ``--preset
     bottom_up/rtmo/m_body7_640x640``) or from a YAML file holding a ``top_down`` or ``bottom_up`` section and optionally
@@ -46,10 +46,10 @@ class EstimateCommand:
     the other options override it. A top-down estimator needs person boxes: ``--boxes-directory`` holds one
     ``<stem>.json`` per image in the format ``object-detect`` writes, with its ``box_format``. A bottom-up estimator
     finds the persons itself. Images are estimated ``--images-per-batch`` at a time, all their persons in one batched
-    call. Each image gets ``<stem>.json`` in the output directory with the layout, the keypoint names and every person's
-    XYXY box, score and keypoints in image pixels (pixel-center origin; null where a keypoint is not found), and, with
-    ``--drawing-directory``, ``<stem>.png`` with the drawn poses. Invalid arguments are reported before any model is
-    loaded.
+    call. Each image gets ``<stem>.json`` in the output directory with the layout, the keypoint names
+    (those of ``--body-parts`` when given) and every person's XYXY box, score and keypoints in image pixels
+    (pixel-center origin; null where a keypoint is not found), and, with ``--drawing-directory``, ``<stem>.png`` with
+    the drawn poses. Invalid arguments are reported before any model is loaded.
 
     Installed as the ``pose-estimate`` script.
     """
@@ -163,6 +163,12 @@ class EstimateCommand:
             "--box-classes", nargs="*", default=["person"], help="detection classes kept as persons; none keeps all"
         )
         parser.add_argument("--min-box-score", type=float, default=0.0, help="lowest detection confidence kept")
+        parser.add_argument(
+            "--body-parts",
+            nargs="*",
+            metavar="PART",
+            help="body parts kept in the results, e.g. face right_hand; none keeps every keypoint",
+        )
         parser.add_argument("--images-per-batch", type=int, default=8, help="images estimated together")
         parser.add_argument("--max-batch-size", type=int, help="most crops or images per model call")
         parser.add_argument("--flip-test", action=argparse.BooleanOptionalAction, help="average mirrored crops")
@@ -219,6 +225,7 @@ class EstimateCommand:
     def _top_down(settings: TopDownSettings, namespace: argparse.Namespace) -> TopDownSettings:
         return replace(
             settings,
+            body_parts=settings.body_parts if namespace.body_parts is None else tuple(namespace.body_parts),
             is_flip_test=settings.is_flip_test if namespace.flip_test is None else bool(namespace.flip_test),
             max_batch_size=settings.max_batch_size if namespace.max_batch_size is None else namespace.max_batch_size,
             device=settings.device if namespace.device is None else namespace.device,
@@ -231,6 +238,7 @@ class EstimateCommand:
             raise ValueError("--flip-test applies to top-down estimators only.")
         return replace(
             settings,
+            body_parts=settings.body_parts if namespace.body_parts is None else tuple(namespace.body_parts),
             max_batch_size=settings.max_batch_size if namespace.max_batch_size is None else namespace.max_batch_size,
             device=settings.device if namespace.device is None else namespace.device,
             precision=settings.precision if namespace.precision is None else namespace.precision,

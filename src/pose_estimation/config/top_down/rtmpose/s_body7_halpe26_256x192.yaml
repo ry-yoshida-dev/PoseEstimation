@@ -6,6 +6,7 @@ top_down:
   weights: rtmpose-s-body7-halpe26-256x192
   weights_license: null
   layout: halpe_26
+  body_parts: []
   input_width: 192
   input_height: 256
   cropping:

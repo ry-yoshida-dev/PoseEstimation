@@ -7,7 +7,7 @@ import torch
 
 class SimccScoreRule(Enum):
     """
-    How the peaks of a keypoint's x and y SimCC vectors combine into its score.
+    How the confidence of an RTMPose keypoint follows from its best column score and its best row score.
 
     Attributes
     ----------

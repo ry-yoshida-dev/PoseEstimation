@@ -14,10 +14,9 @@ from ..poses import PackedPoseBatch, PixelOrigin
 @dataclass(frozen=True, eq=False)
 class PoseTensors:
     """
-    Packed 2D poses of several images, on the model device.
+    2D poses of several images on the device, as the tensor entry points of the estimators return them.
 
-    2D poses of the persons of several images, packed along one person axis, as tensors on the device the model ran
-    on.
+    The persons of all images are packed along one axis, as in ``PackedPoseBatch``.
 
     This is the device-resident counterpart of ``PackedPoseBatch``, returned by the tensor API of every estimator so
     that the poses of a GPU pipeline stay on the GPU, e.g. for a tracker or a 3D lifter running there. Persons of all

@@ -7,8 +7,52 @@ the API.
 
 ## [Unreleased]
 
+### Added
+
+- `body_parts` on `TopDownSettings`, `BottomUpSettings` and `LifterSettings`, and `pose-estimate --body-parts`: the
+  body parts the results hold, by name, such as `[face, right_hand]`; empty, the default and the value of every preset,
+  keeps every keypoint. Unknown names and parts the layout lacks are reported when the settings are made.
+- `KeypointLayout.restricted_to`, `full` and `restriction`, `LayoutRestriction` and `BodyPart.from_names`: the layout of
+  some body parts of a format, one object per set of keypoints.
+- `model_layout` on the estimators and the lifter: the whole layout the model works in; `layout` is that of the results.
+
+### Changed
+
+- **Breaking:** `HeatmapRefinement.DARK` (`dark`) is the refinement the ViTPose paper was evaluated with, named
+  `DARK_LEGACY` (`dark_legacy`) before. Replace `dark_legacy` by `dark`; results do not change.
+- **Breaking:** the `cropping` package is `input_sampling`, since whole images are cut with it too. `CropRegions` is
+  `InputRegions`, `CropAlignment` is `InputAlignment`, `CropSampler` is `SamplingLibrary`, `TorchCropper` is
+  `TorchSampler` and `OpenCvCropper` is `OpenCvSampler`, the latter two with `sample` in place of `crop`. The
+  configuration keys and values are unchanged.
+- **Breaking:** the `decoding` package is gone: `KeypointDecoder` and `CropKeypoints`, like `CropPlacement` and
+  `CropSettings` of `cropping`, live in `models.top_down`, `HeatmapKeypointDecoder` in
+  `models.top_down.methods.vitpose` and `SimccKeypointDecoder` in `models.top_down.methods.rtmpose`.
+  `HeatmapRefinement`, `SimccScoreRule`, `CropPlacement` and `CropSettings` are still imported from `pose_estimation`.
+- **Breaking:** `BoxShape` is `image_drawing.BoxShape`, with the same values.
+- Boxes are drawn by ImageDrawing: corner brackets are pixel-aligned, `box_corner_length` is measured on the drawn
+  outline, and boxes cover each other in person order. Labels of all sizes are placed in one order of person scores.
+- A derived keypoint always scores as its weakest source, the former default.
+
+### Fixed
+
+- `HostUpload` waits for every copy that does not go to CUDA. On Apple MPS, images or boxes the caller overwrote right
+  after the call could reach the model with the new values.
+
 ### Removed
 
+- **Breaking:** `HeatmapRefinement.DARK` in the sense of mmpose 1.x and `DARK_TRANSFORMERS`, `BlurBorder`,
+  `GaussianBlur`, `TaylorRefinement` and `VitPoseParameters.is_shifting_flipped_heatmaps`; no preset used them.
+- **Breaking:** `VitPoseExpert.AI_CHALLENGER`, `AP_10K` and `APT_36K`, whose keypoints have no layout here.
+- **Breaking:** `TopDownMethod.trained_alignment`; the presets write the alignment.
+- **Breaking:** `PoseBatch.flip_horizontal`, `CoordinateSpace.mirror` and `mirror_boxes`, and `PixelOrigin.mirror_sum`.
+- **Breaking:** `is_visible` of `PoseBatch` and `PoseSelection`; use `is_valid`.
+- **Breaking:** `PoseSequence.track`; select a person by `track_ids` in each frame.
+- **Breaking:** `DerivedScorePolicy`, the `score_policy` argument of `LayoutConversion.apply`, and
+  `DerivedKeypoint.weights`; sources are averaged with equal weights.
+- **Breaking:** `ReferenceLength.FIXED_PIXELS`, `SizeReference.fixed_pixels`, `PoseStyle.uniform` and `PoseStyle.flat`.
+  Use a `SizeRule` with `ratio=0` and equal bounds for fixed sizes,
+  `SizeReference(kind=ReferenceLength.IMAGE_DIAGONAL)` for `uniform`, and
+  `PoseStyle(outline_color=None, confidence_opacity=ConfidenceOpacity(minimum_opacity=1.0))` for `flat`.
 - **Breaking:** `ObjectKeypointSimilarity`, the `metrics` package and `KeypointLayout.oks_sigmas`. Scoring poses
   against ground truth is not part of estimating them.
 
