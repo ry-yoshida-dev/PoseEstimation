@@ -4,10 +4,11 @@ from dataclasses import dataclass
 
 import numpy as np
 from array_type import BoolArray, FloatArray
+from geometry.planar import Box2DFormat, Boxes2D
 
-from ..poses import ImageCoordinateSpace, PoseBatch
-from .pixel_mapping import PixelMapping
-from .styles import PoseStyle
+from ..coordinates import ImageCoordinateSpace
+from ..result import PoseResult
+from .style import PoseStyle
 
 
 @dataclass(frozen=True)
@@ -35,18 +36,18 @@ class PersonGeometry:
 
     @staticmethod
     def measure(
-        poses: PoseBatch[ImageCoordinateSpace],
+        poses: PoseResult[ImageCoordinateSpace],
         width: int,
         height: int,
         style: PoseStyle,
-        boxes: FloatArray | None = None,
+        boxes: Boxes2D[FloatArray] | None = None,
     ) -> PersonGeometry:
         """
         Map poses onto a canvas and measure every person.
 
         Parameters
         ----------
-        poses : PoseBatch[ImageCoordinateSpace]
+        poses : PoseResult[ImageCoordinateSpace]
             Poses to draw, scaled from their space's image size to the canvas size.
         width : int
             Canvas width in pixels.
@@ -54,29 +55,46 @@ class PersonGeometry:
             Canvas height in pixels.
         style : PoseStyle
             Style deciding visibility, the reference length and box padding.
-        boxes : FloatArray | None
-            Person boxes in the poses' space as (x1, y1, x2, y2), shape (N, 4), with NaN rows where unknown;
-            None uses the poses' own boxes.
+        boxes : Boxes2D[FloatArray] | None
+            Person boxes in the poses' space, shape (N, 4); None uses the poses' own boxes. Boxes that are empty or not
+            finite count as unknown.
 
         Returns
         -------
         PersonGeometry
             The measured persons.
         """
-        mapping: PixelMapping = PixelMapping.between(poses.space, width, height)
         count: int = len(poses)
-        coordinates: FloatArray = mapping.points(np.where(poses.is_valid[:, :, np.newaxis], poses.coordinates, np.nan))
+        coordinates: FloatArray = PersonGeometry._to_canvas(
+            np.where(poses.is_valid[:, :, np.newaxis], poses.coordinates, np.nan), poses.space, width, height
+        )
         opacities: FloatArray = style.confidence_opacity.opacities(poses.scores, poses.is_valid)
-        source_boxes: FloatArray | None = poses.boxes if boxes is None else boxes
-        given_boxes: FloatArray = np.full((count, 4), np.nan) if source_boxes is None else mapping.boxes(source_boxes)
+        source_boxes: Boxes2D[FloatArray] | None = poses.boxes if boxes is None else boxes
+        is_given: BoolArray = np.zeros(count, dtype=np.bool_)
+        given_boxes: FloatArray = np.full((count, 4), np.nan)
+        if source_boxes is not None:
+            is_given = source_boxes.is_valid()
+            corners: FloatArray = source_boxes.to_format(Box2DFormat.XYXY).reshape(-1, 2, 2)
+            given_boxes = PersonGeometry._to_canvas(corners, poses.space, width, height).reshape(-1, 4)
         keypoint_boxes: FloatArray = PersonGeometry._keypoint_boxes(coordinates, opacities > 0.0)
-        is_given: BoolArray = np.isfinite(given_boxes).all(axis=1)
         chosen: FloatArray = np.where(is_given[:, np.newaxis], given_boxes, keypoint_boxes)
         diagonals: FloatArray = np.hypot(chosen[:, 2] - chosen[:, 0], chosen[:, 3] - chosen[:, 1])
-        references: FloatArray = np.nan_to_num(style.size_reference.lengths(diagonals, width, height), nan=0.0)
+        references: FloatArray = (
+            np.nan_to_num(diagonals, nan=0.0)
+            if style.image_reference_share is None
+            else np.full(count, np.hypot(width, height) * style.image_reference_share)
+        )
         padding: FloatArray = (references * style.box_padding)[:, np.newaxis] * np.asarray([-1.0, -1.0, 1.0, 1.0])
         drawn_boxes: FloatArray = np.where(is_given[:, np.newaxis], given_boxes, keypoint_boxes + padding)
         return PersonGeometry(coordinates=coordinates, opacities=opacities, references=references, boxes=drawn_boxes)
+
+    @staticmethod
+    def _to_canvas(points: FloatArray, space: ImageCoordinateSpace, width: int, height: int) -> FloatArray:
+        """
+        Points of shape (..., 2) in the pixels of a canvas whose integers are pixel centers.
+        """
+        scale: FloatArray = np.asarray([width / space.width, height / space.height], dtype=np.float64)
+        return (np.asarray(points, dtype=np.float64) + space.pixel_origin.edge_offset) * scale - 0.5
 
     @staticmethod
     def _keypoint_boxes(coordinates: FloatArray, is_drawn: BoolArray) -> FloatArray:

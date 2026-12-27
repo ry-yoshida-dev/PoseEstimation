@@ -15,6 +15,7 @@ from pose_estimation import (
     BodyPart,
     CocoKeypoint,
     EdgeSidePolicy,
+    FaceKeypoint,
     Human36mKeypoint,
     KeypointLayout,
     LateralName,
@@ -98,7 +99,7 @@ def test_names_are_unique_snake_case_and_index_ordered(standard: StandardLayout)
     assert all(re.fullmatch(r"[a-z][a-z0-9]*(_[a-z0-9]+)*", name) for name in layout.names)
     for index, keypoint in enumerate(layout.keypoints):
         assert int(keypoint) == index
-        assert layout.index_of(keypoint) == layout.index_of(layout.names[index]) == index
+        assert layout.index_of(keypoint) == index
         assert layout.keypoint_at(index) is keypoint
 
 
@@ -190,7 +191,7 @@ def test_face_sides_are_the_subjects() -> None:
     assert FACE_68.sides[0] is Side.RIGHT
     assert FACE_68.sides[8] is Side.CENTER
     assert FACE_68.sides[16] is Side.LEFT
-    assert FACE_68.side_of("right_eye_outer_corner") is Side.RIGHT
+    assert FACE_68.side_of(FaceKeypoint.RIGHT_EYE_OUTER_CORNER) is Side.RIGHT
     assert all(side is Side.CENTER for side in HAND_21.sides)
 
 

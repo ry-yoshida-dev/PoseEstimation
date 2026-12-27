@@ -1,5 +1,5 @@
 lifter:
-  method: motionbert
+  backend: motionbert
   parameters:
     architecture:
       dim_feat: 512

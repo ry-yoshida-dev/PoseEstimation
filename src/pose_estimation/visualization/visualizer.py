@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import overload
 
 import numpy as np
 from array_type import BoolArray, FloatArray, Int64Array, IntegerArray, UInt8Array
 from color import CategoricalPalette
-from color.container import Hex
+from geometry.planar import Boxes2D
 from image_drawing import (
     BoxStyle,
     Canvas,
@@ -23,11 +24,11 @@ from image_drawing import (
 )
 from PIL import Image
 
-from ..poses import ImageCoordinateSpace, PoseBatch
+from ..coordinates import ImageCoordinateSpace
+from ..result import PoseResult
 from .person_geometry import PersonGeometry
 from .skeleton import Skeleton
-from .skeleton_items import SkeletonItems
-from .styles import PersonLabel, PoseStyle
+from .style import PersonLabel, PoseStyle
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ class PoseVisualizer:
         Rasterizing backend by name, or a configured drawer; Pillow's supersampling anti-aliases by default.
     """
 
-    style: PoseStyle = PoseStyle()
+    style: PoseStyle = field(default_factory=PoseStyle)
     backend: DrawingBackend | Drawer = DrawingBackend.PILLOW
     _drawer: Drawer = field(init=False, repr=False)
 
@@ -76,10 +77,10 @@ class PoseVisualizer:
     def draw(
         self,
         image: Image.Image,
-        poses: PoseBatch[ImageCoordinateSpace],
+        poses: PoseResult[ImageCoordinateSpace],
         *,
         channel_order: None = None,
-        boxes: FloatArray | None = None,
+        boxes: Boxes2D[FloatArray] | None = None,
         labels: Sequence[str] | None = None,
     ) -> Image.Image: ...
 
@@ -87,20 +88,20 @@ class PoseVisualizer:
     def draw(
         self,
         image: UInt8Array,
-        poses: PoseBatch[ImageCoordinateSpace],
+        poses: PoseResult[ImageCoordinateSpace],
         *,
         channel_order: ChannelOrder,
-        boxes: FloatArray | None = None,
+        boxes: Boxes2D[FloatArray] | None = None,
         labels: Sequence[str] | None = None,
     ) -> UInt8Array: ...
 
     def draw(
         self,
         image: Image.Image | UInt8Array,
-        poses: PoseBatch[ImageCoordinateSpace],
+        poses: PoseResult[ImageCoordinateSpace],
         *,
         channel_order: ChannelOrder | None = None,
-        boxes: FloatArray | None = None,
+        boxes: Boxes2D[FloatArray] | None = None,
         labels: Sequence[str] | None = None,
     ) -> Image.Image | UInt8Array:
         """
@@ -110,13 +111,14 @@ class PoseVisualizer:
         ----------
         image : PIL.Image.Image | UInt8Array
             PIL image in mode ``RGB``, or ``uint8`` array of shape (H, W, 3); it is not modified.
-        poses : PoseBatch[ImageCoordinateSpace]
+        poses : PoseResult[ImageCoordinateSpace]
             Poses to draw; coordinates are scaled from the space's size to the image's size.
         channel_order : ChannelOrder | None, optional
             Channel order of an array image; required for arrays and not accepted for PIL images.
-        boxes : FloatArray | None, optional
-            Person boxes in the poses' space as (x1, y1, x2, y2), shape (N, 4), NaN rows where unknown; None uses
-            ``poses.boxes``. Boxes set each person's reference length and are drawn when the style says so.
+        boxes : Boxes2D[FloatArray] | None, optional
+            Person boxes in the poses' space, shape (N, 4); None uses ``poses.boxes``. Boxes set each person's reference
+            length and are drawn when the style says so; empty and unknown ones are replaced by the box of the drawn
+            keypoints.
         labels : Sequence[str] | None, optional
             Text above each person, overriding the style's ``person_label``; empty strings draw nothing.
 
@@ -144,9 +146,9 @@ class PoseVisualizer:
     def draw_on[ImageT](
         self,
         canvas: Canvas[ImageT],
-        poses: PoseBatch[ImageCoordinateSpace],
+        poses: PoseResult[ImageCoordinateSpace],
         *,
-        boxes: FloatArray | None = None,
+        boxes: Boxes2D[FloatArray] | None = None,
         labels: Sequence[str] | None = None,
     ) -> Canvas[ImageT]:
         """
@@ -156,9 +158,9 @@ class PoseVisualizer:
         ----------
         canvas : Canvas[ImageT]
             Canvas to draw on; its own drawer is used.
-        poses : PoseBatch[ImageCoordinateSpace]
+        poses : PoseResult[ImageCoordinateSpace]
             Poses to draw; coordinates are scaled from the space's size to the canvas size.
-        boxes : FloatArray | None, optional
+        boxes : Boxes2D[FloatArray] | None, optional
             Person boxes in the poses' space, as for :meth:`draw`.
         labels : Sequence[str] | None, optional
             Text above each person, as for :meth:`draw`.
@@ -174,8 +176,8 @@ class PoseVisualizer:
             If ``boxes`` or ``labels`` do not hold one entry per person.
         """
         count: int = len(poses)
-        if boxes is not None and boxes.shape != (count, 4):
-            raise ValueError(f"boxes must have shape ({count}, 4). got {boxes.shape}")
+        if boxes is not None and boxes.value.shape != (count, 4):
+            raise ValueError(f"boxes must have shape ({count}, 4). got {boxes.value.shape}")
         if labels is not None and len(labels) != count:
             raise ValueError(f"labels must hold one text per person ({count}). got {len(labels)}")
         if count == 0:
@@ -218,40 +220,59 @@ class PoseVisualizer:
         for level in levels.tolist():
             is_edge: BoolArray = edge_opacities == level
             is_joint: BoolArray = geometry.opacities == level
-            items: SkeletonItems = SkeletonItems(
-                starts=starts[is_edge],
-                ends=ends[is_edge],
-                widths=widths[is_edge],
-                outline_widths=widths[is_edge] + 2 * edge_outlines[is_edge],
-                edge_colors=edge_colors[is_edge],
-                centers=geometry.coordinates[is_joint],
-                radii=radii[is_joint],
-                outline_radii=radii[is_joint] + joint_outlines[is_joint],
-                joint_colors=joint_colors[is_joint],
+            edges: tuple[FloatArray, FloatArray, Int64Array, Int64Array, UInt8Array] = (
+                starts[is_edge],
+                ends[is_edge],
+                widths[is_edge],
+                edge_outlines[is_edge],
+                edge_colors[is_edge],
+            )
+            joints: tuple[FloatArray, FloatArray, FloatArray, UInt8Array] = (
+                geometry.coordinates[is_joint],
+                radii[is_joint],
+                joint_outlines[is_joint],
+                joint_colors[is_joint],
             )
             if level >= 1.0:
-                self._draw_items(canvas, items)
+                self._draw_edges(canvas, *edges)
+                self._draw_joints(canvas, *joints)
             else:
                 with canvas.layer(level) as layer:
-                    self._draw_items(layer, items)
+                    self._draw_edges(layer, *edges)
+                    self._draw_joints(layer, *joints)
 
-    def _draw_items[ImageT](self, canvas: Canvas[ImageT], items: SkeletonItems) -> None:
+    def _draw_edges[ImageT](
+        self,
+        canvas: Canvas[ImageT],
+        starts: FloatArray,
+        ends: FloatArray,
+        widths: Int64Array,
+        outline_widths: Int64Array,
+        colors: UInt8Array,
+    ) -> None:
         style: PoseStyle = self.style
-        has_edges: bool = len(items.starts) > 0
-        has_joints: bool = len(items.centers) > 0
-        outline_color: Hex | None = (
-            None if style.outline_color is None else Hex.from_rgb_int(style.outline_color.to_rgb_int)
-        )
-        if outline_color is not None and has_edges:
-            outline: LineStyle = LineStyle(color=outline_color, opacity=style.outline_opacity)
-            canvas.draw_segments(items.starts, items.ends, outline, thicknesses=items.outline_widths)
-        if has_edges:
-            canvas.draw_segments(items.starts, items.ends, colors=items.edge_colors, thicknesses=items.widths)
-        if outline_color is not None and has_joints:
-            ring: PointStyle = PointStyle(color=outline_color, opacity=style.outline_opacity)
-            canvas.draw_points(items.centers, ring, radii=items.outline_radii)
-        if has_joints:
-            canvas.draw_points(items.centers, colors=items.joint_colors, radii=items.radii)
+        if len(starts) == 0:
+            return
+        if style.outline_opacity > 0.0:
+            outline: LineStyle = LineStyle(color=style.outline_color, opacity=style.outline_opacity)
+            canvas.draw_segments(starts, ends, outline, thicknesses=widths + 2 * outline_widths)
+        canvas.draw_segments(starts, ends, colors=colors, thicknesses=widths)
+
+    def _draw_joints[ImageT](
+        self,
+        canvas: Canvas[ImageT],
+        centers: FloatArray,
+        radii: FloatArray,
+        outline_widths: FloatArray,
+        colors: UInt8Array,
+    ) -> None:
+        style: PoseStyle = self.style
+        if len(centers) == 0:
+            return
+        if style.outline_opacity > 0.0:
+            ring: PointStyle = PointStyle(color=style.outline_color, opacity=style.outline_opacity)
+            canvas.draw_points(centers, ring, radii=radii + outline_widths)
+        canvas.draw_points(centers, colors=colors, radii=radii)
 
     def _draw_boxes[ImageT](
         self, canvas: Canvas[ImageT], boxes: FloatArray, references: FloatArray, colors: UInt8Array
@@ -278,15 +299,14 @@ class PoseVisualizer:
         sizes: Int64Array = np.maximum(np.rint(style.label_size.pixels(references)), 1).astype(np.int64)
         is_drawn: BoolArray = np.asarray([bool(text) for text in texts], dtype=np.bool_) & np.isfinite(boxes).all(1)
         paddings: Int64Array = np.maximum(np.rint(sizes[:, np.newaxis] * np.asarray([0.4, 0.2])), 1).astype(np.int64)
-        text_color: Hex | None = (
-            None if style.label_text_color is None else Hex.from_rgb_int(style.label_text_color.to_rgb_int)
-        )
         label_style: LabelStyle = LabelStyle(
-            rasterizer=FreeTypeTextRasterizer(font_path=style.label_font_path),
-            text=LabelTextStyle() if text_color is None else LabelTextStyle(color=text_color),
+            rasterizer=FreeTypeTextRasterizer(
+                font_path=None if style.label_font_path is None else Path(style.label_font_path)
+            ),
+            text=LabelTextStyle(),
             plate=LabelPlateStyle(opacity=style.label_plate_opacity),
             box_placement=style.label_placement,
-            contrast_text_color=style.readable_text_color if text_color is None else None,
+            contrast_text_color=style.readable_text_color,
         )
         canvas.draw_box_labels(
             [text for text, is_kept in zip(texts, is_drawn.tolist(), strict=True) if is_kept],
@@ -300,13 +320,13 @@ class PoseVisualizer:
 
     def _person_colors(self, instance_keys: IntegerArray) -> UInt8Array:
         palette: CategoricalPalette = (
-            self.style.palette
-            if self.style.box_color is None
-            else CategoricalPalette.from_colors([self.style.box_color])
+            CategoricalPalette.from_colors([self.style.box_color])
+            if self.style.is_box_color_fixed
+            else self.style.palette
         )
         return palette.colors_of(instance_keys)
 
-    def _label_texts(self, poses: PoseBatch[ImageCoordinateSpace]) -> list[str]:
+    def _label_texts(self, poses: PoseResult[ImageCoordinateSpace]) -> list[str]:
         label: PersonLabel = self.style.person_label
         track_ids: list[int] | None = None if poses.track_ids is None else poses.track_ids.tolist()
         scores: list[float] | None = None if poses.person_scores is None else poses.person_scores.tolist()

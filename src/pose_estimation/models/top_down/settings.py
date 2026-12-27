@@ -1,17 +1,18 @@
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dataclass_initializer import DataclassInitializer
-from inference_engine import RuntimeSettings
+from inference_engine import RuntimeKind, RuntimeSettings
 from license_kit import License
 from model_downloader import ModelDownloader
 
-from ...images import PixelNormalization
+from ...input_sampling import PixelNormalization
 from ...keypoints import BodyPart, KeypointLayout, StandardLayout
-from ...runtime import ModelRuntime
+from ...runtime import ModelRuntime, PoseExportManifest
+from .backends.backend import TopDownBackend
+from .backends.parameters import TopDownParameters
 from .crop_settings import CropSettings
-from .method import TopDownMethod
-from .parameter import TopDownParameters
 
 if TYPE_CHECKING:
     from .estimator import TopDownPoseEstimator
@@ -22,23 +23,25 @@ class TopDownSettings(RuntimeSettings):
     """
     Everything needed to load and run a top-down estimator: the ``top_down`` section of a configuration.
 
-    ``method`` names the model family and ``parameters`` holds the fields of that method's parameter dataclass only
+    ``backend`` names the model family and ``parameters`` holds the fields of that backend's parameter dataclass only
     (``VitPoseParameters`` or ``RtmPoseParameters``), built by ``DataclassInitializer`` and validated on construction
-    into ``method_parameters``; missing fields take their defaults, and two settings are equal when they build equal
-    parameters and agree on every other field. The other fields are shared by every method. ``device``, ``precision``,
+    into ``backend_parameters``; missing fields take their defaults, and two settings are equal when they build equal
+    parameters and agree on every other field. The other fields are shared by every backend. ``device``, ``precision``,
     ``runtime``, ``onnx_runtime``, ``triton_url`` and ``triton_protocol`` are those of InferenceEngine's
-    ``RuntimeSettings``, inherited so that they sit in the section itself: ViTPose runs with ``pytorch``, the RTMPose
-    family with ``onnx`` or ``triton``. The presets under ``config/top_down/<method>/`` write every field.
+    ``RuntimeSettings``, inherited so that they sit in the section itself: ViTPose runs with ``pytorch``, or once
+    ``VitPoseExporter`` has exported it with ``onnx`` or ``triton``, as RTMPose does. The presets under
+    ``config/top_down/<backend>/`` write every field.
 
     Attributes
     ----------
-    method : TopDownMethod
+    backend : TopDownBackend
         Model family, written by value.
     parameters : dict[str, object | None]
-        Fields of the method's parameter dataclass, as the section writes them; not compared.
+        Fields of the backend's parameter dataclass, as the section writes them; not compared.
     weights : str
         Name of ``POSE_WEIGHTS`` weights, or path of a local file: a ``model.safetensors`` for ViTPose (with
-        ``parameters.config_path``), an ``.onnx`` graph otherwise. With ``runtime`` ``triton``, used for licensing only.
+        ``parameters.config_path``), an ``.onnx`` graph for RTMPose, which ``runtime`` ``triton`` uses
+        for licensing only. The export directory for ViTPose with ``onnx`` or ``triton``.
     layout : StandardLayout
         Keypoint layout the model predicts.
     body_parts : tuple[str, ...]
@@ -50,7 +53,7 @@ class TopDownSettings(RuntimeSettings):
     input_height : int
         Model input height in pixels.
     cropping : CropSettings
-        Padding, pixel alignment and host sampler of the crops.
+        Padding of the person boxes and library cutting the crops.
     pixels : PixelNormalization
         Mean, standard deviation and channel order of the model inputs.
     is_flip_test : bool
@@ -59,25 +62,26 @@ class TopDownSettings(RuntimeSettings):
     max_batch_size : int
         Most crops per model call, mirrored ones included; persons of all images are batched together.
     triton_model_name : str | None
-        Name of the model on the Triton server for ``runtime`` ``triton``.
+        Name of the RTMPose model on the Triton server for ``runtime`` ``triton``; ViTPose exports record theirs.
     weights_license : License | None
         License of local weights, written by its SPDX identifier, e.g. ``Apache-2.0``; None checks them as
-        undeclared. Catalog weights declare their own, so it must be None for them.
-    method_parameters : TopDownParameters
-        The method's parameter dataclass built from ``parameters``, compared in their place; not a section field.
+        undeclared. Catalog weights declare their own, so it must be None for them. For an export, it applies to the
+        weights the export was made from.
+    backend_parameters : TopDownParameters
+        The backend's parameter dataclass built from ``parameters``, compared in their place; not a section field.
 
     Raises
     ------
     ValueError
-        If the parameters are invalid for the method or do not predict ``layout``, ``body_parts`` holds an unknown name
+        If the parameters are invalid for the backend or do not predict ``layout``, ``body_parts`` holds an unknown name
         or a part ``layout`` does not define, a size or the batch size is not positive, ``weights`` is blank,
-        ``weights_license`` is given for catalog weights, the method does not run with ``runtime``, or a field of
+        ``weights_license`` is given for catalog weights, the backend does not run with ``runtime``, or a field of
         ``RuntimeSettings`` is invalid.
     TypeError
         If a parameter has a value of another type.
     """
 
-    method: TopDownMethod
+    backend: TopDownBackend
     parameters: dict[str, object | None] = field(default_factory=dict, compare=False)
     weights: str
     layout: StandardLayout
@@ -90,7 +94,7 @@ class TopDownSettings(RuntimeSettings):
     max_batch_size: int = 64
     triton_model_name: str | None = None
     weights_license: License | None = None
-    method_parameters: TopDownParameters = field(init=False)
+    backend_parameters: TopDownParameters = field(init=False)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -100,10 +104,10 @@ class TopDownSettings(RuntimeSettings):
             raise ValueError(f"the input size must be positive. got {self.input_width}x{self.input_height}")
         if self.max_batch_size < (2 if self.is_flip_test else 1):
             raise ValueError(f"max_batch_size is too small. got {self.max_batch_size}")
-        parameters: TopDownParameters = DataclassInitializer.build(self.method.parameters_type, self.parameters)
+        parameters: TopDownParameters = DataclassInitializer.build(self.backend.parameters_type, self.parameters)
         parameters.check_layout(self.layout)
-        ModelRuntime.check(self, parameters.runtimes, self.triton_model_name, self.method.value)
-        object.__setattr__(self, "method_parameters", parameters)
+        ModelRuntime.check(self, parameters.runtimes, self.triton_model_name, self.backend.value)
+        object.__setattr__(self, "backend_parameters", parameters)
 
     @property
     def output_layout(self) -> KeypointLayout:
@@ -140,11 +144,18 @@ class TopDownSettings(RuntimeSettings):
         license_kit.UseRestrictionError
             If the licensing does not permit the intended use.
         FileNotFoundError
-            If local weights do not exist.
+            If local weights do not exist, or the export directory has no manifest.
+        ValueError
+            If the export was made for another runtime, or the settings do not describe the exported model.
         """
         from .estimator import TopDownPoseEstimator
 
-        parameters: TopDownParameters = self.method_parameters
+        parameters: TopDownParameters = self.backend_parameters
+        manifest: PoseExportManifest | None = None
+        if self.runtime is not RuntimeKind.PYTORCH:
+            manifest = parameters.read_export(
+                Path(self.weights).expanduser(), self.layout, self.input_width, self.input_height
+            )
         graph, use_assessment = ModelRuntime.load(
             self,
             weights=self.weights,
@@ -153,6 +164,7 @@ class TopDownSettings(RuntimeSettings):
             weights_license=self.weights_license,
             companions=parameters.companions,
             open_local=lambda model: parameters.open_graph(model, self, self.layout),
+            manifest=manifest,
         )
         return TopDownPoseEstimator(
             graph=graph,

@@ -7,15 +7,15 @@ from types import MappingProxyType
 
 import numpy as np
 from array_type import IndexArray
+from array_utility import ReadOnlyArray
 
-from ..read_only_array import ReadOnlyArray
 from .body_part import BodyPart
 from .edge import Edge
 from .edge_side_policy import EdgeSidePolicy
 from .group import KeypointGroup
 from .lateral_name import LateralName
 from .layout_restriction import LayoutRestriction
-from .selector import KeypointReference, KeypointSelector
+from .selector import KeypointSelector
 from .side import Side
 
 
@@ -365,14 +365,14 @@ class KeypointLayout:
             restriction=LayoutRestriction(full=self, indices=ReadOnlyArray.of(np.asarray(indices, dtype=np.intp))),
         )
 
-    def index_of(self, keypoint: KeypointReference) -> int:
+    def index_of(self, keypoint: IntEnum) -> int:
         """
         Index of one keypoint.
 
         Parameters
         ----------
-        keypoint : KeypointReference
-            Member of this layout's enum, or a snake_case name.
+        keypoint : IntEnum
+            Member of this layout's enum.
 
         Returns
         -------
@@ -384,17 +384,12 @@ class KeypointLayout:
         TypeError
             If ``keypoint`` is a member of another layout's enum.
         KeyError
-            If the layout has no such keypoint.
+            If a restricted layout left the keypoint out.
         """
-        name: str
-        if isinstance(keypoint, IntEnum):
-            self._check_member(keypoint, "A keypoint reference")
-            name = keypoint.name.lower()
-        else:
-            name = keypoint
-        index: int | None = self._index_by_name.get(name)
+        self._check_member(keypoint, "A keypoint reference")
+        index: int | None = self._index_by_name.get(keypoint.name.lower())
         if index is None:
-            raise KeyError(f"Layout {self.name!r} has no keypoint named {name!r}.")
+            raise KeyError(f"Layout {self.name!r} has no keypoint {keypoint.name.lower()!r}.")
         return index
 
     def keypoint_at(self, index: int) -> IntEnum:
@@ -442,14 +437,14 @@ class KeypointLayout:
         positions: list[int] = indices.tolist()
         return tuple(self.keypoint_at(position) for position in positions)
 
-    def side_of(self, keypoint: KeypointReference) -> Side:
+    def side_of(self, keypoint: IntEnum) -> Side:
         """
         Side of one keypoint.
 
         Parameters
         ----------
-        keypoint : KeypointReference
-            Member of this layout's enum, or a snake_case name.
+        keypoint : IntEnum
+            Member of this layout's enum.
 
         Returns
         -------
@@ -507,7 +502,7 @@ class KeypointLayout:
         Raises
         ------
         KeyError
-            If the layout does not define the body part or a keypoint name.
+            If the layout does not define the body part, or a restricted layout left a keypoint out.
         TypeError
             If a keypoint is a member of another layout's enum.
         """
@@ -516,7 +511,7 @@ class KeypointLayout:
             if indices is None:
                 raise KeyError(f"Layout {self.name!r} does not define body part {selector}.")
             return indices
-        references: Sequence[KeypointReference] = (selector,) if isinstance(selector, IntEnum | str) else selector
+        references: Sequence[IntEnum] = (selector,) if isinstance(selector, IntEnum) else selector
         return ReadOnlyArray.of(np.asarray([self.index_of(keypoint) for keypoint in references], dtype=np.intp))
 
     def edge_sides(self, policy: EdgeSidePolicy = EdgeSidePolicy.LATERAL_PRIORITY) -> tuple[Side, ...]:

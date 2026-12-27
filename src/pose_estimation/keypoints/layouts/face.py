@@ -174,13 +174,102 @@ FACE_68: KeypointLayout = KeypointLayout(
                 BodyPart.MOUTH,
             )
         ),
-        BodyPart.JAWLINE: KeypointGroup(keypoints=tuple(FaceKeypoint)[0:17]),
-        BodyPart.RIGHT_EYEBROW: KeypointGroup(keypoints=tuple(FaceKeypoint)[17:22]),
-        BodyPart.LEFT_EYEBROW: KeypointGroup(keypoints=tuple(FaceKeypoint)[22:27]),
-        BodyPart.NOSE: KeypointGroup(keypoints=tuple(FaceKeypoint)[27:36]),
-        BodyPart.RIGHT_EYE: KeypointGroup(keypoints=tuple(FaceKeypoint)[36:42]),
-        BodyPart.LEFT_EYE: KeypointGroup(keypoints=tuple(FaceKeypoint)[42:48]),
-        BodyPart.MOUTH: KeypointGroup(keypoints=tuple(FaceKeypoint)[48:68]),
+        BodyPart.JAWLINE: KeypointGroup(
+            keypoints=(
+                FaceKeypoint.RIGHT_JAW_0,
+                FaceKeypoint.RIGHT_JAW_1,
+                FaceKeypoint.RIGHT_JAW_2,
+                FaceKeypoint.RIGHT_JAW_3,
+                FaceKeypoint.RIGHT_JAW_4,
+                FaceKeypoint.RIGHT_JAW_5,
+                FaceKeypoint.RIGHT_JAW_6,
+                FaceKeypoint.RIGHT_JAW_7,
+                FaceKeypoint.CHIN,
+                FaceKeypoint.LEFT_JAW_7,
+                FaceKeypoint.LEFT_JAW_6,
+                FaceKeypoint.LEFT_JAW_5,
+                FaceKeypoint.LEFT_JAW_4,
+                FaceKeypoint.LEFT_JAW_3,
+                FaceKeypoint.LEFT_JAW_2,
+                FaceKeypoint.LEFT_JAW_1,
+                FaceKeypoint.LEFT_JAW_0,
+            )
+        ),
+        BodyPart.RIGHT_EYEBROW: KeypointGroup(
+            keypoints=(
+                FaceKeypoint.RIGHT_EYEBROW_0,
+                FaceKeypoint.RIGHT_EYEBROW_1,
+                FaceKeypoint.RIGHT_EYEBROW_2,
+                FaceKeypoint.RIGHT_EYEBROW_3,
+                FaceKeypoint.RIGHT_EYEBROW_4,
+            )
+        ),
+        BodyPart.LEFT_EYEBROW: KeypointGroup(
+            keypoints=(
+                FaceKeypoint.LEFT_EYEBROW_4,
+                FaceKeypoint.LEFT_EYEBROW_3,
+                FaceKeypoint.LEFT_EYEBROW_2,
+                FaceKeypoint.LEFT_EYEBROW_1,
+                FaceKeypoint.LEFT_EYEBROW_0,
+            )
+        ),
+        BodyPart.NOSE: KeypointGroup(
+            keypoints=(
+                FaceKeypoint.NOSE_BRIDGE_0,
+                FaceKeypoint.NOSE_BRIDGE_1,
+                FaceKeypoint.NOSE_BRIDGE_2,
+                FaceKeypoint.NOSE_BRIDGE_3,
+                FaceKeypoint.RIGHT_NOSE_BASE_1,
+                FaceKeypoint.RIGHT_NOSE_BASE_0,
+                FaceKeypoint.NOSE_BASE_CENTER,
+                FaceKeypoint.LEFT_NOSE_BASE_0,
+                FaceKeypoint.LEFT_NOSE_BASE_1,
+            )
+        ),
+        BodyPart.RIGHT_EYE: KeypointGroup(
+            keypoints=(
+                FaceKeypoint.RIGHT_EYE_OUTER_CORNER,
+                FaceKeypoint.RIGHT_EYE_UPPER_OUTER,
+                FaceKeypoint.RIGHT_EYE_UPPER_INNER,
+                FaceKeypoint.RIGHT_EYE_INNER_CORNER,
+                FaceKeypoint.RIGHT_EYE_LOWER_INNER,
+                FaceKeypoint.RIGHT_EYE_LOWER_OUTER,
+            )
+        ),
+        BodyPart.LEFT_EYE: KeypointGroup(
+            keypoints=(
+                FaceKeypoint.LEFT_EYE_INNER_CORNER,
+                FaceKeypoint.LEFT_EYE_UPPER_INNER,
+                FaceKeypoint.LEFT_EYE_UPPER_OUTER,
+                FaceKeypoint.LEFT_EYE_OUTER_CORNER,
+                FaceKeypoint.LEFT_EYE_LOWER_OUTER,
+                FaceKeypoint.LEFT_EYE_LOWER_INNER,
+            )
+        ),
+        BodyPart.MOUTH: KeypointGroup(
+            keypoints=(
+                FaceKeypoint.RIGHT_OUTER_LIP_CORNER,
+                FaceKeypoint.RIGHT_OUTER_UPPER_LIP_1,
+                FaceKeypoint.RIGHT_OUTER_UPPER_LIP_0,
+                FaceKeypoint.OUTER_UPPER_LIP_CENTER,
+                FaceKeypoint.LEFT_OUTER_UPPER_LIP_0,
+                FaceKeypoint.LEFT_OUTER_UPPER_LIP_1,
+                FaceKeypoint.LEFT_OUTER_LIP_CORNER,
+                FaceKeypoint.LEFT_OUTER_LOWER_LIP_1,
+                FaceKeypoint.LEFT_OUTER_LOWER_LIP_0,
+                FaceKeypoint.OUTER_LOWER_LIP_CENTER,
+                FaceKeypoint.RIGHT_OUTER_LOWER_LIP_0,
+                FaceKeypoint.RIGHT_OUTER_LOWER_LIP_1,
+                FaceKeypoint.RIGHT_INNER_LIP_CORNER,
+                FaceKeypoint.RIGHT_INNER_UPPER_LIP,
+                FaceKeypoint.INNER_UPPER_LIP_CENTER,
+                FaceKeypoint.LEFT_INNER_UPPER_LIP,
+                FaceKeypoint.LEFT_INNER_LIP_CORNER,
+                FaceKeypoint.LEFT_INNER_LOWER_LIP,
+                FaceKeypoint.INNER_LOWER_LIP_CENTER,
+                FaceKeypoint.RIGHT_INNER_LOWER_LIP,
+            )
+        ),
     },
     reference=(
         "mmpose configs/_base_/datasets/coco_wholebody_face.py (keypoint order, swap pairs); "

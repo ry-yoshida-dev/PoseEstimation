@@ -1,37 +1,42 @@
 import argparse
+import itertools
 import json
 import math
 import sys
-from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, TextIO
 
 import numpy as np
-from array_type import FloatArray, IndexArray
+from array_type import FloatArray
+from array_utility import RowGroups
 from geometry import Box2DFormat, Boxes2D
 from hugging_face_account import HubSettings
-from image_container import ArrayImageContainer, ChannelOrder
+from image_container import (
+    ArrayImageContainer,
+    ChannelOrder,
+    Extention,
+    HighBitDepth,
+    ImageFormat,
+    ImageIterator,
+)
 from inference_engine import Device, Precision
 from model_downloader import ModelDownloader
 from omegaconf import DictConfig, OmegaConf
 from PIL import Image
 
-from ..images import RgbConversion
-from ..models.bottom_up.method import BottomUpMethod
+from ..config import PoseConfig
+from ..coordinates import ImageCoordinateSpace
 from ..models.bottom_up.settings import BottomUpSettings
-from ..models.top_down.method import TopDownMethod
 from ..models.top_down.settings import TopDownSettings
-from ..pose_config import PoseConfig
-from ..poses import PackedPoseBatch
 from ..presets import BOTTOM_UP_PRESETS, TOP_DOWN_PRESETS
+from ..result import PoseBatch, PoseResult
 from .box_files import BoxFiles
 from .image_boxes import ImageBoxes
-from .image_files import ImageFiles
 
 if TYPE_CHECKING:
-    from ..models.bottom_up import BottomUpPoseEstimator
+    from ..models.bottom_up import RtmoPoseEstimator
     from ..models.top_down import TopDownPoseEstimator
     from ..visualization import PoseVisualizer
 
@@ -54,7 +59,15 @@ class EstimateCommand:
     Installed as the ``pose-estimate`` script.
     """
 
-    PRESET_SEPARATOR: ClassVar[str] = "/"
+    DIRECTORY_EXTENSIONS: ClassVar[tuple[Extention, ...]] = (
+        Extention.JPG,
+        Extention.JPEG,
+        Extention.PNG,
+        Extention.BMP,
+        Extention.WEBP,
+        Extention.GIF,
+        Extention.TIFF,
+    )
 
     @classmethod
     def main(cls, arguments: Sequence[str] | None = None) -> None:
@@ -89,7 +102,7 @@ class EstimateCommand:
         """
         parser: argparse.ArgumentParser = cls._parser()
         namespace: argparse.Namespace = parser.parse_args(arguments)
-        if namespace.list_presets:
+        if namespace.is_listing_presets:
             cls._write_presets(output)
             return
         if not namespace.images or namespace.output_directory is None:
@@ -97,8 +110,10 @@ class EstimateCommand:
         if namespace.images_per_batch < 1:
             parser.error("--images-per-batch must be at least 1.")
         try:
-            image_paths: list[Path] = ImageFiles.find([Path(path) for path in namespace.images], namespace.recursive)
-            cls._validate_output_names(image_paths)
+            image_paths: list[str] = ImageIterator.find_paths(
+                namespace.images, is_recursive=namespace.is_recursive, extensions=cls.DIRECTORY_EXTENSIONS
+            )
+            ImageIterator.check_distinct_stems(image_paths)
             config: PoseConfig = cls._config(parser, namespace)
         except (OSError, KeyError, TypeError, ValueError) as error:
             parser.error(str(error.args[0]) if error.args else repr(error))
@@ -111,39 +126,38 @@ class EstimateCommand:
             drawing_directory.mkdir(parents=True, exist_ok=True)
         output_directory: Path = namespace.output_directory
         output_directory.mkdir(parents=True, exist_ok=True)
-        estimator: TopDownPoseEstimator | BottomUpPoseEstimator
+        estimator: TopDownPoseEstimator | RtmoPoseEstimator
         if config.top_down is not None:
             estimator = config.top_down.build(config.model_downloader)
         elif config.bottom_up is not None:
             estimator = config.bottom_up.build(config.model_downloader)
         else:
             parser.error("the configuration has no top_down or bottom_up section.")
-        skipped: int = 0
-        for start in range(0, len(image_paths), namespace.images_per_batch):
-            chunk: list[Path] = image_paths[start : start + namespace.images_per_batch]
-            paths: list[Path] = []
-            images: list[ArrayImageContainer] = []
-            for path in chunk:
-                image: ArrayImageContainer | None = cls._load(path, warnings)
-                if image is not None:
-                    paths.append(path)
-                    images.append(image)
-            skipped += len(chunk) - len(paths)
-            if not images:
-                continue
-            poses: PackedPoseBatch = cls._estimate(estimator, images, paths, namespace)
-            for index, path in enumerate(paths):
-                document: dict[str, object] = cls._document(path, poses, index)
-                text: str = json.dumps(document, indent=2, ensure_ascii=False)
+        # One unusable file must not stop a run over a whole directory: it is reported and skipped.
+        files: ImageIterator = ImageIterator(
+            ImageFormat.ARRAY,
+            image_paths,
+            high_bit_depth=HighBitDepth.RAISE,
+            is_unreadable_skipped=True,
+            warnings=warnings,
+        )
+        for loaded in itertools.batched(files, namespace.images_per_batch):
+            paths: list[Path] = [Path(files.pending_paths.popleft()) for _ in loaded]
+            images: list[ArrayImageContainer] = [
+                ArrayImageContainer.from_input(image, channel_order=ChannelOrder.RGB) for image in loaded
+            ]
+            poses: PoseBatch[ImageCoordinateSpace] = cls._estimate(estimator, images, paths, namespace)
+            for path, image, result in zip(paths, images, poses, strict=True):
+                text: str = json.dumps(cls._document(path, result), indent=2, ensure_ascii=False)
                 (output_directory / f"{path.stem}.json").write_text(text + "\n", encoding="utf-8")
                 if visualizer is not None and drawing_directory is not None:
-                    drawing: Image.Image = visualizer.draw(Image.fromarray(images[index].value), poses.image(index))
+                    drawing: Image.Image = visualizer.draw(Image.fromarray(image.value), result)
                     drawing.save(drawing_directory / f"{path.stem}.png")
-            counts: list[int] = poses.person_counts.tolist()
+            counts: list[int] = poses.row_groups.counts.tolist()
             output.write("".join(f"{path}: {count} persons\n" for path, count in zip(paths, counts, strict=True)))
             output.flush()
-        if skipped:
-            warnings.write(f"skipped {skipped} of {len(image_paths)} image files.\n")
+        if files.skipped:
+            warnings.write(f"skipped {len(files.skipped)} of {len(image_paths)} image files.\n")
 
     @classmethod
     def _parser(cls) -> argparse.ArgumentParser:
@@ -153,9 +167,9 @@ class EstimateCommand:
         parser.add_argument("images", nargs="*", help="image files or directories")
         parser.add_argument("--output-directory", type=Path, help="directory receiving <stem>.json")
         parser.add_argument("--drawing-directory", type=Path, help="directory receiving <stem>.png with drawn poses")
-        parser.add_argument("--recursive", action="store_true", help="search sub-directories too")
+        parser.add_argument("--recursive", dest="is_recursive", action="store_true", help="search sub-directories too")
         parser.add_argument(
-            "--preset", help="packaged preset as group/method/name, e.g. top_down/rtmpose/m_body7_256x192"
+            "--preset", help="packaged preset as group/backend/name, e.g. top_down/rtmpose/m_body7_256x192"
         )
         parser.add_argument("--config", type=Path, help="YAML file with a top_down or bottom_up section")
         parser.add_argument("--boxes-directory", type=Path, help="<stem>.json person boxes of a top-down estimator")
@@ -171,12 +185,18 @@ class EstimateCommand:
         )
         parser.add_argument("--images-per-batch", type=int, default=8, help="images estimated together")
         parser.add_argument("--max-batch-size", type=int, help="most crops or images per model call")
-        parser.add_argument("--flip-test", action=argparse.BooleanOptionalAction, help="average mirrored crops")
+        parser.add_argument(
+            "--flip-test", dest="is_flip_test", action=argparse.BooleanOptionalAction, help="average mirrored crops"
+        )
         parser.add_argument("--device", type=Device, choices=list(Device))
         parser.add_argument("--precision", type=Precision, choices=list(Precision))
         parser.add_argument("--hub-cache-directory", type=Path, help="Hugging Face cache; omitted uses HF_HUB_CACHE")
-        parser.add_argument("--offline", action="store_true", help="load weights from the caches only")
-        parser.add_argument("--list-presets", action="store_true", help="print the packaged presets and exit")
+        parser.add_argument(
+            "--offline", dest="is_offline", action="store_true", help="load weights from the caches only"
+        )
+        parser.add_argument(
+            "--list-presets", dest="is_listing_presets", action="store_true", help="print the packaged presets and exit"
+        )
         return parser
 
     @classmethod
@@ -185,14 +205,13 @@ class EstimateCommand:
             parser.error("exactly one of --preset or --config is required.")
         config: PoseConfig
         if namespace.preset is not None:
-            group, _, rest = str(namespace.preset).partition(cls.PRESET_SEPARATOR)
-            method, _, name = rest.partition(cls.PRESET_SEPARATOR)
-            if group == TOP_DOWN_PRESETS.group and method in {member.value for member in TopDownMethod}:
-                config = PoseConfig(top_down=TOP_DOWN_PRESETS.load(TopDownMethod(method), name))
-            elif group == BOTTOM_UP_PRESETS.group and method in {member.value for member in BottomUpMethod}:
-                config = PoseConfig(bottom_up=BOTTOM_UP_PRESETS.load(BottomUpMethod(method), name))
+            name: str = namespace.preset
+            if name in TOP_DOWN_PRESETS.names():
+                config = PoseConfig(top_down=TOP_DOWN_PRESETS.load(name))
+            elif name in BOTTOM_UP_PRESETS.names():
+                config = PoseConfig(bottom_up=BOTTOM_UP_PRESETS.load(name))
             else:
-                raise KeyError(f"{group}/{method} is not a 2D estimator method; see --list-presets.")
+                raise KeyError(f"{name} is not a preset of a 2D estimator; see --list-presets.")
         else:
             if not namespace.config.is_file():
                 raise FileNotFoundError(f"no config file at {namespace.config}")
@@ -210,7 +229,7 @@ class EstimateCommand:
                 cache_directory=hub.cache_directory
                 if namespace.hub_cache_directory is None
                 else str(namespace.hub_cache_directory),
-                is_offline=hub.is_offline or bool(namespace.offline),
+                is_offline=hub.is_offline or bool(namespace.is_offline),
             ),
         )
         if config.top_down is not None:
@@ -226,7 +245,7 @@ class EstimateCommand:
         return replace(
             settings,
             body_parts=settings.body_parts if namespace.body_parts is None else tuple(namespace.body_parts),
-            is_flip_test=settings.is_flip_test if namespace.flip_test is None else bool(namespace.flip_test),
+            is_flip_test=settings.is_flip_test if namespace.is_flip_test is None else bool(namespace.is_flip_test),
             max_batch_size=settings.max_batch_size if namespace.max_batch_size is None else namespace.max_batch_size,
             device=settings.device if namespace.device is None else namespace.device,
             precision=settings.precision if namespace.precision is None else namespace.precision,
@@ -234,7 +253,7 @@ class EstimateCommand:
 
     @staticmethod
     def _bottom_up(settings: BottomUpSettings, namespace: argparse.Namespace) -> BottomUpSettings:
-        if namespace.flip_test is not None:
+        if namespace.is_flip_test is not None:
             raise ValueError("--flip-test applies to top-down estimators only.")
         return replace(
             settings,
@@ -253,24 +272,12 @@ class EstimateCommand:
         return PoseVisualizer(PoseStyle(is_box_drawn=True))
 
     @staticmethod
-    def _load(path: Path, warnings: TextIO) -> ArrayImageContainer | None:
-        # One unusable file must not stop a run over a whole directory: it is reported and skipped. The RGB array is
-        # converted once and handed to the estimator and the visualizer as it is.
-        try:
-            return ArrayImageContainer(
-                value=RgbConversion.to_array(ImageFiles.load(path)), channel_order=ChannelOrder.RGB
-            )
-        except (OSError, ValueError, Image.DecompressionBombError) as error:
-            warnings.write(f"skipping {path}: {error}\n")
-            return None
-
-    @staticmethod
     def _estimate(
-        estimator: "TopDownPoseEstimator | BottomUpPoseEstimator",
+        estimator: "TopDownPoseEstimator | RtmoPoseEstimator",
         images: Sequence[ArrayImageContainer],
         paths: Sequence[Path],
         namespace: argparse.Namespace,
-    ) -> PackedPoseBatch:
+    ) -> PoseBatch[ImageCoordinateSpace]:
         from ..models.top_down import TopDownPoseEstimator
 
         if not isinstance(estimator, TopDownPoseEstimator):
@@ -282,44 +289,29 @@ class EstimateCommand:
             )
             for path in paths
         ]
-        values: FloatArray = np.concatenate(
-            [
-                np.asarray(Boxes2D.register(file.values, file.box_format).to_format(Box2DFormat.XYXY), dtype=np.float64)
-                for file in files
-            ]
-        ).reshape(-1, 4)
-        counts: IndexArray = np.asarray([file.values.shape[0] for file in files], dtype=np.int64)
-        offsets: IndexArray = np.concatenate([np.zeros(1, dtype=np.int64), np.cumsum(counts)])
-        scores: FloatArray = np.concatenate([file.scores for file in files])
         return estimator.estimate_boxes(
-            images, Boxes2D.register(values, Box2DFormat.XYXY), offsets=offsets, box_scores=scores
+            images,
+            Boxes2D.concatenate([file.boxes.with_format(Box2DFormat.XYXY) for file in files]),
+            RowGroups.from_counts(np.array([len(file.boxes) for file in files], dtype=np.int64)),
+            box_scores=np.concatenate([file.scores for file in files]),
         )
 
     @staticmethod
-    def _validate_output_names(image_paths: Sequence[Path]) -> None:
-        stem_counts: Counter[str] = Counter(path.stem for path in image_paths)
-        repeated_stems: list[str] = sorted(stem for stem, count in stem_counts.items() if count > 1)
-        if repeated_stems:
-            raise ValueError(f"images would overwrite each other's output, sharing the names {repeated_stems}.")
-
-    @staticmethod
-    def _document(path: Path, poses: PackedPoseBatch, index: int) -> dict[str, object]:
-        start, stop = int(poses.offsets[index]), int(poses.offsets[index + 1])
-        width, height = (float(value) for value in poses.image_sizes[index])
-        boxes: FloatArray | None = poses.boxes
+    def _document(path: Path, poses: PoseResult[ImageCoordinateSpace]) -> dict[str, object]:
+        boxes: FloatArray | None = None if poses.boxes is None else poses.boxes.to_format(Box2DFormat.XYXY)
         person_scores: FloatArray | None = poses.person_scores
 
         def number(value: float) -> float | None:
-            return None if math.isnan(value) else value
+            return value if math.isfinite(value) else None
 
         return {
             "image": str(path),
-            "width": width,
-            "height": height,
+            "width": poses.space.width,
+            "height": poses.space.height,
             "layout": poses.layout.name,
             "keypoint_names": list(poses.layout.names),
             "box_format": Box2DFormat.XYXY.value,
-            "pixel_origin": poses.pixel_origin.value,
+            "pixel_origin": poses.space.pixel_origin.value,
             "persons": [
                 {
                     "box": None if boxes is None else [number(value) for value in boxes[row].tolist()],
@@ -332,23 +324,10 @@ class EstimateCommand:
                     ],
                     "keypoint_scores": poses.scores[row].tolist(),
                 }
-                for row in range(start, stop)
+                for row in range(len(poses))
             ],
         }
 
-    @classmethod
-    def _write_presets(cls, output: TextIO) -> None:
-        separator: str = cls.PRESET_SEPARATOR
-        names: list[str] = [
-            *(
-                f"{TOP_DOWN_PRESETS.group}{separator}{method.value}{separator}{name}"
-                for method in TopDownMethod
-                for name in TOP_DOWN_PRESETS.names(method)
-            ),
-            *(
-                f"{BOTTOM_UP_PRESETS.group}{separator}{method.value}{separator}{name}"
-                for method in BottomUpMethod
-                for name in BOTTOM_UP_PRESETS.names(method)
-            ),
-        ]
-        output.write("\n".join(names) + "\n")
+    @staticmethod
+    def _write_presets(output: TextIO) -> None:
+        output.write("\n".join([*TOP_DOWN_PRESETS.names(), *BOTTOM_UP_PRESETS.names()]) + "\n")

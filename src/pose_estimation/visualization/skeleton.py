@@ -7,7 +7,7 @@ from array_type import BoolArray, FloatArray, IndexArray, IntegerArray, UInt8Arr
 from color import CategoricalPalette
 
 from ..keypoints import BodyPart, KeypointLayout, Side
-from .styles import ColorMode, PoseStyle
+from .style import ColorMode, PoseStyle
 
 _BODY_PARTS: tuple[BodyPart, ...] = tuple(BodyPart)
 _SIDES: tuple[Side, ...] = (Side.LEFT, Side.RIGHT, Side.CENTER)
@@ -146,13 +146,13 @@ class Skeleton:
         # Results narrowed to body parts are drawn as fine as in the whole skeleton they were taken from.
         full: KeypointLayout = layout.full
         scales: FloatArray = np.ones(full.size, dtype=np.float64)
-        for part_scale in style.part_scales:
-            if not full.supports(part_scale.part):
+        for part, scale in style.part_scales.by_part().items():
+            if not full.supports(part):
                 continue
-            indices: IndexArray = full.indices_of(part_scale.part)
+            indices: IndexArray = full.indices_of(part)
             # A part spanning the whole layout is the subject itself, already sized by the reference length.
             if len(indices) < full.size:
-                scales[indices] = np.minimum(scales[indices], part_scale.scale)
+                scales[indices] = np.minimum(scales[indices], scale)
         return scales if layout.restriction is None else scales[layout.restriction.indices]
 
     @staticmethod

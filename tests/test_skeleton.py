@@ -12,12 +12,12 @@ from pose_estimation import (
     Side,
     StandardLayout,
 )
-from pose_estimation.visualization import ColorMode, PartScale, PoseStyle
+from pose_estimation.visualization import ColorMode, PartScales, PoseStyle
 from pose_estimation.visualization.skeleton import Skeleton
 
 
 def test_whole_body_hands_and_face_are_finer_than_the_body() -> None:
-    style = PoseStyle(part_scales=(PartScale(BodyPart.HANDS, 0.4), PartScale(BodyPart.FACE, 0.25)))
+    style = PoseStyle(part_scales=PartScales(hands=0.4, face=0.25))
     skeleton = Skeleton.prepare(COCO_WHOLEBODY_133, style)
     hands = COCO_WHOLEBODY_133.indices_of(BodyPart.HANDS)
     face = COCO_WHOLEBODY_133.indices_of(BodyPart.FACE)
@@ -29,9 +29,9 @@ def test_whole_body_hands_and_face_are_finer_than_the_body() -> None:
     np.testing.assert_array_equal(skeleton.edge_scales[is_hand_edge], 0.4)
 
 
-@pytest.mark.parametrize(("layout", "part"), [(FACE_68, BodyPart.FACE), (HAND_21, BodyPart.HAND)])
-def test_part_spanning_the_whole_layout_is_not_scaled(layout: KeypointLayout, part: BodyPart) -> None:
-    skeleton = Skeleton.prepare(layout, PoseStyle(part_scales=(PartScale(part, 0.3),)))
+@pytest.mark.parametrize("layout", [FACE_68, HAND_21])
+def test_part_spanning_the_whole_layout_is_not_scaled(layout: KeypointLayout) -> None:
+    skeleton = Skeleton.prepare(layout, PoseStyle())
     np.testing.assert_array_equal(skeleton.keypoint_scales, 1.0)
 
 

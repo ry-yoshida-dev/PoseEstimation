@@ -23,7 +23,7 @@ from .layouts import (
     MpiiKeypoint,
     WholeBodyKeypoint,
 )
-from .selector import KeypointReference, KeypointSelector
+from .selector import KeypointSelector
 from .side import Side
 from .standard_layout import StandardLayout
 
@@ -47,7 +47,6 @@ __all__ = [
     "Human36mKeypoint",
     "KeypointGroup",
     "KeypointLayout",
-    "KeypointReference",
     "KeypointSelector",
     "LateralName",
     "LayoutRestriction",

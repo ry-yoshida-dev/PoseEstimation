@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from ...keypoints import COCO_17, HUMAN36M_17, CocoKeypoint, Human36mKeypoint
 from ..derived_keypoint import DerivedKeypoint
-from ..layout_conversion import LayoutConversion
+from ..layout import LayoutConversion
 
 COCO_TO_HUMAN36M: LayoutConversion = LayoutConversion.by_name(
     COCO_17,

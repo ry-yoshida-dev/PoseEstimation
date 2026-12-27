@@ -13,7 +13,7 @@ from test_top_down_estimator import make_estimator as top_down_estimator
 
 from pose_estimation import COCO_17
 from pose_estimation.cli import EstimateCommand
-from pose_estimation.models.bottom_up import BottomUpPoseEstimator, BottomUpSettings
+from pose_estimation.models.bottom_up import BottomUpSettings, RtmoPoseEstimator
 from pose_estimation.models.top_down import TopDownPoseEstimator, TopDownSettings
 
 _DOWNLOADERS: list[ModelDownloader | None] = []
@@ -24,7 +24,7 @@ def _top_down(_: TopDownSettings, model_downloader: ModelDownloader | None = Non
     return top_down_estimator()
 
 
-def _bottom_up(_: BottomUpSettings, model_downloader: ModelDownloader | None = None) -> BottomUpPoseEstimator:
+def _bottom_up(_: BottomUpSettings, model_downloader: ModelDownloader | None = None) -> RtmoPoseEstimator:
     _DOWNLOADERS.append(model_downloader)
     return bottom_up_estimator()
 
@@ -106,6 +106,24 @@ def test_top_down_estimation_writes_poses_and_drawings(tmp_path: Path, monkeypat
     np.testing.assert_allclose(keypoints, np.tile([40.0, 70.0], (17, 1)), atol=0.5)
     assert (tmp_path / "drawings" / "street.png").is_file()
     assert output.getvalue() == f"{images / 'street.png'}: 1 persons\n"
+
+
+def test_unreadable_files_are_reported_and_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(BottomUpSettings, "build", _bottom_up)
+    images: Path = _scene(tmp_path)
+    (images / "broken.jpg").write_bytes(b"no image")
+    # A 16-bit depth map: its gray levels cannot be brought down to 8 bits without knowing their range.
+    Image.fromarray(np.full((40, 40), 1000, dtype=np.uint16)).save(images / "depth.png")
+    Image.open(images / "street.png").save(images / "avenue.png")
+    output, warnings = io.StringIO(), io.StringIO()
+    arguments: list[str] = [str(images), "--preset", "bottom_up/rtmo/s_body7_640x640", "--images-per-batch", "2"]
+    EstimateCommand.run([*arguments, "--output-directory", str(tmp_path / "out")], output, warnings)
+    assert sorted(path.name for path in (tmp_path / "out").iterdir()) == ["avenue.json", "street.json"]
+    assert output.getvalue() == f"{images / 'avenue.png'}: 1 persons\n{images / 'street.png'}: 1 persons\n"
+    lines: list[str] = warnings.getvalue().splitlines()
+    assert lines[0].startswith(f"skipping {images / 'broken.jpg'}: ")
+    assert lines[1].startswith(f"skipping {images / 'depth.png'}: ")
+    assert lines[2] == "skipped 2 of 4 image files."
 
 
 def test_body_parts_narrow_the_written_keypoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

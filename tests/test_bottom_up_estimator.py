@@ -5,16 +5,16 @@ import pytest
 import torch
 from array_type import FloatArray, UInt8Array
 from geometry import Box2DFormat
-from image_container import ChannelOrder
+from image_container import ChannelOrder, ImageBatch
 from inference_engine import Device, Precision, TorchGraphRuntime, TorchRuntime
 from PIL import Image
 
-from pose_estimation import COCO_17
-from pose_estimation.images import PixelNormalization
-from pose_estimation.input_sampling import SamplingLibrary
-from pose_estimation.models.bottom_up import BottomUpPoseEstimator, RtmoParameters
-from pose_estimation.poses import PackedPoseBatch
-from pose_estimation.tensors import PoseTensors
+from pose_estimation import COCO_17, ImageCoordinateSpace, PoseBatch
+from pose_estimation.input_sampling import PixelNormalization, SamplingLibrary
+from pose_estimation.models.bottom_up import RtmoParameters, RtmoPoseEstimator
+from pose_estimation.result.tensor import PoseTensors
+
+type ImagePoses = PoseBatch[ImageCoordinateSpace]
 
 _INPUT: int = 160
 _SIZES: tuple[tuple[int, int], ...] = ((320, 240), (100, 200), (160, 160))
@@ -68,8 +68,8 @@ def make_estimator(
     max_batch_size: int = 8,
     device: Device = Device.CPU,
     model: torch.nn.Module | None = None,
-) -> BottomUpPoseEstimator:
-    return BottomUpPoseEstimator(
+) -> RtmoPoseEstimator:
+    return RtmoPoseEstimator(
         graph=TorchGraphRuntime(
             BrightestPixelRtmo() if model is None else model,
             TorchRuntime(device, Precision.FLOAT32),
@@ -99,54 +99,69 @@ def _expected() -> FloatArray:
 
 @pytest.mark.parametrize("sampler", list(SamplingLibrary))
 def test_persons_above_the_threshold_are_kept_in_image_pixels(sampler: SamplingLibrary) -> None:
-    poses: PackedPoseBatch = make_estimator(sampler).estimate_images([Image.fromarray(image) for image in _images()])
-    np.testing.assert_array_equal(poses.offsets, [0, 1, 2, 3])
+    poses: ImagePoses = make_estimator(sampler).estimate_images([Image.fromarray(image) for image in _images()])
+    np.testing.assert_array_equal(poses.row_groups.offsets, [0, 1, 2, 3])
     np.testing.assert_allclose(poses.coordinates, _expected(), atol=_TOLERANCE)
     assert poses.person_scores is not None
     np.testing.assert_allclose(poses.person_scores, np.full(3, 0.9), rtol=1e-6)
-    boxes: FloatArray | None = poses.boxes_in(Box2DFormat.XYXY)
-    assert boxes is not None
+    assert poses.boxes is not None
+    boxes: FloatArray = poses.boxes.to_format(Box2DFormat.XYXY)
     dots: FloatArray = np.asarray(_DOTS, dtype=np.float64)
     assert (boxes[:, :2] < dots).all()
     assert (boxes[:, 2:] > dots).all()
-    np.testing.assert_allclose(poses.image_sizes, _SIZES)
+    assert [(space.width, space.height) for space in poses.spaces] == list(_SIZES)
 
 
 def test_chunking_by_max_batch_size_changes_nothing() -> None:
     images: list[Image.Image] = [Image.fromarray(image) for image in _images()]
-    whole: PackedPoseBatch = make_estimator().estimate_images(images)
-    chunked: PackedPoseBatch = make_estimator(max_batch_size=2).estimate_images(images)
+    whole: ImagePoses = make_estimator().estimate_images(images)
+    chunked: ImagePoses = make_estimator(max_batch_size=2).estimate_images(images)
     np.testing.assert_allclose(chunked.coordinates, whole.coordinates)
-    np.testing.assert_array_equal(chunked.offsets, whole.offsets)
+    np.testing.assert_array_equal(chunked.row_groups.offsets, whole.row_groups.offsets)
 
 
 def test_chunks_with_different_row_counts_are_masked_together() -> None:
     images: list[Image.Image] = [Image.fromarray(image) for image in _images()]
     # Chunks of 2 and 1 images return 3 and 2 rows of the same person; every row is kept, none of the padding.
-    poses: PackedPoseBatch = make_estimator(max_batch_size=2, model=ChunkSizedRtmo()).estimate_images(images)
-    np.testing.assert_array_equal(poses.offsets, [0, 3, 6, 8])
+    poses: ImagePoses = make_estimator(max_batch_size=2, model=ChunkSizedRtmo()).estimate_images(images)
+    np.testing.assert_array_equal(poses.row_groups.offsets, [0, 3, 6, 8])
     expected: FloatArray = np.repeat(_expected(), [3, 3, 2], axis=0)
     np.testing.assert_allclose(poses.coordinates, expected, atol=_TOLERANCE)
 
 
 @pytest.mark.parametrize("runtime_device", _devices(), ids=str)
 def test_tensor_path_equals_the_numpy_path(runtime_device: Device) -> None:
-    estimator: BottomUpPoseEstimator = make_estimator(device=runtime_device)
-    expected: PackedPoseBatch = estimator.estimate_images([Image.fromarray(image) for image in _images()])
+    estimator: RtmoPoseEstimator = make_estimator(device=runtime_device)
+    expected: ImagePoses = estimator.estimate_images([Image.fromarray(image) for image in _images()])
     tensors: PoseTensors = estimator.estimate_image_tensors(
-        [torch.from_numpy(image).permute(2, 0, 1) for image in _images()]
+        ImageBatch.from_tensors(
+            [torch.from_numpy(image).permute(2, 0, 1) for image in _images()], device=estimator.device
+        )
     )
     assert tensors.coordinates.device.type == estimator.device.type
-    packed: PackedPoseBatch = tensors.to_packed()
+    packed: ImagePoses = tensors.to_batch()
     np.testing.assert_allclose(packed.coordinates, expected.coordinates, atol=1e-4)
-    np.testing.assert_array_equal(packed.offsets, expected.offsets)
+    np.testing.assert_array_equal(packed.row_groups.offsets, expected.row_groups.offsets)
+
+
+def test_boxes_scores_and_poses_share_their_rows() -> None:
+    poses: ImagePoses = make_estimator().estimate_images([Image.fromarray(image) for image in _images()])
+    assert poses.boxes is not None and poses.person_scores is not None
+    assert len(poses.boxes) == len(poses.person_scores) == poses.person_count == 3
+    # Every box is centered on the keypoints of its row, and stays so after a selection.
+    centers: FloatArray = poses.boxes.center
+    np.testing.assert_allclose(poses.coordinates[:, 0], centers, atol=1e-6)
+    kept: ImagePoses = poses.select(np.asarray([0, 2], dtype=np.int64))
+    assert kept.boxes is not None
+    np.testing.assert_allclose(kept.coordinates[:, 0], kept.boxes.center, atol=1e-6)
+    np.testing.assert_array_equal(kept.row_groups.counts, [1, 0, 1])
 
 
 def test_invalid_arguments_are_rejected() -> None:
     with pytest.raises(ValueError, match="at least one image"):
         make_estimator().estimate_images([])
     with pytest.raises(ValueError, match="nms"):
-        BottomUpPoseEstimator(
+        RtmoPoseEstimator(
             graph=TorchGraphRuntime(
                 BrightestPixelRtmo(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("input",), ("dets", "keypoints")
             ),
@@ -158,7 +173,7 @@ def test_invalid_arguments_are_rejected() -> None:
             nms_score_threshold=0.05,
         )
     with pytest.raises(ValueError, match="outputs"):
-        BottomUpPoseEstimator(
+        RtmoPoseEstimator(
             graph=TorchGraphRuntime(
                 BrightestPixelRtmo(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("input",), ("a", "b")
             ),

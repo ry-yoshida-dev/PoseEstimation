@@ -8,11 +8,11 @@ import pytest
 import torch
 from array_type import BoolArray, FloatArray
 
-from pose_estimation import HeatmapRefinement, SimccScoreRule
+from pose_estimation import RtmPoseScoreRule, VitPoseHeatmapRefinement
+from pose_estimation.models.top_down.backends.rtmpose.keypoint_decoder import RtmPoseKeypointDecoder
+from pose_estimation.models.top_down.backends.vitpose.dark_refinement import VitPoseDarkRefinement
+from pose_estimation.models.top_down.backends.vitpose.keypoint_decoder import VitPoseKeypointDecoder
 from pose_estimation.models.top_down.crop_keypoints import CropKeypoints
-from pose_estimation.models.top_down.methods.rtmpose.keypoint_decoder import SimccKeypointDecoder
-from pose_estimation.models.top_down.methods.vitpose.dark_refinement import DarkRefinement
-from pose_estimation.models.top_down.methods.vitpose.keypoint_decoder import HeatmapKeypointDecoder
 
 # Vendored verbatim from mmpose 759b39c and rtmlib 5ea82df (tests/reference); loaded as modules so
 # that the untyped reference code stays out of the type checkers.
@@ -59,11 +59,11 @@ def gaussian_heatmaps(seed: int = 0, height: int = 64, width: int = 48) -> tuple
     return heatmaps, centers
 
 
-def decode_simcc(decoder: SimccKeypointDecoder, simcc_x: FloatArray, simcc_y: FloatArray) -> CropKeypoints:
+def decode_simcc(decoder: RtmPoseKeypointDecoder, simcc_x: FloatArray, simcc_y: FloatArray) -> CropKeypoints:
     return decoder.decode({"simcc_x": torch.from_numpy(simcc_x), "simcc_y": torch.from_numpy(simcc_y)})
 
 
-def decode_heatmaps(decoder: HeatmapKeypointDecoder, heatmaps: FloatArray, device: str = "cpu") -> CropKeypoints:
+def decode_heatmaps(decoder: VitPoseKeypointDecoder, heatmaps: FloatArray, device: str = "cpu") -> CropKeypoints:
     return decoder.decode({"heatmaps": torch.from_numpy(heatmaps).to(device)})
 
 
@@ -77,15 +77,15 @@ def heatmap_pixels(keypoints: CropKeypoints, height: int, width: int) -> FloatAr
 
 @pytest.mark.parametrize(
     ("rule", "reference"),
-    [(SimccScoreRule.MINIMUM, "mmpose"), (SimccScoreRule.MEAN, "rtmlib")],
+    [(RtmPoseScoreRule.MINIMUM, "mmpose"), (RtmPoseScoreRule.MEAN, "rtmlib")],
 )
-def test_simcc_matches_the_reference_maxima(rule: SimccScoreRule, reference: str) -> None:
+def test_simcc_matches_the_reference_maxima(rule: RtmPoseScoreRule, reference: str) -> None:
     # mmpose's get_simcc_maximum scores by the smaller peak, rtmlib's by the mean of both peaks.
     simcc_x, simcc_y = simcc_outputs()
     maximum: Maximum = MMPOSE.get_simcc_maximum if reference == "mmpose" else RTMLIB.get_simcc_maximum
     locations, values = maximum(simcc_x.copy(), simcc_y.copy())
     keypoints: CropKeypoints = decode_simcc(
-        SimccKeypointDecoder(INPUT_WIDTH, INPUT_HEIGHT, score_rule=rule), simcc_x, simcc_y
+        RtmPoseKeypointDecoder(INPUT_WIDTH, INPUT_HEIGHT, score_rule=rule), simcc_x, simcc_y
     )
     is_valid: BoolArray = values > 0.0
     np.testing.assert_array_equal(keypoints.is_valid.numpy(), is_valid)
@@ -101,7 +101,7 @@ def test_simcc_split_ratio_scales_the_bins() -> None:
     simcc_y: FloatArray = np.zeros((1, 1, 3 * 32), dtype=np.float32)
     simcc_x[0, 0, 96] = 1.0
     simcc_y[0, 0, 24] = 0.5
-    keypoints: CropKeypoints = decode_simcc(SimccKeypointDecoder(64, 32, split_ratio=3.0), simcc_x, simcc_y)
+    keypoints: CropKeypoints = decode_simcc(RtmPoseKeypointDecoder(64, 32, split_ratio=3.0), simcc_x, simcc_y)
     # Bin 96 at 3 bins per pixel is input pixel 32 of 64; bin 24 is pixel 8 of 32.
     np.testing.assert_allclose(keypoints.fractions.numpy(), [[[0.5, 0.25]]])
     np.testing.assert_allclose(keypoints.scores.numpy(), [[0.5]])
@@ -110,7 +110,7 @@ def test_simcc_split_ratio_scales_the_bins() -> None:
 def test_simcc_unflip_matches_flip_vectors() -> None:
     simcc_x, simcc_y = simcc_outputs(1)
     flipped_x, flipped_y = simcc_outputs(2)
-    decoder: SimccKeypointDecoder = SimccKeypointDecoder(INPUT_WIDTH, INPUT_HEIGHT)
+    decoder: RtmPoseKeypointDecoder = RtmPoseKeypointDecoder(INPUT_WIDTH, INPUT_HEIGHT)
     expected_x, expected_y = MMPOSE.flip_vectors(torch.from_numpy(flipped_x), torch.from_numpy(flipped_y), FLIP_INDICES)
     averaged: dict[str, torch.Tensor] = decoder.average_flipped(
         {"simcc_x": torch.from_numpy(simcc_x), "simcc_y": torch.from_numpy(simcc_y)},
@@ -124,17 +124,17 @@ def test_simcc_unflip_matches_flip_vectors() -> None:
 
 def test_simcc_rejects_bad_settings_and_outputs() -> None:
     with pytest.raises(ValueError, match="positive"):
-        SimccKeypointDecoder(0, 256)
+        RtmPoseKeypointDecoder(0, 256)
     with pytest.raises(ValueError, match="positive"):
-        SimccKeypointDecoder(192, 256, split_ratio=0.0)
-    decoder: SimccKeypointDecoder = SimccKeypointDecoder(INPUT_WIDTH, INPUT_HEIGHT)
+        RtmPoseKeypointDecoder(192, 256, split_ratio=0.0)
+    decoder: RtmPoseKeypointDecoder = RtmPoseKeypointDecoder(INPUT_WIDTH, INPUT_HEIGHT)
     with pytest.raises(ValueError, match="shapes"):
         decoder.decode({"simcc_x": torch.zeros(2, 5, 10), "simcc_y": torch.zeros(2, 4, 10)})
 
 
 def test_heatmap_unflip_matches_flip_heatmaps() -> None:
     heatmaps, _ = gaussian_heatmaps(3)
-    decoder: HeatmapKeypointDecoder = HeatmapKeypointDecoder()
+    decoder: VitPoseKeypointDecoder = VitPoseKeypointDecoder()
     unflipped: torch.Tensor = decoder.unflip({"heatmaps": torch.from_numpy(heatmaps)}, torch.tensor(FLIP_INDICES))[
         "heatmaps"
     ]
@@ -147,7 +147,9 @@ def test_heatmap_unflip_matches_flip_heatmaps() -> None:
 def test_no_refinement_takes_the_integer_maxima() -> None:
     heatmaps, _ = gaussian_heatmaps()
     locations, values = MMPOSE.get_heatmap_maximum(heatmaps.copy())
-    keypoints: CropKeypoints = decode_heatmaps(HeatmapKeypointDecoder(refinement=HeatmapRefinement.NONE), heatmaps)
+    keypoints: CropKeypoints = decode_heatmaps(
+        VitPoseKeypointDecoder(refinement=VitPoseHeatmapRefinement.NONE), heatmaps
+    )
     is_valid: BoolArray = values > 0.0
     np.testing.assert_array_equal(keypoints.is_valid.numpy(), is_valid)
     np.testing.assert_allclose(keypoints.scores.numpy(), values, rtol=0.0, atol=0.0)
@@ -169,7 +171,7 @@ def reference_dark(heatmaps: FloatArray, kernel_size: int) -> FloatArray:
 def test_dark_matches_mmpose_0x(kernel_size: int, device: str) -> None:
     heatmaps, centers = gaussian_heatmaps()
     expected: FloatArray = reference_dark(heatmaps, kernel_size)
-    decoder: HeatmapKeypointDecoder = HeatmapKeypointDecoder(kernel_size=kernel_size)
+    decoder: VitPoseKeypointDecoder = VitPoseKeypointDecoder(kernel_size=kernel_size)
     keypoints: CropKeypoints = decode_heatmaps(decoder, heatmaps, device)
     is_valid: BoolArray = keypoints.is_valid.cpu().numpy()
     located: FloatArray = heatmap_pixels(keypoints, 64, 48)
@@ -183,9 +185,9 @@ def test_dark_matches_mmpose_0x(kernel_size: int, device: str) -> None:
 
 def test_heatmap_decoder_rejects_bad_settings_and_outputs() -> None:
     with pytest.raises(ValueError, match="odd"):
-        HeatmapKeypointDecoder(kernel_size=10)
+        VitPoseKeypointDecoder(kernel_size=10)
     with pytest.raises(ValueError, match="shape"):
-        HeatmapKeypointDecoder().decode({"heatmaps": torch.zeros(2, 5, 1, 8)})
+        VitPoseKeypointDecoder().decode({"heatmaps": torch.zeros(2, 5, 1, 8)})
 
 
 def test_dark_leaves_singular_hessians_unrefined() -> None:
@@ -202,7 +204,7 @@ def test_dark_leaves_singular_hessians_unrefined() -> None:
     assert logs[2, 1] - 2.0 * logs[2, 2] + logs[2, 3] + epsilon == 0.0
     locations: torch.Tensor = torch.tensor([[[2.0, 2.0]]])
     # A kernel of size 1 leaves the heatmap as it is.
-    refined: torch.Tensor = DarkRefinement(kernel_size=1).refine(locations, heatmaps, torch.tensor([[True]]))
+    refined: torch.Tensor = VitPoseDarkRefinement(kernel_size=1).refine(locations, heatmaps, torch.tensor([[True]]))
     torch.testing.assert_close(refined, locations)
 
 
@@ -210,7 +212,7 @@ def test_dark_keeps_invalid_locations_and_dtype() -> None:
     heatmaps, _ = gaussian_heatmaps(7)
     locations: torch.Tensor = torch.full((3, 5, 2), -1.0)
     is_valid: torch.Tensor = torch.zeros((3, 5), dtype=torch.bool)
-    refined: torch.Tensor = DarkRefinement().refine(locations, torch.from_numpy(heatmaps), is_valid)
+    refined: torch.Tensor = VitPoseDarkRefinement().refine(locations, torch.from_numpy(heatmaps), is_valid)
     assert refined.dtype == torch.float32
     torch.testing.assert_close(refined, locations)
 
@@ -226,7 +228,7 @@ def test_dark_smooths_like_cv2_gaussian_blur(kernel_size: int, monkeypatch: pyte
         return original(values)
 
     monkeypatch.setattr(torch, "log", recording)
-    DarkRefinement(kernel_size).refine(
+    VitPoseDarkRefinement(kernel_size).refine(
         torch.zeros((1, 3, 2)), torch.from_numpy(heatmaps), torch.ones((1, 3), dtype=torch.bool)
     )
     expected: FloatArray = np.empty((3, 64, 48), dtype=np.float32)
@@ -239,4 +241,4 @@ def test_dark_smooths_like_cv2_gaussian_blur(kernel_size: int, monkeypatch: pyte
 def test_dark_rejects_even_kernels() -> None:
     for kernel_size in (0, 4):
         with pytest.raises(ValueError, match="odd"):
-            DarkRefinement(kernel_size)
+            VitPoseDarkRefinement(kernel_size)

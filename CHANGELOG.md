@@ -5,7 +5,7 @@ All notable changes are recorded here. The format follows
 [Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may break
 the API.
 
-## [Unreleased]
+## [0.3.0] - Unreleased
 
 ### Added
 
@@ -15,44 +15,97 @@ the API.
 - `KeypointLayout.restricted_to`, `full` and `restriction`, `LayoutRestriction` and `BodyPart.from_names`: the layout of
   some body parts of a format, one object per set of keypoints.
 - `model_layout` on the estimators and the lifter: the whole layout the model works in; `layout` is that of the results.
+- `select(rows)` on `PoseBatch`, `PoseResult` and `PoseTensors`: keeps persons by their rows, so detections or embeddings
+  of the same persons follow as `array[rows]`.
+- `ImageCoordinateSpace.of_sizes`: one space per image size.
+- ViTPose and MotionBERT run on ONNX Runtime and Triton: `VitPoseExporter().export(settings, directory)` and
+  `MotionBertExporter().export(settings, directory)` write the graph and a manifest, for Triton with
+  `GraphExportSettings(runtime=RuntimeKind.TRITON)`; the settings then load it with the directory as `weights` and
+  `runtime` `onnx` or `triton`. Its use is assessed by the licensing of the weights it was made from.
+- The `triton` extra, which installs the client of a Triton server.
 
 ### Changed
 
-- **Breaking:** `HeatmapRefinement.DARK` (`dark`) is the refinement the ViTPose paper was evaluated with, named
+- **Breaking:** the estimators and the lifter return one `PoseBatch` over all images, in place of `PackedPoseBatch`,
+  `PoseSequence` and the former `PoseBatch` of one image, which is now `PoseResult`. `batch[i]` is the `PoseResult` of
+  image `i` (before: `image(i)`), `len(batch)` counts images (before: persons, now `person_count`), `row_groups` holds
+  the rows of each image (before: `offsets` and `person_counts`) and `spaces` the image sizes (before: `image_sizes`).
+  `PoseBatch.from_results` packs single images, such as tracked frames for the lifter.
+- **Breaking:** `select(selector)` of poses is `select_keypoints(selector)`, and `take(rows)` is `select(rows)`.
+- **Breaking:** `PoseTensors` holds `row_groups` (`inference_engine.TensorRowGroups`) in place of `offsets`, `spaces` in
+  place of `image_sizes`, and `to_batch()` replaces `to_packed()`.
+- **Breaking:** boxes are `geometry.Boxes2D` everywhere, value and format together: in `boxes` of poses, in
+  `PoseVisualizer.draw`, in `CropPlacement.from_slices` and in `estimate_box_tensors`, which loses its `box_format`
+  argument. Results keep the format the boxes were given in; `boxes.to_format(...)` replaces `boxes_in(...)`.
+- **Breaking:** `estimate_boxes(images, boxes, row_groups, box_scores)` and `estimate_box_tensors(images, boxes,
+  row_groups, box_scores)` take row groups in place of `offsets`, as does `CropPlacement` in place of `image_indices`.
+  The tensor entry points take an `image_container.ImageBatch` in place of tensors and a channel order.
+- A top-down result has one row per box also for boxes that are empty, inverted, not finite or outside their image: their
+  keypoints are invalid with score 0. Before, such boxes gave arbitrary keypoints or an error.
+- **Breaking:** the `poses` package is split into `coordinates` and `result` (`result.array`, `result.tensor`).
+- **Breaking:** `SpatialCoordinateSpace.root_name` is `root`, a member of the layout's keypoint enum.
+- **Breaking:** keypoints are chosen by the members of the layout's enum, no longer by their names as text.
+- **Breaking:** `LayoutConversion.apply` takes poses of one or many images and keeps their spaces; its `space` argument is
+  gone.
+- **Breaking:** RTMW and DWPose are checkpoints of `backend: rtmpose`, whose implementation they always shared:
+  `TopDownMethod.RTMW` and `DWPOSE` are gone, and the presets are `top_down/rtmpose/rtmw_*` and `dwpose_*`.
+- **Breaking:** the alignment of the model input is `parameters.input_alignment` of `vitpose` and `rtmpose`, in place of
+  `cropping.alignment`.
+- **Breaking:** what only one backend uses carries its name: `RtmPoseKeypointDecoder` (`SimccKeypointDecoder`),
+  `RtmPoseScoreRule` (`SimccScoreRule`), `VitPoseKeypointDecoder` (`HeatmapKeypointDecoder`),
+  `VitPoseHeatmapRefinement` (`HeatmapRefinement`), `RtmoPoseEstimator` (`BottomUpPoseEstimator`), `MotionBertLifter`
+  (`PoseLifter`) and `MotionBertNormalization` (`LiftingNormalization`).
+- **Breaking:** `VitPoseHeatmapRefinement.DARK` (`dark`) is the refinement the ViTPose paper was evaluated with, named
   `DARK_LEGACY` (`dark_legacy`) before. Replace `dark_legacy` by `dark`; results do not change.
 - **Breaking:** the `cropping` package is `input_sampling`, since whole images are cut with it too. `CropRegions` is
   `InputRegions`, `CropAlignment` is `InputAlignment`, `CropSampler` is `SamplingLibrary`, `TorchCropper` is
-  `TorchSampler` and `OpenCvCropper` is `OpenCvSampler`, the latter two with `sample` in place of `crop`. The
-  configuration keys and values are unchanged.
+  `TorchSampler` and `OpenCvCropper` is `OpenCvSampler`, the latter two with `sample` in place of `crop`.
+  `PixelNormalization` belongs to it.
+- **Breaking:** the choice of the model implementation is called `backend` instead of `method`: the key `backend` of the
+  settings and presets, `TopDownBackend`, `BottomUpBackend` and `LifterBackend`, `backend_parameters` of the settings, and
+  the folders `models.<group>.backends`.
+- **Breaking:** module files no longer repeat their folder or `pose`: `pose_config` is `config`, `keypoints.keypoint_layout`
+  is `keypoints.layout` and `visualization.pose_visualizer` is `visualization.visualizer`. Class names stay; import them
+  from the package or its sub-packages.
 - **Breaking:** the `decoding` package is gone: `KeypointDecoder` and `CropKeypoints`, like `CropPlacement` and
-  `CropSettings` of `cropping`, live in `models.top_down`, `HeatmapKeypointDecoder` in
-  `models.top_down.methods.vitpose` and `SimccKeypointDecoder` in `models.top_down.methods.rtmpose`.
-  `HeatmapRefinement`, `SimccScoreRule`, `CropPlacement` and `CropSettings` are still imported from `pose_estimation`.
+  `CropSettings`, live in `models.top_down`, `KeypointDecoder` beside its backends and each decoder with its backend.
+- **Breaking:** `TOP_DOWN_PRESETS`, `BOTTOM_UP_PRESETS` and `LIFTER_PRESETS` are `dictconfig_handler.PresetCatalog`s:
+  `load("top_down/rtmpose/m_body7_256x192")` replaces `load(TopDownMethod.RTMPOSE, "m_body7_256x192")`, and `names()`
+  lists every preset of the group by such a name.
+- **Breaking:** `PoseStyle` is the `visualizer.style` section itself, in place of `PoseStyleConfig`: colors are written
+  `{value: '#rrggbb'}`, `left_color`, `right_color` and `center_color` are `side_palette: {left, right, center}`,
+  `part_scales` has the fixed parts `head`, `hands`, `feet` and `face`, `outline_opacity: 0` draws no outline,
+  `is_box_color_fixed: true` applies `box_color`, and `readable_text_color` with one color twice replaces
+  `label_text_color`. `image_reference_share` replaces `SizeReference` and `ReferenceLength`; `None` measures each person.
 - **Breaking:** `BoxShape` is `image_drawing.BoxShape`, with the same values.
 - Boxes are drawn by ImageDrawing: corner brackets are pixel-aligned, `box_corner_length` is measured on the drawn
   outline, and boxes cover each other in person order. Labels of all sizes are placed in one order of person scores.
 - A derived keypoint always scores as its weakest source, the former default.
+- Images are converted by ImageContainer; PIL images of a high bit depth are refused as before. **Breaking:** the tensor
+  entry points take 8-bit images only.
+- Requires ArrayUtility 0.1.0, Geometry 0.3.0, DictConfigHandler 0.3.0, ImageContainer 0.2.0 and InferenceEngine 0.2.0.
 
 ### Fixed
 
-- `HostUpload` waits for every copy that does not go to CUDA. On Apple MPS, images or boxes the caller overwrote right
-  after the call could reach the model with the new values.
+- On Apple MPS, images or boxes the caller overwrote right after the call could reach the model with the new values.
 
 ### Removed
 
+- **Breaking:** the `images` and `tensors` packages, `ReadOnlyArray` and the package's own `PresetCatalog` and
+  `PresetSettings`; use ImageContainer, InferenceEngine, ArrayUtility and DictConfigHandler.
+- **Breaking:** the `BottomUpParameters` and `LifterParameters` base classes, which had one implementation each.
 - **Breaking:** `HeatmapRefinement.DARK` in the sense of mmpose 1.x and `DARK_TRANSFORMERS`, `BlurBorder`,
   `GaussianBlur`, `TaylorRefinement` and `VitPoseParameters.is_shifting_flipped_heatmaps`; no preset used them.
 - **Breaking:** `VitPoseExpert.AI_CHALLENGER`, `AP_10K` and `APT_36K`, whose keypoints have no layout here.
 - **Breaking:** `TopDownMethod.trained_alignment`; the presets write the alignment.
 - **Breaking:** `PoseBatch.flip_horizontal`, `CoordinateSpace.mirror` and `mirror_boxes`, and `PixelOrigin.mirror_sum`.
-- **Breaking:** `is_visible` of `PoseBatch` and `PoseSelection`; use `is_valid`.
-- **Breaking:** `PoseSequence.track`; select a person by `track_ids` in each frame.
+- **Breaking:** `is_visible` of poses and `PoseSelection`; use `is_valid`.
+- **Breaking:** `PoseSequence.track`; select the rows with `np.flatnonzero(batch.track_ids == track_id)`.
 - **Breaking:** `DerivedScorePolicy`, the `score_policy` argument of `LayoutConversion.apply`, and
   `DerivedKeypoint.weights`; sources are averaged with equal weights.
 - **Breaking:** `ReferenceLength.FIXED_PIXELS`, `SizeReference.fixed_pixels`, `PoseStyle.uniform` and `PoseStyle.flat`.
-  Use a `SizeRule` with `ratio=0` and equal bounds for fixed sizes,
-  `SizeReference(kind=ReferenceLength.IMAGE_DIAGONAL)` for `uniform`, and
-  `PoseStyle(outline_color=None, confidence_opacity=ConfidenceOpacity(minimum_opacity=1.0))` for `flat`.
+  Use a `SizeRule` with `ratio=0` and equal bounds for fixed sizes, `PoseStyle(image_reference_share=0.5)` for `uniform`,
+  and `PoseStyle(outline_opacity=0.0, confidence_opacity=ConfidenceOpacity(minimum_opacity=1.0))` for `flat`.
 - **Breaking:** `ObjectKeypointSimilarity`, the `metrics` package and `KeypointLayout.oks_sigmas`. Scoring poses
   against ground truth is not part of estimating them.
 

@@ -1,12 +1,16 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
-from array_type import FloatArray, IndexArray
+import torch
+from array_type import FloatArray
+from array_utility import ReadOnlyArray, RowGroups
 from geometry.planar import Box2DFormat, Boxes2D
+from inference_engine import HostUpload, TensorRowGroups
 
-from ...read_only_array import ReadOnlyArray
+from ...coordinates import ImageCoordinateSpace
+from ...result.tensor import PoseTensors
 
 
 @dataclass(frozen=True, eq=False)
@@ -22,43 +26,42 @@ class CropPlacement:
     ----------
     crop_to_image : FloatArray
         Maps ``[[a, b, tx], [c, d, ty]]`` with ``x = a u + b v + tx``, ``y = c u + d v + ty``, shape (N, 2, 3).
-    image_indices : IndexArray
-        Non-decreasing image of each crop, shape (N,).
+    row_groups : RowGroups
+        Crops of each image: group ``b`` holds the crops of image ``b``.
     image_sizes : FloatArray
-        (width, height) of each image, shape (B, 2); every image index is below B.
+        (width, height) of each image, shape (B, 2).
 
     Raises
     ------
     ValueError
-        If shapes disagree, the maps are not finite, or the image indices are not non-decreasing in ``[0, B)``.
+        If shapes disagree, the maps are not finite, or ``row_groups`` does not divide the crops among the images.
     """
 
     crop_to_image: FloatArray
-    image_indices: IndexArray
+    row_groups: RowGroups
     image_sizes: FloatArray
 
     def __post_init__(self) -> None:
         count: int = int(self.crop_to_image.shape[0])
         if self.crop_to_image.shape != (count, 2, 3) or not np.all(np.isfinite(self.crop_to_image)):
             raise ValueError(f"crop_to_image must hold finite (N, 2, 3) maps. got {self.crop_to_image.shape}")
-        if self.image_indices.shape != (count,) or not np.issubdtype(self.image_indices.dtype, np.integer):
-            raise ValueError(f"image_indices must be integers of shape ({count},). got {self.image_indices.shape}")
         if self.image_sizes.ndim != 2 or self.image_sizes.shape[1] != 2 or np.any(self.image_sizes <= 0):
             raise ValueError(f"image_sizes must be positive of shape (B, 2). got {self.image_sizes.shape}")
-        image_count: int = int(self.image_sizes.shape[0])
-        if count and (self.image_indices[0] < 0 or self.image_indices[-1] >= image_count):
-            raise ValueError(f"image indices must lie in [0, {image_count}).")
-        if np.any(np.diff(self.image_indices) < 0):
-            raise ValueError("image indices must be non-decreasing: crops are ordered image after image.")
-        for name in ("crop_to_image", "image_indices", "image_sizes"):
+        expected: tuple[int, int] = (int(self.image_sizes.shape[0]), count)
+        if (self.row_groups.group_count, self.row_groups.row_count) != expected:
+            raise ValueError(
+                f"row_groups must divide {count} crops among {expected[0]} images. "
+                + f"got {self.row_groups.row_count} among {self.row_groups.group_count}"
+            )
+        for name in ("crop_to_image", "image_sizes"):
             object.__setattr__(self, name, ReadOnlyArray.of(getattr(self, name)))
 
     @classmethod
     def from_slices(
         cls,
-        regions: Boxes2D,
+        regions: Boxes2D[FloatArray],
         crop_sizes: FloatArray,
-        image_indices: IndexArray,
+        row_groups: RowGroups,
         image_sizes: FloatArray,
     ) -> CropPlacement:
         """
@@ -70,12 +73,12 @@ class CropPlacement:
 
         Parameters
         ----------
-        regions : Boxes2D
+        regions : Boxes2D[FloatArray]
             Sliced regions of any format, given by the edges of the pixel block (``x2``, ``y2`` exclusive).
         crop_sizes : FloatArray
             (width, height) of each crop as given to the estimator, shape (N, 2).
-        image_indices : IndexArray
-            Non-decreasing image of each crop, shape (N,).
+        row_groups : RowGroups
+            Crops of each image, in the order of ``regions``.
         image_sizes : FloatArray
             (width, height) of each image, shape (B, 2).
 
@@ -101,9 +104,44 @@ class CropPlacement:
         matrices[:, :, 2] = offsets
         return cls(
             crop_to_image=matrices,
-            image_indices=np.asarray(image_indices, dtype=np.intp),
+            row_groups=row_groups,
             image_sizes=np.asarray(image_sizes, dtype=np.float64),
         )
 
     def __len__(self) -> int:
         return int(self.crop_to_image.shape[0])
+
+    def apply(self, poses: PoseTensors) -> PoseTensors:
+        """
+        Map poses from crop pixels to the images the crops came from, on their device.
+
+        Parameters
+        ----------
+        poses : PoseTensors
+            One pose per crop, in crop pixels.
+
+        Returns
+        -------
+        PoseTensors
+            The same rows in image pixels, with XYXY boxes around the crops.
+        """
+        device: torch.device = poses.device
+        dtype: torch.dtype = poses.coordinates.dtype
+        matrices: torch.Tensor = HostUpload.tensor(self.crop_to_image, dtype, device)
+        linear: torch.Tensor = matrices[:, :, :2]
+        boxes: Boxes2D[torch.Tensor] | None = None
+        if poses.boxes is not None:
+            # The maps take pixel centers; box edges lie half a pixel further out in both spaces, so an edge maps by
+            # A e + t + (1/2, 1/2) - A (1/2, 1/2): for a slice, x1 + u f rather than x1 + (u + 1/2) f - 1/2.
+            edge_translation: torch.Tensor = matrices[:, :, 2] + 0.5 - linear.sum(dim=2) * 0.5
+            x1, y1, x2, y2 = poses.boxes.to_format(Box2DFormat.XYXY).to(dtype).unbind(dim=1)
+            corners: torch.Tensor = torch.stack((x1, y1, x2, y1, x2, y2, x1, y2), dim=1).reshape(-1, 4, 2)
+            mapped: torch.Tensor = torch.einsum("nij,nkj->nki", linear, corners) + edge_translation[:, None, :]
+            boxes = Boxes2D(torch.cat((mapped.amin(dim=1), mapped.amax(dim=1)), dim=1), Box2DFormat.XYXY)
+        return replace(
+            poses,
+            coordinates=torch.einsum("nij,nkj->nki", linear, poses.coordinates) + matrices[:, None, :, 2],
+            row_groups=TensorRowGroups.from_row_groups(self.row_groups, device),
+            spaces=ImageCoordinateSpace.of_sizes(self.image_sizes),
+            boxes=boxes,
+        )

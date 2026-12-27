@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import cast
 
 import numpy as np
-from geometry import Box2DFormat
+from geometry import Box2DFormat, Boxes2D
 
 from .image_boxes import ImageBoxes
 
@@ -76,7 +76,6 @@ class BoxFiles:
             values.append([float(cast(float, value)) for value in cast(list[object], box)])
             scores.append(score)
         return ImageBoxes(
-            values=np.asarray(values, dtype=np.float64).reshape(-1, 4),
-            box_format=box_format,
+            boxes=Boxes2D(np.asarray(values, dtype=np.float64).reshape(-1, 4), box_format),
             scores=np.asarray(scores, dtype=np.float64),
         )

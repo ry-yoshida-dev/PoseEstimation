@@ -5,16 +5,14 @@ import numpy as np
 import pytest
 from color.container import Hex
 
-from pose_estimation import BodyPart, Side
+from pose_estimation import Side
 from pose_estimation.visualization import (
     ColorMode,
     ConfidenceOpacity,
-    PartScale,
+    PartScales,
     PersonLabel,
     PoseStyle,
-    ReferenceLength,
     SidePalette,
-    SizeReference,
     SizeRule,
 )
 
@@ -63,16 +61,6 @@ def test_confidence_opacity_rejects_invalid(build: Callable[[], ConfidenceOpacit
         build()
 
 
-def test_size_reference_kinds() -> None:
-    diagonals = np.asarray([100.0, np.nan])
-    np.testing.assert_array_equal(SizeReference().lengths(diagonals, 300, 400), diagonals)
-    np.testing.assert_allclose(
-        SizeReference(kind=ReferenceLength.IMAGE_DIAGONAL, image_share=0.5).lengths(diagonals, 300, 400), [250, 250]
-    )
-    with pytest.raises(ValueError):
-        SizeReference(image_share=0.0)
-
-
 def test_person_label_texts() -> None:
     assert PersonLabel.NONE.text(3, 0.9) == ""
     assert PersonLabel.TRACK_ID.text(3, 0.9) == "#3"
@@ -97,9 +85,9 @@ def test_pose_style_validation_and_presets() -> None:
     with pytest.raises(ValueError):
         PoseStyle(box_corner_length=0.0)
     with pytest.raises(ValueError):
-        PoseStyle(part_scales=(PartScale(BodyPart.HANDS, 0.5), PartScale(BodyPart.HANDS, 0.3)))
-    with pytest.raises(ValueError):
-        PartScale(BodyPart.FACE, 0.0)
+        PoseStyle(image_reference_share=0.0)
+    with pytest.raises(ValueError, match="face"):
+        PartScales(face=0.0)
     assert PoseStyle.tracking().color_mode is ColorMode.BY_INSTANCE
     assert PoseStyle.tracking().is_box_drawn
     assert hash(PoseStyle()) == hash(PoseStyle())

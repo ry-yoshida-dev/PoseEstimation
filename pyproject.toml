@@ -20,8 +20,9 @@ classifiers = [
 dependencies = [
     "numpy>=2.2",
     "array-type>=0.1.0",
+    "array-utility>=0.1.0",
     "cartesian-axis-3d>=0.0.1",
-    "geometry>=0.2.1",
+    "geometry>=0.3.0",
     "units>=0.1.0",
 ]
 
@@ -45,27 +46,30 @@ estimation = [
     "torch>=2.5",
     "transformers>=5.9,<6",
     "safetensors>=0.4",
-    "pyyaml>=6.0",
     "opencv-contrib-python>=4.9",
     "pillow>=10.1",
     "dataclass-initializer>=0.2.0",
-    "dictconfig-handler>=0.2.0",
+    "dictconfig-handler>=0.3.0",
     "omegaconf>=2.3",
     "file-downloader>=0.2.0",
     "hugging-face-account>=0.2.0",
-    "image-container>=0.0.1",
-    "inference-engine>=0.1.0",
+    "image-container>=0.4.0",
+    "inference-engine>=0.2.0",
     "license-kit>=0.3.0",
     "model-downloader>=0.2.0",
 ]
-# The RTMPose, RTMW, DWPose and RTMO graphs run in ONNX Runtime; install onnxruntime-gpu instead for CUDA and TensorRT.
+# The RTMPose, RTMW, DWPose and RTMO graphs run in ONNX Runtime, and ViTPose and MotionBERT are exported to it; install onnxruntime-gpu instead for CUDA and TensorRT.
 onnx = [
     "pose-estimation[estimation]",
-    "inference-engine[onnx]>=0.1.0",
+    "inference-engine[onnx]>=0.2.0",
+]
+# Runs exported ViTPose and MotionBERT graphs, and published ONNX graphs, on a Triton server.
+triton = [
+    "pose-estimation[estimation]",
+    "inference-engine[triton]>=0.2.0",
 ]
 dev = [
-    "pose-estimation[visualization,onnx]",
-    "types-PyYAML>=6.0",
+    "pose-estimation[visualization,onnx,triton]",
     "pytest>=8.0",
     "mypy>=1.13",
     "basedpyright>=1.20",
@@ -119,7 +123,7 @@ convention = "numpy"
 
 [tool.uv]
 exclude-newer = "7 days"
-exclude-newer-package = {array-type = false, cartesian-axis-3d = false, color = false, dataclass-initializer = false, dictconfig-handler = false, file-downloader = false, geometry = false, handedness-rotation = false, hugging-face-account = false, image-container = false, image-drawing = false, inference-engine = false, license-kit = false, model-downloader = false, rotation = false, units = false}
+exclude-newer-package = {array-type = false, array-utility = false, cartesian-axis-3d = false, color = false, dataclass-initializer = false, dictconfig-handler = false, file-downloader = false, geometry = false, handedness-rotation = false, hugging-face-account = false, image-container = false, image-drawing = false, inference-engine = false, license-kit = false, model-downloader = false, rotation = false, units = false}
 
 [[tool.uv.index]]
 name = "ry-yoshida-dev"
@@ -127,17 +131,17 @@ url = "https://ry-yoshida-dev.github.io/python-index/simple/"
 
 [tool.uv.sources]
 array-type = {index = "ry-yoshida-dev"}
+array-utility = {index = "ry-yoshida-dev"}
 cartesian-axis-3d = {index = "ry-yoshida-dev"}
 color = {index = "ry-yoshida-dev"}
 dataclass-initializer = {index = "ry-yoshida-dev"}
 dictconfig-handler = {index = "ry-yoshida-dev"}
 geometry = {index = "ry-yoshida-dev"}
-image-container = {index = "ry-yoshida-dev"}
 image-drawing = {index = "ry-yoshida-dev"}
-inference-engine = {index = "ry-yoshida-dev"}
 units = {index = "ry-yoshida-dev"}
 file-downloader = {index = "ry-yoshida-dev"}
 hugging-face-account = {index = "ry-yoshida-dev"}
 license-kit = {index = "ry-yoshida-dev"}
 model-downloader = {index = "ry-yoshida-dev"}
-
+image-container = {index = "ry-yoshida-dev"}
+inference-engine = {index = "ry-yoshida-dev"}

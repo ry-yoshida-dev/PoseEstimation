@@ -1,31 +1,15 @@
-from .style_config import PoseStyleConfig
-from .styles import (
-    DEFAULT_PALETTE,
-    ColorMode,
-    ConfidenceOpacity,
-    PartScale,
-    PersonLabel,
-    PoseStyle,
-    ReferenceLength,
-    SidePalette,
-    SizeReference,
-    SizeRule,
-)
+from .config import PoseVisualizerConfig
+from .style import ColorMode, ConfidenceOpacity, PartScales, PersonLabel, PoseStyle, SidePalette, SizeRule
 from .visualizer import PoseVisualizer
-from .visualizer_config import PoseVisualizerConfig
 
 __all__ = [
-    "DEFAULT_PALETTE",
     "ColorMode",
     "ConfidenceOpacity",
-    "PartScale",
+    "PartScales",
     "PersonLabel",
     "PoseStyle",
-    "PoseStyleConfig",
     "PoseVisualizer",
     "PoseVisualizerConfig",
-    "ReferenceLength",
     "SidePalette",
-    "SizeReference",
     "SizeRule",
 ]

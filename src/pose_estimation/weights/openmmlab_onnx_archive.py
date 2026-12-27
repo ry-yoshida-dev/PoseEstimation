@@ -7,6 +7,8 @@ from file_downloader import ArchiveFormat, ArchiveMember, RemoteFile, UrlSource
 from license_kit import DatasetTerms, License, WorkOrigin
 from model_downloader import ModelWeights, WeightFormat
 
+from .openmmlab_project import OpenMmlabProject
+
 
 @dataclass(frozen=True, kw_only=True)
 class OpenMmlabOnnxArchive:
@@ -21,8 +23,8 @@ class OpenMmlabOnnxArchive:
     ----------
     name : str
         Catalog name of the weights.
-    project : str
-        Folder of ``https://download.openmmlab.com/mmpose/v1/projects/``: ``rtmposev1``, ``rtmw`` or ``rtmo``.
+    project : OpenMmlabProject
+        Folder of the download server the archive lies in.
     archive : str
         Archive file name without ``.zip``.
     is_nested : bool
@@ -41,7 +43,7 @@ class OpenMmlabOnnxArchive:
     GRAPH: ClassVar[str] = "end2end.onnx"
 
     name: str
-    project: str
+    project: OpenMmlabProject
     archive: str
     is_nested: bool
     size_bytes: int
@@ -63,7 +65,7 @@ class OpenMmlabOnnxArchive:
             name=self.name,
             file=RemoteFile(
                 filename=f"{self.archive}.zip",
-                sources=(UrlSource(url=f"{self.BASE_URL}/{self.project}/onnx_sdk/{self.archive}.zip"),),
+                sources=(UrlSource(url=f"{self.BASE_URL}/{self.project.value}/onnx_sdk/{self.archive}.zip"),),
                 sha256=self.sha256,
                 size_bytes=self.size_bytes,
                 archive_member=ArchiveMember(path=member, archive_format=ArchiveFormat.ZIP),

@@ -4,7 +4,7 @@ import pytest
 import torch
 from motionbert_reference import MotionBertReference
 
-from pose_estimation.models.lifting.methods.motionbert.network import DSTformer, MotionBertCheckpoint
+from pose_estimation.models.lifting.backends.motionbert.network import DSTformer, MotionBertCheckpoint
 
 _SHAPE: dict[str, int] = {"dim_feat": 16, "dim_rep": 24, "depth": 2, "num_heads": 2, "max_length": 27}
 

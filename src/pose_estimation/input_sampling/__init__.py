@@ -1,15 +1,17 @@
 from .alignment import InputAlignment
 from .library import SamplingLibrary
-from .opencv_sampler import OpenCvSampler
+from .pixel_normalization import PixelNormalization
 from .regions import InputRegions
-from .sampler import InputSampler
-from .torch_sampler import TorchSampler
+from .sampler import InputSampler, LoadedImages
+from .samplers import OpenCvSampler, TorchSampler
 
 __all__ = [
     "InputAlignment",
     "InputRegions",
     "InputSampler",
+    "LoadedImages",
     "OpenCvSampler",
+    "PixelNormalization",
     "SamplingLibrary",
     "TorchSampler",
 ]

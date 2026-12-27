@@ -126,10 +126,7 @@ def test_nested_groups_resolve_to_sorted_unions() -> None:
 
 def test_keypoint_lookup() -> None:
     assert COCO_17.index_of(CocoKeypoint.RIGHT_ELBOW) == 8
-    assert COCO_17.index_of("right_elbow") == 8
     assert COCO_17.side_of(CocoKeypoint.RIGHT_ELBOW) is Side.RIGHT
-    with pytest.raises(KeyError, match="no keypoint named"):
-        COCO_17.index_of("pelvis")
     with pytest.raises(TypeError, match="not a member"):
         COCO_17.index_of(Human36mKeypoint.ROOT)
     with pytest.raises(IndexError):
@@ -140,7 +137,6 @@ def test_keypoint_lookup() -> None:
 
 def test_selectors() -> None:
     assert COCO_17.indices_of(CocoKeypoint.NOSE).tolist() == [0]
-    assert COCO_17.indices_of("nose").tolist() == [0]
-    assert COCO_17.indices_of([CocoKeypoint.RIGHT_WRIST, "left_wrist"]).tolist() == [10, 9]
+    assert COCO_17.indices_of([CocoKeypoint.RIGHT_WRIST, CocoKeypoint.LEFT_WRIST]).tolist() == [10, 9]
     assert HUMAN36M_17.indices_of(BodyPart.LEFT_LEG).tolist() == [4, 5, 6]
     assert COCO_17.indices_on(Side.CENTER).tolist() == [0]

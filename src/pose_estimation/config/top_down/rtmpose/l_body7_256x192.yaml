@@ -1,8 +1,9 @@
 top_down:
-  method: rtmpose
+  backend: rtmpose
   parameters:
     simcc_split_ratio: 2.0
     simcc_score_rule: minimum
+    input_alignment: standard
   weights: rtmpose-l-body7-256x192
   weights_license: null
   layout: coco_17
@@ -11,7 +12,6 @@ top_down:
   input_height: 256
   cropping:
     padding: 1.25
-    alignment: standard
     sampler: torch
   pixels:
     mean: [123.675, 116.28, 103.53]

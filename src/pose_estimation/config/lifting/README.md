@@ -2,10 +2,10 @@
 
 ## Overview
 
-Presets of the lifting methods of [models/lifting/](../../models/lifting/README.md), one folder per `LifterMethod`; each file holds a `lifter` section built into `LifterSettings`.
+Presets of the lifting backends of [models/lifting/](../../models/lifting/README.md), one folder per `LifterBackend`; each file holds a `lifter` section built into `LifterSettings`.
 
 ## Components
 
-| Component | Method | Parameters |
+| Component | Backend | Parameters |
 | --------- | ------ | ---------- |
 | [motionbert/](motionbert/README.md) | MotionBERT | `MotionBertParameters` |

@@ -5,8 +5,5 @@ from enum import IntEnum
 
 from .body_part import BodyPart
 
-type KeypointReference = IntEnum | str
-"""One keypoint, as a member of the layout's keypoint enum or as its snake_case name."""
-
-type KeypointSelector = BodyPart | KeypointReference | Sequence[KeypointReference]
-"""Keypoints to select: a body part, one keypoint, or keypoints in the order to return them."""
+type KeypointSelector = BodyPart | IntEnum | Sequence[IntEnum]
+"""Keypoints to select: a body part, one member of the layout's keypoint enum, or members in the order to return."""

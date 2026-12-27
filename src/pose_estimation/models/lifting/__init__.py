@@ -1,16 +1,17 @@
-from .lifter import PoseLifter
-from .lifting_normalization import LiftingNormalization
-from .method import LifterMethod
-from .methods import MotionBertArchitecture, MotionBertParameters
-from .parameter import LifterParameters
+from .backends.backend import LifterBackend
+from .backends.motionbert import (
+    MotionBertArchitecture,
+    MotionBertLifter,
+    MotionBertNormalization,
+    MotionBertParameters,
+)
 from .settings import LifterSettings
 
 __all__ = [
-    "LifterMethod",
-    "LifterParameters",
+    "LifterBackend",
     "LifterSettings",
-    "LiftingNormalization",
     "MotionBertArchitecture",
+    "MotionBertLifter",
+    "MotionBertNormalization",
     "MotionBertParameters",
-    "PoseLifter",
 ]

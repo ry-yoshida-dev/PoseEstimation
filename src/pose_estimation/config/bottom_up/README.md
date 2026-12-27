@@ -2,10 +2,10 @@
 
 ## Overview
 
-Presets of the bottom-up methods of [models/bottom_up/](../../models/bottom_up/README.md), one folder per `BottomUpMethod`; each file holds a `bottom_up` section built into `BottomUpSettings`.
+Presets of the bottom-up backends of [models/bottom_up/](../../models/bottom_up/README.md), one folder per `BottomUpBackend`; each file holds a `bottom_up` section built into `BottomUpSettings`.
 
 ## Components
 
-| Component | Method | Parameters |
+| Component | Backend | Parameters |
 | --------- | ------ | ---------- |
 | [rtmo/](rtmo/README.md) | RTMO | `RtmoParameters` |

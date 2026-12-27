@@ -1,16 +1,27 @@
 import importlib
 from types import ModuleType
-from typing import cast
 
 import cv2
 import numpy as np
 import pytest
 import torch
 from array_type import BoolArray, FloatArray, IndexArray, UInt8Array
-from geometry.planar import Box2dConverter, Box2DFormat, Boxes2D
+from array_utility import RowGroups
+from geometry.planar import Box2DFormat, Boxes2D
+from image_container import ArrayImageContainer, ChannelOrder, ImageBatch, ImageInput
+from PIL import Image
 
 from pose_estimation import CropPlacement
-from pose_estimation.input_sampling import InputAlignment, InputRegions, OpenCvSampler, TorchSampler
+from pose_estimation.input_sampling import (
+    InputAlignment,
+    InputRegions,
+    InputSampler,
+    LoadedImages,
+    OpenCvSampler,
+    PixelNormalization,
+    SamplingLibrary,
+    TorchSampler,
+)
 
 # Vendored verbatim from mmpose 759b39c and rtmlib 5ea82df (tests/reference); loaded as modules so that the untyped
 # reference code stays out of the type checkers.
@@ -41,6 +52,14 @@ def person_boxes() -> FloatArray:
     )
 
 
+def grouped(*counts: int) -> RowGroups:
+    return RowGroups.from_counts(np.asarray(counts, dtype=np.int64))
+
+
+def box_tensors() -> Boxes2D[torch.Tensor]:
+    return Boxes2D(torch.from_numpy(person_boxes()), Box2DFormat.XYXY)
+
+
 def mmpose_regions(boxes: FloatArray, padding: float = 1.25) -> tuple[FloatArray, FloatArray]:
     """
     Compute regions as mmpose's ``GetBBoxCenterScale(padding=1.25)`` followed by ``TopdownAffine._fix_aspect_ratio``.
@@ -68,9 +87,9 @@ def smooth_images() -> list[UInt8Array]:
 
 @pytest.mark.parametrize("box_format", list(Box2DFormat))
 def test_regions_of_any_box_format_match_mmpose(box_format: Box2DFormat) -> None:
-    boxes: torch.Tensor = torch.from_numpy(person_boxes())
-    converted: torch.Tensor = Box2dConverter.convert(boxes, Box2DFormat.XYXY, box_format)
-    regions: InputRegions = InputRegions.from_boxes(converted, box_format, 1.25, INPUT_WIDTH, INPUT_HEIGHT)
+    regions: InputRegions = InputRegions.from_boxes(
+        box_tensors().with_format(box_format), 1.25, INPUT_WIDTH, INPUT_HEIGHT
+    )
     center, scale = mmpose_regions(person_boxes())
     # Formats with aspect ratios or areas round-trip through divisions and square roots.
     np.testing.assert_allclose(regions.center.numpy(), center, rtol=1e-9, atol=1e-9)
@@ -79,9 +98,7 @@ def test_regions_of_any_box_format_match_mmpose(box_format: Box2DFormat) -> None
 
 def test_regions_match_the_rtmlib_preprocessing() -> None:
     center, scale = RTMLIB.bbox_xyxy2cs(person_boxes(), padding=1.25)
-    regions: InputRegions = InputRegions.from_boxes(
-        torch.from_numpy(person_boxes()), Box2DFormat.XYXY, 1.25, INPUT_WIDTH, INPUT_HEIGHT
-    )
+    regions: InputRegions = InputRegions.from_boxes(box_tensors(), 1.25, INPUT_WIDTH, INPUT_HEIGHT)
     image: UInt8Array = np.zeros((10, 10, 3), dtype=np.uint8)
     for row in range(len(regions)):
         # rtmlib fixes the aspect ratio of each instance's (2,) scale inside top_down_affine.
@@ -91,9 +108,7 @@ def test_regions_match_the_rtmlib_preprocessing() -> None:
 
 @pytest.mark.parametrize("alignment", list(InputAlignment))
 def test_warps_match_mmpose(alignment: InputAlignment) -> None:
-    regions: InputRegions = InputRegions.from_boxes(
-        torch.from_numpy(person_boxes()), Box2DFormat.XYXY, 1.25, INPUT_WIDTH, INPUT_HEIGHT
-    )
+    regions: InputRegions = InputRegions.from_boxes(box_tensors(), 1.25, INPUT_WIDTH, INPUT_HEIGHT)
     to_input: FloatArray = regions.image_to_input(INPUT_WIDTH, INPUT_HEIGHT, alignment).numpy()
     for row in range(len(regions)):
         center: FloatArray = regions.center[row].numpy()
@@ -112,9 +127,7 @@ def test_warps_match_mmpose(alignment: InputAlignment) -> None:
 
 @pytest.mark.parametrize("alignment", list(InputAlignment))
 def test_warps_are_inverse_and_place_centers(alignment: InputAlignment) -> None:
-    regions: InputRegions = InputRegions.from_boxes(
-        torch.from_numpy(person_boxes()), Box2DFormat.XYXY, 1.25, INPUT_WIDTH, INPUT_HEIGHT
-    )
+    regions: InputRegions = InputRegions.from_boxes(box_tensors(), 1.25, INPUT_WIDTH, INPUT_HEIGHT)
     forward: torch.Tensor = regions.input_to_image(INPUT_WIDTH, INPUT_HEIGHT, alignment)
     inverse: torch.Tensor = regions.image_to_input(INPUT_WIDTH, INPUT_HEIGHT, alignment)
     bottom: torch.Tensor = torch.tensor([[[0.0, 0.0, 1.0]]], dtype=torch.float64).expand(len(regions), 1, 3)
@@ -158,17 +171,16 @@ def interior_mask(
 @pytest.mark.parametrize("fill_value", [0.0, 114.0])
 def test_torch_cropper_matches_cv2_warp_affine(device: str, alignment: InputAlignment, fill_value: float) -> None:
     images: list[UInt8Array] = smooth_images()
-    boxes: FloatArray = person_boxes()
     image_indices: IndexArray = np.asarray([0, 0, 1, 2, 2], dtype=np.int64)
-    regions: InputRegions = InputRegions.from_boxes(
-        torch.from_numpy(boxes), Box2DFormat.XYXY, 1.25, INPUT_WIDTH, INPUT_HEIGHT
-    )
+    regions: InputRegions = InputRegions.from_boxes(box_tensors(), 1.25, INPUT_WIDTH, INPUT_HEIGHT)
     to_input: FloatArray = regions.image_to_input(INPUT_WIDTH, INPUT_HEIGHT, alignment).numpy()
     to_image: torch.Tensor = regions.input_to_image(INPUT_WIDTH, INPUT_HEIGHT, alignment)
     expected: UInt8Array = OpenCvSampler.sample(images, image_indices, to_input, INPUT_WIDTH, INPUT_HEIGHT, fill_value)
-    tensors: list[torch.Tensor] = [torch.from_numpy(image).permute(2, 0, 1).to(device) for image in images]
+    batch: ImageBatch = ImageBatch.from_tensors(
+        [torch.from_numpy(image).permute(2, 0, 1) for image in images], device=torch.device(device)
+    )
     crops: torch.Tensor = TorchSampler.sample(
-        tensors, torch.from_numpy(image_indices).to(device), to_image.to(device), INPUT_WIDTH, INPUT_HEIGHT, fill_value
+        batch, torch.from_numpy(image_indices).to(device), to_image.to(device), INPUT_WIDTH, INPUT_HEIGHT, fill_value
     )
     assert crops.dtype == torch.float32
     assert crops.shape == (5, 3, INPUT_HEIGHT, INPUT_WIDTH)
@@ -188,50 +200,63 @@ def test_torch_cropper_matches_cv2_warp_affine(device: str, alignment: InputAlig
     np.testing.assert_array_equal(expected.max(axis=-1)[outside], fill_value)
 
 
-def test_torch_cropper_takes_a_batched_tensor() -> None:
+def test_padding_a_batch_changes_no_input() -> None:
     images: list[UInt8Array] = [smooth_images()[2], np.ascontiguousarray(smooth_images()[2][::-1])]
-    regions: InputRegions = InputRegions.from_boxes(
-        torch.from_numpy(person_boxes()[:3]), Box2DFormat.XYXY, 1.25, INPUT_WIDTH, INPUT_HEIGHT
-    )
+    regions: InputRegions = InputRegions.from_boxes(box_tensors()[:3], 1.25, INPUT_WIDTH, INPUT_HEIGHT)
     to_image: torch.Tensor = regions.input_to_image(INPUT_WIDTH, INPUT_HEIGHT, InputAlignment.STANDARD)
     indices: torch.Tensor = torch.tensor([0, 1, 1])
     tensors: list[torch.Tensor] = [torch.from_numpy(image).permute(2, 0, 1) for image in images]
-    separate: torch.Tensor = TorchSampler.sample(tensors, indices, to_image, INPUT_WIDTH, INPUT_HEIGHT)
-    batched: torch.Tensor = TorchSampler.sample(torch.stack(tensors), indices, to_image, INPUT_WIDTH, INPUT_HEIGHT)
-    torch.testing.assert_close(batched, separate)
-    empty: torch.Tensor = TorchSampler.sample(tensors, indices[:0], to_image[:0], INPUT_WIDTH, INPUT_HEIGHT)
+    even: ImageBatch = ImageBatch.from_tensor(torch.stack(tensors))
+    padded: ImageBatch = ImageBatch.from_tensors([*tensors, torch.full((3, 200, 180), 255, dtype=torch.uint8)])
+    assert padded.is_padded and not even.is_padded
+    batched: torch.Tensor = TorchSampler.sample(even, indices, to_image, INPUT_WIDTH, INPUT_HEIGHT)
+    torch.testing.assert_close(
+        TorchSampler.sample(padded, indices, to_image, INPUT_WIDTH, INPUT_HEIGHT), batched, rtol=0.0, atol=1.0
+    )
+    empty: torch.Tensor = TorchSampler.sample(even, indices[:0], to_image[:0], INPUT_WIDTH, INPUT_HEIGHT)
     assert empty.shape == (0, 3, INPUT_HEIGHT, INPUT_WIDTH)
 
 
-def test_torch_cropper_keeps_floating_point_values() -> None:
-    image: torch.Tensor = torch.from_numpy(smooth_images()[0]).permute(2, 0, 1).float() + 0.25
+def test_torch_cropper_copies_pixels_under_an_integer_translation() -> None:
+    image: torch.Tensor = torch.from_numpy(smooth_images()[0]).permute(2, 0, 1)
     to_image: torch.Tensor = torch.tensor([[[1.0, 0.0, 3.0], [0.0, 1.0, 5.0]]])
-    crops: torch.Tensor = TorchSampler.sample([image], torch.tensor([0]), to_image, INPUT_WIDTH, INPUT_HEIGHT)
-    # An integer translation samples pixels exactly and does not round floating-point images.
-    torch.testing.assert_close(crops[0], image[:, 5 : 5 + INPUT_HEIGHT, 3 : 3 + INPUT_WIDTH])
+    crops: torch.Tensor = TorchSampler.sample(
+        ImageBatch.from_tensors([image]), torch.tensor([0]), to_image, INPUT_WIDTH, INPUT_HEIGHT
+    )
+    torch.testing.assert_close(crops[0], image[:, 5 : 5 + INPUT_HEIGHT, 3 : 3 + INPUT_WIDTH].float())
 
 
-def test_torch_cropper_rejects_bad_images() -> None:
-    to_image: torch.Tensor = torch.zeros((1, 2, 3))
-    indices: torch.Tensor = torch.tensor([0])
-    with pytest.raises(ValueError, match="at least one"):
-        TorchSampler.sample([], indices, to_image, 8, 8)
-    with pytest.raises(ValueError, match="three channels|shape"):
-        TorchSampler.sample([torch.zeros((1, 8, 8))], indices, to_image, 8, 8)
-    with pytest.raises(ValueError, match="dtype"):
-        TorchSampler.sample(
-            [torch.zeros((3, 8, 8)), torch.zeros((3, 8, 8), dtype=torch.uint8)], indices, to_image, 8, 8
-        )
+@pytest.mark.parametrize("library", list(SamplingLibrary))
+def test_images_of_every_kind_load_as_the_same_rgb_pixels(library: SamplingLibrary) -> None:
+    sampler: InputSampler = InputSampler(
+        INPUT_WIDTH, INPUT_HEIGHT, PixelNormalization(), InputAlignment.STANDARD, library
+    )
+    rgb: UInt8Array = smooth_images()[0]
+    opaque: UInt8Array = np.dstack([rgb, np.full(rgb.shape[:2], 255, dtype=np.uint8)])
+    images: list[ImageInput] = [
+        Image.fromarray(rgb),
+        Image.fromarray(opaque),
+        ArrayImageContainer(value=np.ascontiguousarray(rgb[..., ::-1]), channel_order=ChannelOrder.BGR),
+    ]
+    loaded: LoadedImages = sampler.load(images, torch.device("cpu"))
+    pixels: list[UInt8Array] = (
+        [image.permute(1, 2, 0).numpy() for image in loaded.pixels] if isinstance(loaded, ImageBatch) else loaded
+    )
+    for image in pixels:
+        np.testing.assert_array_equal(image, rgb)
+    np.testing.assert_array_equal(InputSampler.host_sizes(loaded), [(120, 90)] * 3)
+    with pytest.raises(ValueError):
+        sampler.load([Image.fromarray(np.zeros((8, 8), dtype=np.uint16))], torch.device("cpu"))
 
 
 def test_crop_placement_maps_sliced_and_resized_crops() -> None:
-    regions: Boxes2D = Boxes2D.register(
+    regions: Boxes2D[FloatArray] = Boxes2D(
         np.asarray([[10.0, 20.0, 74.0, 148.0], [0.0, 0.0, 64.0, 128.0], [5.0, 7.0, 25.0, 17.0]]), Box2DFormat.XYXY
     )
     placement: CropPlacement = CropPlacement.from_slices(
         regions,
         np.asarray([[64.0, 128.0], [32.0, 64.0], [40.0, 10.0]]),
-        np.asarray([0, 1, 1], dtype=np.intp),
+        grouped(1, 2),
         np.asarray([[200.0, 200.0], [100.0, 100.0]]),
     )
     # An unresized crop maps pixel u to x1 + u; a crop resized by f maps it to x1 + (u + 0.5) f - 0.5, the center of
@@ -249,9 +274,9 @@ def test_crop_placement_agrees_with_cv2_resize() -> None:
         cv2.resize(image[10:50, 20:100], (40, 20), interpolation=cv2.INTER_AREA), dtype=np.uint8
     )
     placement: CropPlacement = CropPlacement.from_slices(
-        Boxes2D.register(np.asarray([[20.0, 10.0, 100.0, 50.0]]), Box2DFormat.XYXY),
+        Boxes2D(np.asarray([[20.0, 10.0, 100.0, 50.0]]), Box2DFormat.XYXY),
         np.asarray([[40.0, 20.0]]),
-        np.asarray([0], dtype=np.intp),
+        grouped(1),
         np.asarray([[120.0, 90.0]]),
     )
     # Halving averages 2 x 2 blocks; the map sends each crop pixel to its block's center.
@@ -266,52 +291,57 @@ def test_crop_placement_accepts_any_box_format() -> None:
     xyxy: FloatArray = np.asarray([[10.0, 20.0, 74.0, 148.0], [3.0, 4.0, 9.0, 12.0]])
     sizes: FloatArray = np.asarray([[32.0, 64.0], [6.0, 8.0]])
     expected: CropPlacement = CropPlacement.from_slices(
-        Boxes2D.register(xyxy, Box2DFormat.XYXY), sizes, np.asarray([0, 0], dtype=np.intp), np.asarray([[200.0, 200.0]])
+        Boxes2D(xyxy, Box2DFormat.XYXY),
+        sizes,
+        grouped(2),
+        np.asarray([[200.0, 200.0]]),
     )
     xywh: FloatArray = np.concatenate((xyxy[:, :2], xyxy[:, 2:] - xyxy[:, :2]), axis=1)
     placement: CropPlacement = CropPlacement.from_slices(
-        Boxes2D.register(xywh, Box2DFormat.XYWH), sizes, np.asarray([0, 0], dtype=np.intp), np.asarray([[200.0, 200.0]])
+        Boxes2D(xywh, Box2DFormat.XYWH),
+        sizes,
+        grouped(2),
+        np.asarray([[200.0, 200.0]]),
     )
     np.testing.assert_allclose(placement.crop_to_image, expected.crop_to_image)
 
 
 def test_crop_placement_rejects_invalid_values() -> None:
-    regions: Boxes2D = Boxes2D.register(np.asarray([[0.0, 0.0, 10.0, 10.0], [0.0, 0.0, 5.0, 5.0]]), Box2DFormat.XYXY)
+    regions: Boxes2D[FloatArray] = Boxes2D(np.asarray([[0.0, 0.0, 10.0, 10.0], [0.0, 0.0, 5.0, 5.0]]), Box2DFormat.XYXY)
     sizes: FloatArray = np.asarray([[10.0, 10.0], [5.0, 5.0]])
     image_sizes: FloatArray = np.asarray([[20.0, 20.0], [20.0, 20.0]])
     with pytest.raises(ValueError, match="crop_sizes"):
-        CropPlacement.from_slices(regions, sizes[:1], np.asarray([0, 1], dtype=np.intp), image_sizes)
+        CropPlacement.from_slices(regions, sizes[:1], grouped(1, 1), image_sizes)
     with pytest.raises(ValueError, match="crop_sizes"):
         CropPlacement.from_slices(
-            regions, np.asarray([[10.0, 0.0], [5.0, 5.0]]), np.asarray([0, 1], dtype=np.intp), image_sizes
+            regions,
+            np.asarray([[10.0, 0.0], [5.0, 5.0]]),
+            grouped(1, 1),
+            image_sizes,
         )
-    with pytest.raises(ValueError, match="non-decreasing"):
-        CropPlacement.from_slices(regions, sizes, np.asarray([1, 0], dtype=np.intp), image_sizes)
-    with pytest.raises(ValueError, match="lie in"):
-        CropPlacement.from_slices(regions, sizes, np.asarray([0, 2], dtype=np.intp), image_sizes)
+    for counts in ([1, 2], [1, 1, 0]):
+        with pytest.raises(ValueError, match="row_groups"):
+            CropPlacement.from_slices(regions, sizes, grouped(*counts), image_sizes)
     with pytest.raises(ValueError, match="image_sizes"):
         CropPlacement.from_slices(
-            regions, sizes, np.asarray([0, 1], dtype=np.intp), np.asarray([[20.0, 0.0], [20.0, 20.0]])
+            regions,
+            sizes,
+            grouped(1, 1),
+            np.asarray([[20.0, 0.0], [20.0, 20.0]]),
         )
     with pytest.raises(ValueError, match="finite"):
         CropPlacement(
             crop_to_image=np.full((1, 2, 3), np.nan),
-            image_indices=np.asarray([0], dtype=np.intp),
+            row_groups=grouped(1),
             image_sizes=np.asarray([[1.0, 1.0]]),
-        )
-    # Deliberately mistyped, as an untyped caller could pass it.
-    float_indices: IndexArray = cast(IndexArray, np.asarray([0.0]))
-    with pytest.raises(ValueError, match="integers"):
-        CropPlacement(
-            crop_to_image=np.zeros((1, 2, 3)), image_indices=float_indices, image_sizes=np.asarray([[1.0, 1.0]])
         )
 
 
 def test_regions_reject_bad_shapes_and_letterbox_sizes() -> None:
     with pytest.raises(ValueError, match="shape"):
-        InputRegions.from_boxes(torch.zeros((3, 3)), Box2DFormat.XYXY, 1.25, 48, 64)
+        InputRegions.from_boxes(Boxes2D(torch.zeros((2, 3, 4)), Box2DFormat.XYXY), 1.25, 48, 64)
     with pytest.raises(ValueError, match="floating point"):
-        InputRegions.from_boxes(torch.zeros((3, 4), dtype=torch.int64), Box2DFormat.XYXY, 1.25, 48, 64)
+        InputRegions.from_boxes(Boxes2D(torch.zeros((3, 4), dtype=torch.int64), Box2DFormat.XYXY), 1.25, 48, 64)
     with pytest.raises(ValueError, match="share a shape"):
         InputRegions(center=torch.zeros((2, 2)), scale=torch.zeros((3, 2)))
     with pytest.raises(ValueError, match="dtype"):

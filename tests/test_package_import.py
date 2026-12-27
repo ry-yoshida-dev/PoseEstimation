@@ -40,8 +40,8 @@ def test_visualization_names_load_on_first_access() -> None:
 
 def test_estimation_names_load_on_first_access() -> None:
     import pose_estimation
+    from pose_estimation.config import PoseConfig
     from pose_estimation.models.top_down import TopDownPoseEstimator
-    from pose_estimation.pose_config import PoseConfig
     from pose_estimation.presets import TOP_DOWN_PRESETS
 
     assert pose_estimation.PoseConfig is PoseConfig

@@ -10,6 +10,6 @@ rules that merely stand in for a keypoint the source lacks are marked approximat
 
 | Component | Description |
 | --------- | ----------- |
-| [layout_conversion.py](layout_conversion.py) | `LayoutConversion`: Converts poses between keypoint formats, such as COCO poses to the Human3.6M poses the lifter takes. |
 | [derived_keypoint.py](derived_keypoint.py) | `DerivedKeypoint`: Computes one keypoint for `LayoutConversion` from another format, such as the pelvis from both hips. |
+| [layout.py](layout.py) | `LayoutConversion`: Converts poses between keypoint formats, such as COCO poses to the Human3.6M poses the lifter takes. |
 | [presets/](presets/README.md) | Ready-made conversions between the keypoint formats of this package. |

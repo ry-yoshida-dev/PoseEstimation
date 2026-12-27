@@ -24,8 +24,9 @@ end and device-resident on request. The core needs NumPy only; drawing and estim
 Left and right are always the subject's own, as in COCO, including the face landmarks and hands. Sides and
 left-right flip pairs are derived from the keypoint names (`left_*` mirrors `right_*`), never written as separate
 tables. See [keypoints/](src/pose_estimation/keypoints/README.md) for adding a layout,
-[conversion/](src/pose_estimation/conversion/README.md) for the layout conversions, and
-[poses/](src/pose_estimation/poses/README.md) for the containers and coordinate spaces, and
+[conversion/](src/pose_estimation/conversion/README.md) for the layout conversions,
+[result/](src/pose_estimation/result/README.md) for the pose containers,
+[coordinates/](src/pose_estimation/coordinates/README.md) for what their coordinates mean, and
 [visualization/](src/pose_estimation/visualization/README.md) for drawing.
 
 ## Installation
@@ -42,22 +43,23 @@ From a checkout, with the same index:
 pip install .                   # keypoints, poses and conversion
 pip install ".[visualization]"  # plus PoseVisualizer (Pillow and OpenCV through ImageDrawing)
 pip install ".[estimation]"     # plus the estimators run by PyTorch (ViTPose, MotionBERT)
-pip install ".[onnx]"           # plus ONNX Runtime for RTMPose, RTMW, DWPose and RTMO (use onnxruntime-gpu for CUDA/TensorRT)
+pip install ".[onnx]"           # plus ONNX Runtime, which RTMPose, RTMW, DWPose and RTMO need, and ONNX export (use onnxruntime-gpu for CUDA/TensorRT)
+pip install ".[triton]"         # plus the client of a Triton server
 ```
 
 ## Usage
 
-Index arrays type-safely with a layout's enum, or select body parts by name:
+Index arrays with a layout's enum, or select a body part:
 
 ```python
 import numpy as np
 
-from pose_estimation import COCO_17, BodyPart, CocoKeypoint, ImageCoordinateSpace, PoseBatch
+from pose_estimation import COCO_17, BodyPart, CocoKeypoint, ImageCoordinateSpace, PoseResult
 
 coordinates = np.random.default_rng(0).uniform(0.0, 400.0, (2, 17, 2))  # e.g. a detector's (N, 17, 2) output
-poses = PoseBatch.create(COCO_17, ImageCoordinateSpace(width=640, height=480), coordinates)
+poses = PoseResult.create(COCO_17, ImageCoordinateSpace(width=640, height=480), coordinates)
 right_elbows = poses.coordinates[:, CocoKeypoint.RIGHT_ELBOW]
-right_arm = poses.select(BodyPart.RIGHT_ARM)  # coordinates (N, 3, 2), scores, validity
+right_arm = poses.select_keypoints(BodyPart.RIGHT_ARM)  # coordinates (N, 3, 2), scores, validity
 ```
 
 Draw poses on a PIL image or an array; line widths, joints and labels are ratios of each person's size, so the
@@ -95,30 +97,30 @@ Describe 3D coordinates explicitly:
 from cartesian_axis import SoftwareCoordinateSystem
 from units import LengthUnit, MetricPrefix
 
-from pose_estimation import HUMAN36M_17, SpatialCoordinateSpace, SpatialReference
+from pose_estimation import HUMAN36M_17, Human36mKeypoint, SpatialCoordinateSpace, SpatialReference
 
 space = SpatialCoordinateSpace(
     reference=SpatialReference.ROOT_RELATIVE,
     coordinate_system=SoftwareCoordinateSystem.OPENCV.coordinate_system,
     length_unit=LengthUnit.M,
     length_prefix=MetricPrefix.MILLI,
-    root_name="root",
+    root=Human36mKeypoint.ROOT,
 )
 joints = np.zeros((1, 17, 3))  # e.g. a lifter's (N, 17, 3) output in millimeters
-poses_3d = PoseBatch.create(HUMAN36M_17, space, joints)
+poses_3d = PoseResult.create(HUMAN36M_17, space, joints)
 ```
 
 ## Estimation
 
 | Model | Kind | Layout | Runtime | Weights license | Training data terms | Mirrorable |
 | ----- | ---- | ------ | ------- | --------------- | ------------------- | ---------- |
-| ViTPose, ViTPose++ (`top_down/vitpose/*`) | top-down, heatmaps | COCO-17 | PyTorch (transformers) | Apache-2.0 + CC BY-NC 4.0 (MAE pre-training) | COCO; AIC, MPII, AP-10K, APT-36K, COCO-WholeBody for the multi-dataset models | yes, non-commercial terms carry over |
+| ViTPose, ViTPose++ (`top_down/vitpose/*`) | top-down, heatmaps | COCO-17 | PyTorch (transformers); ONNX Runtime, Triton after an export | Apache-2.0 + CC BY-NC 4.0 (MAE pre-training) | COCO; AIC, MPII, AP-10K, APT-36K, COCO-WholeBody for the multi-dataset models | yes, non-commercial terms carry over |
 | RTMPose Body7 (`top_down/rtmpose/*_body7_*`) | top-down, SimCC | COCO-17, Halpe-26 | ONNX Runtime, Triton | Apache-2.0 | COCO, AIC, CrowdPose, MPII, JHMDB, Halpe, PoseTrack18, ImageNet-1K; COCO-WholeBody for Halpe-26 | yes |
 | RTMPose Hand5 (`top_down/rtmpose/m_hand5_256x256`) | top-down, SimCC | Hand-21 | ONNX Runtime, Triton | Apache-2.0 | COCO-WholeBody hands, OneHand10K, FreiHAND, RHD, Halpe hands; AIC, COCO and ImageNet-1K initialization | yes |
-| RTMW (`top_down/rtmw/*`) | top-down, SimCC | COCO-WholeBody 133 | ONNX Runtime, Triton | Apache-2.0 | Cocktail14, including 300W (no commercial use) | yes |
-| DWPose (`top_down/dwpose/*`) | top-down, SimCC | COCO-WholeBody 133 | ONNX Runtime, Triton | Apache-2.0 | COCO-WholeBody, UBody; AIC, COCO and ImageNet-1K initialization | yes |
+| RTMW (`top_down/rtmpose/rtmw_*`) | top-down, SimCC | COCO-WholeBody 133 | ONNX Runtime, Triton | Apache-2.0 | Cocktail14, including 300W (no commercial use) | yes |
+| DWPose (`top_down/rtmpose/dwpose_*`) | top-down, SimCC | COCO-WholeBody 133 | ONNX Runtime, Triton | Apache-2.0 | COCO-WholeBody, UBody; AIC, COCO and ImageNet-1K initialization | yes |
 | RTMO (`bottom_up/rtmo/*`) | one-stage | COCO-17 | ONNX Runtime, Triton | Apache-2.0 | COCO, AIC, CrowdPose, MPII, JHMDB, Halpe, PoseTrack18 | yes |
-| MotionBERT (`lifting/motionbert/*`) | 2D-to-3D lifting | Human3.6M-17 | PyTorch | Apache-2.0 | Human3.6M, AMASS (no commercial use), PoseTrack18, InstaVariety | yes |
+| MotionBERT (`lifting/motionbert/*`) | 2D-to-3D lifting | Human3.6M-17 | PyTorch; ONNX Runtime, Triton after an export | Apache-2.0 | Human3.6M, AMASS (no commercial use), PoseTrack18, InstaVariety | yes |
 
 Every checkpoint is pinned by SHA-256 in [weights/](src/pose_estimation/weights/README.md) and has a preset in
 [config/](src/pose_estimation/config/README.md); its `model_downloader.ModelWeights` declares the weights license
@@ -133,17 +135,50 @@ Top-down estimators take persons in two ways, each in a NumPy and a tensor form,
 image into chunked model calls:
 
 ```python
+from array_utility import RowGroups
 from geometry import Box2DFormat, Boxes2D
 
-from pose_estimation import TOP_DOWN_PRESETS, TopDownMethod
+from pose_estimation import TOP_DOWN_PRESETS
 
-estimator = TOP_DOWN_PRESETS.load(TopDownMethod.RTMPOSE, "m_body7_256x192").build()
-# Whole images and person boxes in any format, packed image after image as a detection batch holds them.
-poses = estimator.estimate_boxes(images, Boxes2D.register(boxes_xywh, Box2DFormat.XYWH), offsets=offsets)
-poses.image(0)  # PoseBatch of the first image, in its pixels
+estimator = TOP_DOWN_PRESETS.load("top_down/rtmpose/m_body7_256x192").build()
+# Whole images and the person boxes of all of them, in any format; the row groups say which boxes each image has.
+row_groups = RowGroups.from_counts(np.array([3, 0, 5]))
+poses = estimator.estimate_boxes(images, Boxes2D(boxes_xywh, Box2DFormat.XYWH), row_groups)
+poses.coordinates  # (8, 17, 2): one array over the persons of all images
+poses[0]  # PoseResult of the first image, a view of the arrays
 # Person crops cut out by the caller: crop pixels, or image pixels with a CropPlacement.
 crop_poses = estimator.estimate_crops(crops, placement)
 ```
+
+Row `i` of the result is always box `i`: an empty, inverted or non-finite box, or one outside its image, keeps its row
+with every keypoint invalid. Whatever else is known about the persons therefore follows by plain indexing:
+
+```python
+rows = np.flatnonzero(poses.person_scores >= 0.5)
+poses, embeddings = poses.select(rows), embeddings[rows]  # images without a kept person stay, empty
+```
+
+### Export to ONNX Runtime and Triton
+
+RTMPose, RTMW, DWPose and RTMO are published as ONNX graphs. Export a ViTPose or MotionBERT checkpoint once, then run it
+with `runtime: onnx` and the export directory as `weights`; every other setting stays as it was:
+
+```python
+from dataclasses import replace
+from pathlib import Path
+
+from pose_estimation import TOP_DOWN_PRESETS, RuntimeKind
+from pose_estimation.models.top_down.backends.vitpose.export import VitPoseExporter
+
+settings = TOP_DOWN_PRESETS.load("top_down/vitpose/plus_base")
+VitPoseExporter().export(settings, Path("exports/vitpose_plus_base"))
+estimator = replace(settings, weights="exports/vitpose_plus_base", runtime=RuntimeKind.ONNX).build()
+```
+
+`GraphExportSettings(runtime=RuntimeKind.TRITON)` of InferenceEngine as the third argument writes a Triton model
+repository instead, loaded with `runtime: triton`. `MotionBertExporter` in
+`pose_estimation.models.lifting.backends.motionbert.export` does the same for the lifter. The use of an export is
+checked against the licensing of the weights it was made from.
 
 ### Body parts
 
@@ -156,14 +191,14 @@ top_down:
 ```
 
 ```bash
-python app.py config@_global_=top_down/rtmw/x_l_cocktail14_384x288 'top_down.body_parts=[face,right_hand]'
-pose-estimate --preset top_down/rtmw/x_l_cocktail14_384x288 --body-parts face right_hand \
+python app.py config@_global_=top_down/rtmpose/rtmw_x_l_cocktail14_384x288 'top_down.body_parts=[face,right_hand]'
+pose-estimate --preset top_down/rtmpose/rtmw_x_l_cocktail14_384x288 --body-parts face right_hand \
     --boxes-directory boxes --output-directory poses images/
 ```
 
 ```python
-poses.image(0).select("right_hand_wrist")  # by name, also in narrowed results
-poses.image(0).select(BodyPart.FACE)
+poses.select_keypoints(WholeBodyKeypoint.RIGHT_HAND_WRIST)  # the enum of the whole layout, also in narrowed results
+poses.select_keypoints(BodyPart.FACE)
 ```
 
 The results hold the union of the named parts in the order of the layout, whatever the order in the list; the skeleton
@@ -173,39 +208,45 @@ person. The lifter needs all 17 keypoints as its input, so set `body_parts` on t
 on the estimator before it. An unknown name, or a part the layout lacks, is reported before any weights are
 downloaded.
 
-| Layout | Body parts |
-| ------ | ---------- |
-| `coco_17` | `body`, `upper_body`, `lower_body`, `head`, `torso`, `arms`, `left_arm`, `right_arm`, `legs`, `left_leg`, `right_leg` |
-| `coco_wholebody_133` | `body`, `upper_body`, `lower_body`, `head`, `torso`, `arms`, `left_arm`, `right_arm`, `hands`, `left_hand`, `right_hand`, `legs`, `left_leg`, `right_leg`, `feet`, `left_foot`, `right_foot`, `face`, `jawline`, `right_eyebrow`, `left_eyebrow`, `nose`, `right_eye`, `left_eye`, `mouth` |
-| `halpe_26` | `body`, `upper_body`, `lower_body`, `head`, `torso`, `arms`, `left_arm`, `right_arm`, `legs`, `left_leg`, `right_leg`, `feet`, `left_foot`, `right_foot` |
-| `mpii_16` | `body`, `upper_body`, `lower_body`, `head`, `torso`, `arms`, `left_arm`, `right_arm`, `legs`, `left_leg`, `right_leg` |
-| `human36m_17` | `body`, `upper_body`, `lower_body`, `head`, `torso`, `arms`, `left_arm`, `right_arm`, `legs`, `left_leg`, `right_leg` |
-| `openpose_body_25` | `body`, `upper_body`, `lower_body`, `head`, `torso`, `arms`, `left_arm`, `right_arm`, `legs`, `left_leg`, `right_leg`, `feet`, `left_foot`, `right_foot` |
-| `hand_21` | `hand`, `thumb`, `index_finger`, `middle_finger`, `ring_finger`, `little_finger` |
-| `face_68` | `face`, `jawline`, `right_eyebrow`, `left_eyebrow`, `nose`, `right_eye`, `left_eye`, `mouth` |
+| Layout | Keypoints | Body parts (keypoints of each) |
+| ------ | --------- | ------------------------------ |
+| `coco_17` | 17 | `body` (17), `upper_body` (11), `lower_body` (6), `head` (5), `torso` (4), `arms` (6), `left_arm` (3), `right_arm` (3), `legs` (6), `left_leg` (3), `right_leg` (3) |
+| `coco_wholebody_133` | 133 | `body` (133), `upper_body` (121), `lower_body` (12), `head` (73), `torso` (4), `arms` (6), `left_arm` (3), `right_arm` (3), `hands` (42), `left_hand` (21), `right_hand` (21), `legs` (6), `left_leg` (3), `right_leg` (3), `feet` (6), `left_foot` (3), `right_foot` (3), `face` (68), `jawline` (17), `right_eyebrow` (5), `left_eyebrow` (5), `nose` (9), `right_eye` (6), `left_eye` (6), `mouth` (20) |
+| `halpe_26` | 26 | `body` (26), `upper_body` (13), `lower_body` (13), `head` (6), `torso` (6), `arms` (6), `left_arm` (3), `right_arm` (3), `legs` (6), `left_leg` (3), `right_leg` (3), `feet` (6), `left_foot` (3), `right_foot` (3) |
+| `mpii_16` | 16 | `body` (16), `upper_body` (9), `lower_body` (7), `head` (2), `torso` (6), `arms` (6), `left_arm` (3), `right_arm` (3), `legs` (6), `left_leg` (3), `right_leg` (3) |
+| `human36m_17` | 17 | `body` (17), `upper_body` (9), `lower_body` (7), `head` (2), `torso` (7), `arms` (6), `left_arm` (3), `right_arm` (3), `legs` (6), `left_leg` (3), `right_leg` (3) |
+| `openpose_body_25` | 25 | `body` (25), `upper_body` (12), `lower_body` (13), `head` (5), `torso` (6), `arms` (6), `left_arm` (3), `right_arm` (3), `legs` (6), `left_leg` (3), `right_leg` (3), `feet` (6), `left_foot` (3), `right_foot` (3) |
+| `hand_21` | 21 | `hand` (21), `thumb` (4), `index_finger` (4), `middle_finger` (4), `ring_finger` (4), `little_finger` (4) |
+| `face_68` | 68 | `face` (68), `jawline` (17), `right_eyebrow` (5), `left_eyebrow` (5), `nose` (9), `right_eye` (6), `left_eye` (6), `mouth` (20) |
 
-`body` is every keypoint of a layout, so for `coco_wholebody_133` it includes the face and the hands; the body alone is
-`[torso, arms, legs, feet]`.
+`body` is every keypoint of a layout. For `coco_wholebody_133` that is all 133, face and hands included; the body without
+them is `[torso, arms, legs, feet]`.
 
 ### Tensors on the device
 
-On a GPU, keep images, boxes and results on the device; the tensor entry points return `PoseTensors` whose offsets
-and image indices are computed without waiting for the host. Constants are uploaded once per device and host
-inputs are copied through pinned memory; the host still waits where a size must be known (counting the persons
-per image for the offsets, and the kept persons of RTMO):
+On a GPU, keep images, boxes and results on the device. The tensor entry points of the top-down estimators never make
+the host wait for the device, except where the graph runtime itself does (ONNX Runtime and Triton return their outputs
+after the run); RTMO waits once, for the number of persons it keeps:
 
 ```python
-tensors = estimator.estimate_box_tensors(frames_cuda, boxes_cuda, Box2DFormat.XYXY, offsets_cuda)
-tensors.coordinates  # (N, K, 2) on the device; tensors.to_packed() copies to NumPy
+frames = ImageBatch.from_tensors(frames_cuda)  # image_container: images of any sizes, one tensor
+tensors = estimator.estimate_box_tensors(frames, Boxes2D(boxes_cuda, Box2DFormat.XYXY), row_groups_cuda)
+tensors.coordinates  # (N, K, 2) on the device, one row per box
+tensors.select(rows)  # int64 rows another step kept
+tensors.to_batch()  # PoseBatch, copied to NumPy
 ```
 
-RTMO finds the persons itself, and MotionBERT lifts tracked Human3.6M poses:
+`row_groups_cuda` is an `inference_engine.TensorRowGroups`, the counterpart of `RowGroups` on the device.
+
+RTMO finds the persons itself and returns box, score and pose of each on one row. MotionBERT lifts the tracked
+Human3.6M poses of a video, a batch whose images are its frames:
 
 ```python
-from pose_estimation import BOTTOM_UP_PRESETS, LIFTER_PRESETS, BottomUpMethod, LifterMethod
+from pose_estimation import BOTTOM_UP_PRESETS, LIFTER_PRESETS, PoseBatch
 
-people = BOTTOM_UP_PRESETS.load(BottomUpMethod.RTMO, "m_body7_640x640").build().estimate_images(images)
-lifted = LIFTER_PRESETS.load(LifterMethod.MOTIONBERT, "h36m").build().lift(sequence)
+people = BOTTOM_UP_PRESETS.load("bottom_up/rtmo/m_body7_640x640").build().estimate_images(images)
+frames = PoseBatch.from_results(tracked_results)  # one PoseResult with track_ids per frame
+lifted = LIFTER_PRESETS.load("lifting/motionbert/h36m").build().lift(frames)
 ```
 
 Every `build` takes the `ModelDownloader` that fetches, verifies and checks the weights; without one, weights are
@@ -222,7 +263,7 @@ downloader = ModelDownloader(
     hub_settings=HubSettings(cache_directory="/data/hub", is_offline=True),
     use_policy=UsePolicy(intended_use=IntendedUse(is_commercial=True, ...)),
 )
-estimator = TOP_DOWN_PRESETS.load(TopDownMethod.RTMPOSE, "m_body7_256x192").build(downloader)
+estimator = TOP_DOWN_PRESETS.load("top_down/rtmpose/m_body7_256x192").build(downloader)
 estimator.use_assessment  # what the use requires, such as attribution
 ```
 
@@ -249,7 +290,7 @@ use_policy:
   is_unspecified_accepted: false
 ```
 
-Each section names its `method` and holds only that method's `parameters`, which are built into the method's
+Each section names its `backend` and holds only that backend's `parameters`, which are built into the backend's
 parameter dataclass and validated when the settings are made; omitted parameters take their defaults. The runtime
 fields of InferenceEngine's `RuntimeSettings` (`device`, `precision`, `runtime`, `onnx_runtime`, `triton_url`,
 `triton_protocol`) sit beside them in the section. `onnx_runtime.accelerator` chooses the hardware ONNX Runtime runs
@@ -258,10 +299,11 @@ write every option at its default:
 
 ```yaml
 top_down:
-  method: rtmpose
+  backend: rtmpose
   parameters:
     simcc_split_ratio: 2.0
     simcc_score_rule: minimum
+    input_alignment: standard
   weights: rtmpose-m-body7-256x192
   weights_license: null  # License of local weights only, e.g. Apache-2.0
   layout: coco_17

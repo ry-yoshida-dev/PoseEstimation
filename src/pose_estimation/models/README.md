@@ -2,7 +2,7 @@
 
 ## Overview
 
-The three kinds of pose models, each a method family switched by a `method` Enum whose parameters are a dataclass of their own, mirrored by the presets of [config/](../config/README.md).
+The three kinds of pose models, each choosing its implementation with a `backend` Enum, whose parameters are a dataclass of their own, mirrored by the presets of [config/](../config/README.md).
 
 ## Components
 

@@ -6,6 +6,7 @@ from ..body_part import BodyPart
 from ..edge import Edge
 from ..group import KeypointGroup
 from ..layout import KeypointLayout
+from ..side import Side
 from .face import FACE_68, FaceKeypoint
 from .hand import HAND_21, HandKeypoint
 
@@ -160,8 +161,8 @@ def _from_face(keypoint: FaceKeypoint) -> WholeBodyKeypoint:
     return WholeBodyKeypoint[keypoint.name]
 
 
-def _from_hand(prefix: str, keypoint: HandKeypoint) -> WholeBodyKeypoint:
-    return WholeBodyKeypoint[prefix + keypoint.name]
+def _from_hand(side: Side, keypoint: HandKeypoint) -> WholeBodyKeypoint:
+    return WholeBodyKeypoint[f"{side.name}_HAND_{keypoint.name}"]
 
 
 _BODY_EDGES: tuple[Edge, ...] = (
@@ -195,8 +196,8 @@ _FACE_EDGES: tuple[Edge, ...] = tuple(
     Edge(_from_face(FaceKeypoint(edge.start)), _from_face(FaceKeypoint(edge.end))) for edge in FACE_68.edges
 )
 _HAND_EDGES: tuple[Edge, ...] = tuple(
-    Edge(_from_hand(prefix, HandKeypoint(edge.start)), _from_hand(prefix, HandKeypoint(edge.end)))
-    for prefix in ("LEFT_HAND_", "RIGHT_HAND_")
+    Edge(_from_hand(side, HandKeypoint(edge.start)), _from_hand(side, HandKeypoint(edge.end)))
+    for side in (Side.LEFT, Side.RIGHT)
     for edge in HAND_21.edges
 )
 _FACE_GROUPS: dict[BodyPart, KeypointGroup] = {
@@ -243,10 +244,10 @@ COCO_WHOLEBODY_133: KeypointLayout = KeypointLayout(
         ),
         BodyPart.HANDS: KeypointGroup(subparts=(BodyPart.LEFT_HAND, BodyPart.RIGHT_HAND)),
         BodyPart.LEFT_HAND: KeypointGroup(
-            keypoints=tuple(_from_hand("LEFT_HAND_", HandKeypoint(keypoint)) for keypoint in HAND_21.keypoints)
+            keypoints=tuple(_from_hand(Side.LEFT, HandKeypoint(keypoint)) for keypoint in HAND_21.keypoints)
         ),
         BodyPart.RIGHT_HAND: KeypointGroup(
-            keypoints=tuple(_from_hand("RIGHT_HAND_", HandKeypoint(keypoint)) for keypoint in HAND_21.keypoints)
+            keypoints=tuple(_from_hand(Side.RIGHT, HandKeypoint(keypoint)) for keypoint in HAND_21.keypoints)
         ),
         BodyPart.LEGS: KeypointGroup(subparts=(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG)),
         BodyPart.LEFT_LEG: KeypointGroup(

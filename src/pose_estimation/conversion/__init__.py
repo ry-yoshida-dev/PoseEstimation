@@ -1,5 +1,5 @@
 from .derived_keypoint import DerivedKeypoint
-from .layout_conversion import LayoutConversion
+from .layout import LayoutConversion
 from .presets import (
     BODY25_TO_COCO,
     COCO_TO_BODY25,

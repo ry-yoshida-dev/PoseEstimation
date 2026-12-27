@@ -4,22 +4,23 @@ from collections.abc import Sequence
 
 import numpy as np
 import torch
-from array_type import FloatArray, IndexArray, UInt8Array
+from array_type import FloatArray
+from array_utility import RowGroups
 from geometry.planar import Box2DFormat, Boxes2D
-from image_container import ChannelOrder
-from inference_engine import GraphRuntime
+from image_container import ImageBatch, ImageInput
+from inference_engine import DeviceConstant, GraphRuntime, HostUpload, TensorRowGroups, WidestFloat
 from license_kit import UseAssessment
 
-from ...images import ImageInput, ImageTensors, PixelNormalization, RgbConversion
-from ...input_sampling import InputRegions, InputSampler
+from ...coordinates import ImageCoordinateSpace
+from ...input_sampling import InputRegions, InputSampler, LoadedImages, PixelNormalization
 from ...keypoints import KeypointLayout
-from ...poses import PackedPoseBatch
+from ...result import PoseBatch
+from ...result.tensor import PoseTensors
 from ...runtime import PoseModel
-from ...tensors import CoordinateDtype, DeviceConstant, HostUpload, PoseTensors
+from .backends.keypoint_decoder import KeypointDecoder
 from .crop_keypoints import CropKeypoints
 from .crop_placement import CropPlacement
 from .crop_settings import CropSettings
-from .keypoint_decoder import KeypointDecoder
 
 
 class TopDownPoseEstimator(PoseModel):
@@ -28,25 +29,25 @@ class TopDownPoseEstimator(PoseModel):
 
     Two entry points take the persons, each in a NumPy and a tensor form:
 
-    - ``estimate_boxes`` / ``estimate_box_tensors``: whole images with person boxes of any ``Box2DFormat``, packed
-      over all images with the image of each box. The estimator turns each box into a padded crop region of the
-      input's aspect ratio (mmpose ``GetBBoxCenterScale`` and ``TopdownAffine``), samples the crops of all images,
-      and returns keypoints in the original images.
+    - ``estimate_boxes`` / ``estimate_box_tensors``: whole images with the person boxes of all images. The estimator
+      turns each box into a padded crop region of the input's aspect ratio (mmpose ``GetBBoxCenterScale`` and
+      ``TopdownAffine``), samples the crops of all images, and returns keypoints in the original images.
     - ``estimate_crops`` / ``estimate_crop_tensors``: person crops the caller already cut out, one person each. Each
       crop is treated as an image whose box is the whole crop, as mmpose's ``inference_topdown`` does without boxes,
       and keypoints come back in crop pixels, or in the original images when a ``CropPlacement`` says where the
       crops came from.
 
+    Row ``i`` of the result is always the person of box or crop ``i``: no row is dropped or moved, so detections,
+    embeddings and poses of the same boxes share their rows. A box that shows no part of its image, because it is
+    empty, not finite or outside the image, keeps its row, with every keypoint invalid.
+
     Both run the same steps: crop regions, sampling, normalization, the model on batches of at most
     ``max_batch_size`` inputs taken across all images, and decoding, every step on the device the model runs on and
-    vectorized over the batch. The NumPy forms return a host ``PackedPoseBatch``, the tensor forms a device
-    ``PoseTensors``.
+    vectorized over the batch. The NumPy forms return a host ``PoseBatch``, the tensor forms a device ``PoseTensors``.
 
     The tensor forms never make the host wait for the device, except where the graph runtime itself does (ONNX
-    Runtime and Triton return their outputs after the run): host values are uploaded through pinned memory, constants
-    such as the flip permutation are uploaded once per device, and sizes enter as Python numbers. CPU ``offsets`` are
-    checked on the host; device ``offsets`` are not checked, which would need a copy back. The NumPy forms end with
-    the copy of the results to the host.
+    Runtime and Triton return their outputs after the run). The NumPy forms end with the copy of the results to the
+    host.
 
     Parameters
     ----------
@@ -64,7 +65,7 @@ class TopDownPoseEstimator(PoseModel):
     normalization : PixelNormalization
         Mean, standard deviation and channel order of the model's inputs.
     cropping : CropSettings
-        Padding, pixel alignment and host sampler of the crops.
+        Padding of the person boxes and library cutting the crops.
     is_flip_test : bool
         Whether every crop also runs mirrored and the outputs are averaged.
     max_batch_size : int
@@ -98,30 +99,25 @@ class TopDownPoseEstimator(PoseModel):
         missing: set[str] = set(decoder.output_names) - set(graph.output_names)
         if missing:
             raise ValueError(f"the graph lacks the outputs {sorted(missing)} the decoder reads.")
-        if input_width <= 0 or input_height <= 0:
-            raise ValueError(f"the input size must be positive. got {input_width}x{input_height}")
         if max_batch_size < (2 if is_flip_test else 1):
             raise ValueError(f"max_batch_size is too small. got {max_batch_size}")
         super().__init__(graph, layout, use_assessment)
         self._decoder: KeypointDecoder = decoder
-        self._input_width: int = input_width
-        self._input_height: int = input_height
-        self._normalization: PixelNormalization = normalization
         self._padding: float = cropping.padding
-        self._sampler: InputSampler = InputSampler(input_width, input_height, cropping.alignment, cropping.sampler)
+        self._sampler: InputSampler = InputSampler(
+            input_width, input_height, normalization, decoder.input_alignment, cropping.sampler
+        )
         self._is_flip_test: bool = is_flip_test
         self._max_batch_size: int = max_batch_size
-        self._flip_indices: DeviceConstant = DeviceConstant(
-            tuple(int(index) for index in self.model_layout.flip_permutation), (self.model_layout.size,)
-        )
+        self._flip_indices: DeviceConstant = DeviceConstant(self.model_layout.flip_permutation)
 
     def estimate_boxes(
         self,
         images: Sequence[ImageInput],
-        boxes: Boxes2D,
-        offsets: IndexArray | None = None,
+        boxes: Boxes2D[FloatArray],
+        row_groups: RowGroups | None = None,
         box_scores: FloatArray | None = None,
-    ) -> PackedPoseBatch:
+    ) -> PoseBatch[ImageCoordinateSpace]:
         """
         Estimate the poses of persons given by boxes in whole images.
 
@@ -129,33 +125,83 @@ class TopDownPoseEstimator(PoseModel):
         ----------
         images : Sequence[ImageInput]
             Images, PIL or image containers, of any sizes.
-        boxes : Boxes2D
-            Person boxes of all images in any format, shape (N, 4), image after image, as a packed detection batch
-            holds them.
-        offsets : IndexArray | None
-            First box of each image, shape (B + 1,), non-decreasing from 0 to N: image ``b`` owns boxes
-            ``offsets[b]:offsets[b + 1]``. None when there is one image.
+        boxes : Boxes2D[FloatArray]
+            Person boxes of all images in any format, shape (N, 4), image after image, as a detector's batch holds
+            them.
+        row_groups : RowGroups | None
+            Boxes of each image: group ``b`` holds the boxes of image ``b``. None when there is one image.
         box_scores : FloatArray | None
             Detection score of each box, shape (N,), kept as the person scores.
 
         Returns
         -------
-        PackedPoseBatch
-            One pose per box, in box order, with keypoints and XYXY boxes in image pixels.
+        PoseBatch[ImageCoordinateSpace]
+            One pose per box, in box order, with keypoints in image pixels and the boxes in their format.
 
         Raises
         ------
         ValueError
-            If there are no images, the offsets are missing for several images or malformed, or a shape is wrong.
+            If there are no images, the row groups are missing for several images or do not divide the boxes among the
+            images, or a shape is wrong.
         """
-        arrays: list[UInt8Array] = [RgbConversion.to_array(image) for image in images]
-        values: FloatArray = np.asarray(boxes.value, dtype=np.float64).reshape(-1, 4)
-        indices: IndexArray = self._host_indices(offsets, len(arrays), values.shape[0])
-        scores: FloatArray | None = self._host_scores(box_scores, values.shape[0])
-        poses: PoseTensors = self._estimate_arrays(arrays, values, boxes.box_format, indices, scores)
-        return poses.to_packed()
+        loaded: LoadedImages = self._sampler.load(images, self.device)
+        if row_groups is None:
+            if len(loaded) > 1:
+                raise ValueError("row_groups are needed for several images.")
+            row_groups = RowGroups.from_group_indices(np.zeros(len(boxes), dtype=np.int64), 1)
+        region_device: torch.device = InputSampler.region_sizes(loaded).device
+        values: torch.Tensor = HostUpload.tensor(boxes.value, WidestFloat.of(region_device), region_device)
+        return self._estimate_boxes(
+            loaded,
+            Boxes2D(values, boxes.box_format),
+            TensorRowGroups.from_row_groups(row_groups, region_device),
+            None if box_scores is None else HostUpload.tensor(box_scores, WidestFloat.of(self.device), self.device),
+        ).to_batch()
 
-    def estimate_crops(self, crops: Sequence[ImageInput], placement: CropPlacement | None = None) -> PackedPoseBatch:
+    def estimate_box_tensors(
+        self,
+        images: ImageBatch,
+        boxes: Boxes2D[torch.Tensor],
+        row_groups: TensorRowGroups,
+        box_scores: torch.Tensor | None = None,
+    ) -> PoseTensors:
+        """
+        Estimate the poses of persons given by boxes in whole images, on the device, without host copies.
+
+        Parameters
+        ----------
+        images : ImageBatch
+            Images of any sizes in RGB or BGR order; moved to the model's device when elsewhere.
+        boxes : Boxes2D[torch.Tensor]
+            Floating-point person boxes of all images in any format, shape (N, 4), image after image, on any device;
+            the result holds them in ``float64``, or ``float32`` on devices without ``float64`` such as MPS.
+        row_groups : TensorRowGroups
+            Boxes of each image: group ``b`` holds the boxes of image ``b``. On any device.
+        box_scores : torch.Tensor | None
+            Detection score of each box, shape (N,), kept as the person scores.
+
+        Returns
+        -------
+        PoseTensors
+            One pose per box, in box order, with keypoints in image pixels and the boxes in their format.
+
+        Raises
+        ------
+        ValueError
+            If there are no images, or the row groups do not divide the boxes among the images.
+        """
+        device: torch.device = self.device
+        dtype: torch.dtype = WidestFloat.of(device)
+        return self._estimate_boxes(
+            images.to(device),
+            Boxes2D(HostUpload.move(boxes.value, device, dtype), boxes.box_format),
+            row_groups.to(device),
+            None if box_scores is None else HostUpload.move(box_scores, device, dtype),
+        )
+
+    def estimate_crops(
+        self, crops: Sequence[ImageInput], placement: CropPlacement | None = None
+    ) -> PoseBatch[ImageCoordinateSpace]:
         """
         Estimate the pose of the person of each crop.
 
@@ -168,7 +214,7 @@ class TopDownPoseEstimator(PoseModel):
 
         Returns
         -------
-        PackedPoseBatch
+        PoseBatch[ImageCoordinateSpace]
             One pose per crop, in crop order; with a placement, in the images the placement describes.
 
         Raises
@@ -176,218 +222,126 @@ class TopDownPoseEstimator(PoseModel):
         ValueError
             If the placement does not have one map per crop.
         """
-        arrays: list[UInt8Array] = [RgbConversion.to_array(crop) for crop in crops]
-        sizes: FloatArray = np.asarray([(array.shape[1], array.shape[0]) for array in arrays], dtype=np.float64)
-        whole: FloatArray = np.concatenate((np.zeros_like(sizes), sizes), axis=1).reshape(-1, 4)
-        indices: IndexArray = np.arange(len(arrays), dtype=np.intp)
-        poses: PoseTensors = self._estimate_arrays(arrays, whole, Box2DFormat.XYXY, indices, None)
-        return (poses if placement is None else self._place(poses, placement)).to_packed()
+        return self._estimate_crops(self._sampler.load(crops, self.device), placement).to_batch()
 
-    def estimate_box_tensors(
-        self,
-        images: torch.Tensor | Sequence[torch.Tensor],
-        boxes: torch.Tensor,
-        box_format: Box2DFormat,
-        offsets: torch.Tensor,
-        box_scores: torch.Tensor | None = None,
-        channel_order: ChannelOrder = ChannelOrder.RGB,
-    ) -> PoseTensors:
-        """
-        Estimate the poses of persons given by boxes in whole images, on the device, without host copies.
-
-        Parameters
-        ----------
-        images : torch.Tensor | Sequence[torch.Tensor]
-            Images of shape (3, H, W) of any sizes, or one tensor (B, 3, H, W), on the 0-255 scale, ``uint8`` or
-            floating point; moved to the model's device when elsewhere.
-        boxes : torch.Tensor
-            Floating-point person boxes of all images, shape (N, 4), image after image, on any device; the result holds
-            them in float64, or float32 on devices without float64 such as MPS.
-        box_format : Box2DFormat
-            Layout of the columns of ``boxes``.
-        offsets : torch.Tensor
-            Integer first box of each image, shape (B + 1,), non-decreasing from 0 to N, on any device. On the CPU
-            they are checked; on other devices they are not, which would make the host wait.
-        box_scores : torch.Tensor | None
-            Detection score of each box, shape (N,), kept as the person scores.
-        channel_order : ChannelOrder
-            Channel order of the images.
-
-        Returns
-        -------
-        PoseTensors
-            One pose per box, in box order, with keypoints in image pixels and the boxes as given.
-
-        Raises
-        ------
-        ValueError
-            If a shape is wrong, or CPU offsets are malformed.
-        """
-        device: torch.device = self.device
-        stack: torch.Tensor | list[torch.Tensor] = self._move_images(images, device)
-        image_count: int = int(stack.shape[0]) if isinstance(stack, torch.Tensor) else len(stack)
-        count: int = int(boxes.shape[0])
-        if tuple(offsets.shape) != (image_count + 1,):
-            raise ValueError(f"offsets must have shape ({image_count + 1},). got {tuple(offsets.shape)}")
-        if offsets.device.type == "cpu":
-            self._host_indices(offsets.numpy().astype(np.intp), image_count, count)
-        if box_scores is not None and tuple(box_scores.shape) != (count,):
-            raise ValueError(f"box_scores must have shape ({count},). got {tuple(box_scores.shape)}")
-        dtype: torch.dtype = CoordinateDtype.of(device)
-        device_offsets: torch.Tensor = HostUpload.move(offsets, device, torch.int64)
-        rows: torch.Tensor = torch.arange(count, dtype=torch.int64, device=device)
-        indices: torch.Tensor = torch.searchsorted(device_offsets[1:], rows, right=True)
-        device_boxes: torch.Tensor = HostUpload.move(boxes, device, dtype)
-        regions: InputRegions = InputRegions.from_boxes(
-            device_boxes, box_format, self._padding, self._input_width, self._input_height
-        )
-        coordinates, scores, is_valid = self._estimate_regions(regions, indices, channel_order, images=stack)
-        return PoseTensors(
-            layout=self._layout,
-            coordinates=coordinates,
-            scores=scores,
-            is_valid=is_valid,
-            offsets=device_offsets,
-            image_sizes=self._sizes_of(stack),
-            boxes=device_boxes,
-            box_format=box_format,
-            person_scores=None if box_scores is None else HostUpload.move(box_scores, device, dtype),
-        )
-
-    def estimate_crop_tensors(
-        self,
-        crops: torch.Tensor | Sequence[torch.Tensor],
-        placement: CropPlacement | None = None,
-        channel_order: ChannelOrder = ChannelOrder.RGB,
-    ) -> PoseTensors:
+    def estimate_crop_tensors(self, crops: ImageBatch, placement: CropPlacement | None = None) -> PoseTensors:
         """
         Estimate the pose of the person of each crop, on the device, without host copies.
 
         Parameters
         ----------
-        crops : torch.Tensor | Sequence[torch.Tensor]
-            Person crops of shape (3, H, W) of any sizes, or one tensor (N, 3, H, W), on the 0-255 scale.
+        crops : ImageBatch
+            Person crops of any sizes in RGB or BGR order, one person each.
         placement : CropPlacement | None
             Where the crops came from; None returns keypoints in crop pixels, one image per crop.
-        channel_order : ChannelOrder
-            Channel order of the crops.
 
         Returns
         -------
         PoseTensors
             One pose per crop, in crop order; with a placement, in the images the placement describes.
-        """
-        device: torch.device = self.device
-        stack: torch.Tensor | list[torch.Tensor] = self._move_images(crops, device)
-        sizes: tuple[tuple[int, int], ...] = self._sizes_of(stack)
-        dtype: torch.dtype = CoordinateDtype.of(device)
-        extents: torch.Tensor
-        if isinstance(stack, torch.Tensor):
-            extents = torch.empty((len(sizes), 2), dtype=dtype, device=device)
-            extents[:, 0] = float(stack.shape[3])
-            extents[:, 1] = float(stack.shape[2])
-        else:
-            extents = HostUpload.tensor([[float(width), float(height)] for width, height in sizes], dtype, device)
-        whole: torch.Tensor = torch.cat((torch.zeros_like(extents), extents), dim=1)
-        indices: torch.Tensor = torch.arange(len(sizes), dtype=torch.int64, device=device)
-        regions: InputRegions = InputRegions.from_boxes(
-            whole, Box2DFormat.XYXY, self._padding, self._input_width, self._input_height
-        )
-        coordinates, scores, is_valid = self._estimate_regions(regions, indices, channel_order, images=stack)
-        poses: PoseTensors = PoseTensors(
-            layout=self._layout,
-            coordinates=coordinates,
-            scores=scores,
-            is_valid=is_valid,
-            offsets=PoseTensors.offsets_of(indices, len(sizes)),
-            image_sizes=sizes,
-            boxes=whole,
-        )
-        return poses if placement is None else self._place(poses, placement)
 
-    def _estimate_arrays(
+        Raises
+        ------
+        ValueError
+            If the placement does not have one map per crop.
+        """
+        return self._estimate_crops(crops.to(self.device), placement)
+
+    def _estimate_crops(self, crops: LoadedImages, placement: CropPlacement | None) -> PoseTensors:
+        sizes: torch.Tensor = InputSampler.region_sizes(crops)
+        count: int = len(crops)
+        if placement is not None and len(placement) != count:
+            raise ValueError(f"the placement must have one map per crop. got {len(placement)} for {count}")
+        extents: torch.Tensor = sizes.to(WidestFloat.of(sizes.device))
+        whole: torch.Tensor = torch.cat((torch.zeros_like(extents), extents), dim=1)
+        one_each: TensorRowGroups = TensorRowGroups(torch.arange(count + 1, device=sizes.device), count)
+        poses: PoseTensors = self._estimate_regions(crops, Boxes2D(whole, Box2DFormat.XYXY), one_each, None)
+        return poses if placement is None else placement.apply(poses)
+
+    def _estimate_boxes(
         self,
-        arrays: list[UInt8Array],
-        boxes: FloatArray,
-        box_format: Box2DFormat,
-        image_indices: IndexArray,
-        box_scores: FloatArray | None,
+        images: LoadedImages,
+        boxes: Boxes2D[torch.Tensor],
+        row_groups: TensorRowGroups,
+        box_scores: torch.Tensor | None,
     ) -> PoseTensors:
-        device: torch.device = self.device
-        region_device: torch.device = self._sampler.region_device(device)
-        regions: InputRegions = InputRegions.from_boxes(
-            HostUpload.tensor(boxes, CoordinateDtype.of(region_device), region_device),
-            box_format,
-            self._padding,
-            self._input_width,
-            self._input_height,
-        )
-        indices: torch.Tensor = HostUpload.tensor(image_indices, torch.int64, region_device)
-        if self._sampler.is_host_sampled:
-            located = self._estimate_regions(regions, indices, ChannelOrder.RGB, host_images=arrays)
-        else:
-            located = self._estimate_regions(
-                regions, indices, ChannelOrder.RGB, images=ImageTensors.from_arrays(arrays, device)
+        count: int = len(boxes)
+        if len(images) == 0:
+            raise ValueError("at least one image is needed.")
+        if (row_groups.group_count, row_groups.row_count) != (len(images), count):
+            raise ValueError(
+                f"row_groups must divide {count} boxes among {len(images)} images. "
+                + f"got {row_groups.row_count} among {row_groups.group_count}"
             )
-        coordinates, scores, is_valid = located
-        # Host-sampled regions are float64 on the CPU; MPS has no float64, so results take the device's dtype.
-        dtype: torch.dtype = CoordinateDtype.of(device)
-        return PoseTensors(
-            layout=self._layout,
-            coordinates=coordinates.to(device, dtype),
-            scores=scores,
-            is_valid=is_valid,
-            offsets=PoseTensors.offsets_of(HostUpload.tensor(image_indices, torch.int64, device), len(arrays)),
-            image_sizes=tuple((int(array.shape[1]), int(array.shape[0])) for array in arrays),
-            boxes=HostUpload.tensor(boxes, dtype, device),
-            box_format=box_format,
-            person_scores=None if box_scores is None else HostUpload.tensor(box_scores, dtype, device),
-        )
+        if box_scores is not None and tuple(box_scores.shape) != (count,):
+            raise ValueError(f"box_scores must have shape ({count},). got {tuple(box_scores.shape)}")
+        return self._estimate_regions(images, boxes, row_groups, box_scores)
 
     def _estimate_regions(
         self,
-        regions: InputRegions,
-        image_indices: torch.Tensor,
-        channel_order: ChannelOrder,
-        *,
-        images: torch.Tensor | Sequence[torch.Tensor] | None = None,
-        host_images: list[UInt8Array] | None = None,
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        images: LoadedImages,
+        boxes: Boxes2D[torch.Tensor],
+        row_groups: TensorRowGroups,
+        box_scores: torch.Tensor | None,
+    ) -> PoseTensors:
+        """
+        Estimate one pose per box, given on the device of the image sizes.
+        """
         device: torch.device = self.device
+        image_indices: torch.Tensor = row_groups.group_indices
+        is_visible: torch.Tensor = self._are_visible(boxes, InputSampler.region_sizes(images)[image_indices])
+        regions: InputRegions = InputRegions.from_boxes(
+            boxes, self._padding, self._sampler.input_width, self._sampler.input_height
+        )
+        # A box without a visible part runs through the model as an arbitrary region, since leaving it out would make
+        # the host wait for the number of the others; its keypoints are marked invalid below.
+        regions = InputRegions(
+            center=torch.where(is_visible[:, None], regions.center, 0.0),
+            scale=torch.where(is_visible[:, None], regions.scale, 1.0),
+        )
+        located: CropKeypoints = self._locate(images, regions, image_indices)
+        is_visible = HostUpload.move(is_visible, device)[:, None]
+        return PoseTensors(
+            layout=self._layout,
+            coordinates=regions.to(device).to_image(located.fractions),
+            scores=torch.where(is_visible, located.scores, 0.0),
+            is_valid=located.is_valid & is_visible,
+            row_groups=row_groups.to(device),
+            spaces=ImageCoordinateSpace.of_sizes(InputSampler.host_sizes(images)),
+            boxes=Boxes2D(HostUpload.move(boxes.value, device, WidestFloat.of(device)), boxes.box_format),
+            person_scores=box_scores,
+        )
+
+    @staticmethod
+    def _are_visible(boxes: Boxes2D[torch.Tensor], sizes: torch.Tensor) -> torch.Tensor:
+        limits: torch.Tensor = sizes.to(boxes.value.dtype)
+        return boxes.is_valid() & boxes.clipped(limits[:, 0], limits[:, 1]).is_valid()
+
+    def _locate(self, images: LoadedImages, regions: InputRegions, image_indices: torch.Tensor) -> CropKeypoints:
+        device: torch.device = self.device
+        keypoints: int = self._layout.size
         if len(regions) == 0:
-            keypoints: int = self._layout.size
-            return (
-                torch.empty((0, keypoints, 2), dtype=CoordinateDtype.of(device), device=device),
-                torch.empty((0, keypoints), dtype=torch.float32, device=device),
-                torch.empty((0, keypoints), dtype=torch.bool, device=device),
+            return CropKeypoints(
+                fractions=torch.empty((0, keypoints, 2), dtype=torch.float32, device=device),
+                scores=torch.empty((0, keypoints), dtype=torch.float32, device=device),
+                is_valid=torch.empty((0, keypoints), dtype=torch.bool, device=device),
             )
         step: int = self._max_batch_size // 2 if self._is_flip_test else self._max_batch_size
-        coordinates: list[torch.Tensor] = []
-        scores: list[torch.Tensor] = []
-        validity: list[torch.Tensor] = []
-        for start in range(0, len(regions), step):
-            rows: slice = slice(start, start + step)
-            chunk: InputRegions = InputRegions(center=regions.center[rows], scale=regions.scale[rows])
-            crops: torch.Tensor = self._sampler.sample(
-                chunk, image_indices[rows], device, images=images, host_images=host_images
-            )
-            located: CropKeypoints = self._infer(crops, channel_order)
-            target: torch.device = located.fractions.device
-            placed: InputRegions = InputRegions(
-                center=HostUpload.move(chunk.center, target, CoordinateDtype.of(target)),
-                scale=HostUpload.move(chunk.scale, target, CoordinateDtype.of(target)),
-            )
-            coordinates.append(placed.to_image(self._narrow(located.fractions, 1)))
-            scores.append(self._narrow(located.scores, 1))
-            validity.append(self._narrow(located.is_valid, 1))
-        return torch.cat(coordinates), torch.cat(scores), torch.cat(validity)
+        parts: list[CropKeypoints] = [
+            self._infer(self._sampler.sample(images, regions[rows], image_indices[rows], device))
+            for rows in (slice(start, start + step) for start in range(0, len(regions), step))
+        ]
+        return CropKeypoints(
+            fractions=self._narrow(torch.cat([part.fractions for part in parts]), 1),
+            scores=self._narrow(torch.cat([part.scores for part in parts]), 1),
+            is_valid=self._narrow(torch.cat([part.is_valid for part in parts]), 1),
+        )
 
-    def _infer(self, crops: torch.Tensor, channel_order: ChannelOrder) -> CropKeypoints:
-        pixels: torch.Tensor = self._normalization.apply(crops, channel_order)
-        count: int = int(pixels.shape[0])
+    def _infer(self, inputs: torch.Tensor) -> CropKeypoints:
+        count: int = int(inputs.shape[0])
         if self._is_flip_test:
-            pixels = torch.cat((pixels, pixels.flip(-1)))
-        outputs: dict[str, torch.Tensor] = self._graph.run_tensors({self._graph.input_names[0]: pixels})
+            inputs = torch.cat((inputs, inputs.flip(-1)))
+        outputs: dict[str, torch.Tensor] = self._graph.run_tensors({self._graph.input_names[0]: inputs})
         selected: dict[str, torch.Tensor] = {name: outputs[name] for name in self._decoder.output_names}
         if self._is_flip_test:
             flip_indices: torch.Tensor = self._flip_indices.on(
@@ -399,76 +353,3 @@ class TopDownPoseEstimator(PoseModel):
                 flip_indices,
             )
         return self._decoder.decode(selected)
-
-    def _place(self, poses: PoseTensors, placement: CropPlacement) -> PoseTensors:
-        if len(placement) != len(poses):
-            raise ValueError(f"the placement must have one map per crop. got {len(placement)} for {len(poses)}")
-        device: torch.device = poses.device
-        dtype: torch.dtype = poses.coordinates.dtype
-        matrices: torch.Tensor = HostUpload.tensor(placement.crop_to_image, dtype, device)
-        linear: torch.Tensor = matrices[:, :, :2]
-        coordinates: torch.Tensor = torch.einsum("nij,nkj->nki", linear, poses.coordinates) + matrices[:, None, :, 2]
-        corners: torch.Tensor | None = None
-        boxes: torch.Tensor | None = poses.boxes_in(Box2DFormat.XYXY)
-        if boxes is not None:
-            # The maps take pixel centers; box edges lie half a pixel further out in both spaces, so an edge maps by
-            # A e + t + (1/2, 1/2) - A (1/2, 1/2): for a slice, x1 + u f rather than x1 + (u + 1/2) f - 1/2.
-            edge_translation: torch.Tensor = matrices[:, :, 2] + 0.5 - linear.sum(dim=2) * 0.5
-            values: torch.Tensor = boxes.to(dtype)
-            x1, y1, x2, y2 = values.unbind(dim=1)
-            points: torch.Tensor = torch.stack((x1, y1, x2, y1, x2, y2, x1, y2), dim=1).reshape(-1, 4, 2)
-            mapped: torch.Tensor = torch.einsum("nij,nkj->nki", linear, points) + edge_translation[:, None, :]
-            corners = torch.cat((mapped.amin(dim=1), mapped.amax(dim=1)), dim=1)
-        indices: torch.Tensor = HostUpload.tensor(placement.image_indices, torch.int64, device)
-        sizes: tuple[tuple[int, int], ...] = tuple(
-            (int(round(width)), int(round(height))) for width, height in np.asarray(placement.image_sizes)
-        )
-        return PoseTensors(
-            layout=poses.layout,
-            coordinates=coordinates,
-            scores=poses.scores,
-            is_valid=poses.is_valid,
-            offsets=PoseTensors.offsets_of(indices, len(sizes)),
-            image_sizes=sizes,
-            boxes=corners,
-            person_scores=poses.person_scores,
-            pixel_origin=poses.pixel_origin,
-        )
-
-    @staticmethod
-    def _move_images(
-        images: torch.Tensor | Sequence[torch.Tensor], device: torch.device
-    ) -> torch.Tensor | list[torch.Tensor]:
-        if isinstance(images, torch.Tensor):
-            return HostUpload.move(images, device)
-        return [HostUpload.move(image, device) for image in images]
-
-    @staticmethod
-    def _sizes_of(images: torch.Tensor | Sequence[torch.Tensor]) -> tuple[tuple[int, int], ...]:
-        if isinstance(images, torch.Tensor):
-            return tuple((int(images.shape[3]), int(images.shape[2])) for _ in range(int(images.shape[0])))
-        return tuple((int(image.shape[2]), int(image.shape[1])) for image in images)
-
-    @staticmethod
-    def _host_indices(offsets: IndexArray | None, image_count: int, count: int) -> IndexArray:
-        if image_count == 0:
-            raise ValueError("at least one image is needed.")
-        if offsets is None:
-            if image_count != 1:
-                raise ValueError("offsets are needed for several images.")
-            return np.zeros(count, dtype=np.intp)
-        values: IndexArray = np.asarray(offsets)
-        if values.shape != (image_count + 1,) or not np.issubdtype(values.dtype, np.integer):
-            raise ValueError(f"offsets must be integers of shape ({image_count + 1},). got {values.shape}")
-        if values[0] != 0 or values[-1] != count or np.any(np.diff(values) < 0):
-            raise ValueError(f"offsets must be non-decreasing from 0 to {count}.")
-        return np.repeat(np.arange(image_count, dtype=np.intp), np.diff(values))
-
-    @staticmethod
-    def _host_scores(box_scores: FloatArray | None, count: int) -> FloatArray | None:
-        if box_scores is None:
-            return None
-        scores: FloatArray = np.asarray(box_scores, dtype=np.float64)
-        if scores.shape != (count,):
-            raise ValueError(f"box_scores must have shape ({count},). got {scores.shape}")
-        return scores

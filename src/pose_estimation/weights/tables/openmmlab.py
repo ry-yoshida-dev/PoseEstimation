@@ -14,6 +14,7 @@ from license_kit import DatasetTerms, WorkOrigin
 from model_downloader import ModelWeights
 
 from ..openmmlab_onnx_archive import OpenMmlabOnnxArchive
+from ..openmmlab_project import OpenMmlabProject
 
 _MMPOSE: str = "https://github.com/open-mmlab/mmpose"
 _RTMPOSE: WorkOrigin = WorkOrigin(
@@ -81,7 +82,7 @@ _HAND5: _Datasets = (
 OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     OpenMmlabOnnxArchive(
         name="rtmpose-t-body7-256x192",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-t_simcc-body7_pt-body7_420e-256x192-026a1439_20230504",
         is_nested=True,
         size_bytes=12547710,
@@ -91,7 +92,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-s-body7-256x192",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-s_simcc-body7_pt-body7_420e-256x192-acd4a1ef_20230504",
         is_nested=True,
         size_bytes=20496303,
@@ -101,7 +102,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-m-body7-256x192",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504",
         is_nested=True,
         size_bytes=50799818,
@@ -111,7 +112,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-m-body7-384x288",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-m_simcc-body7_pt-body7_420e-384x288-65e718c4_20230504",
         is_nested=True,
         size_bytes=51280419,
@@ -121,7 +122,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-l-body7-256x192",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-l_simcc-body7_pt-body7_420e-256x192-4dba18fc_20230504",
         is_nested=True,
         size_bytes=103235246,
@@ -131,7 +132,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-l-body7-384x288",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-l_simcc-body7_pt-body7_420e-384x288-3f5a1437_20230504",
         is_nested=True,
         size_bytes=103712404,
@@ -141,7 +142,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-x-body7-384x288",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-x_simcc-body7_pt-body7_700e-384x288-71d7b7e9_20230629",
         is_nested=True,
         size_bytes=184294200,
@@ -151,7 +152,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-t-body7-halpe26-256x192",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-t_simcc-body7_pt-body7-halpe26_700e-256x192-6020f8a6_20230605",
         is_nested=True,
         size_bytes=13179169,
@@ -161,7 +162,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-s-body7-halpe26-256x192",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-s_simcc-body7_pt-body7-halpe26_700e-256x192-7f134165_20230605",
         is_nested=True,
         size_bytes=21371025,
@@ -171,7 +172,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-m-body7-halpe26-256x192",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605",
         is_nested=True,
         size_bytes=52089522,
@@ -181,7 +182,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-m-body7-halpe26-384x288",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-m_simcc-body7_pt-body7-halpe26_700e-384x288-89e6428b_20230605",
         is_nested=True,
         size_bytes=52570979,
@@ -191,7 +192,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-l-body7-halpe26-256x192",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-l_simcc-body7_pt-body7-halpe26_700e-256x192-2abb7558_20230605",
         is_nested=True,
         size_bytes=104981673,
@@ -201,7 +202,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-l-body7-halpe26-384x288",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-l_simcc-body7_pt-body7-halpe26_700e-384x288-734182ce_20230605",
         is_nested=True,
         size_bytes=105440684,
@@ -211,7 +212,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-x-body7-halpe26-384x288",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-x_simcc-body7_pt-body7-halpe26_700e-384x288-7fb6e239_20230606",
         is_nested=True,
         size_bytes=186431237,
@@ -221,7 +222,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmw-m-s-cocktail14-256x192",
-        project="rtmw",
+        project=OpenMmlabProject.RTMW,
         archive="rtmw-dw-m-s_simcc-cocktail14_270e-256x192_20231122",
         is_nested=False,
         size_bytes=58100176,
@@ -231,7 +232,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmw-x-l-cocktail14-256x192",
-        project="rtmw",
+        project=OpenMmlabProject.RTMW,
         archive="rtmw-dw-x-l_simcc-cocktail14_270e-256x192_20231122",
         is_nested=False,
         size_bytes=212739469,
@@ -241,7 +242,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmw-x-l-cocktail14-384x288",
-        project="rtmw",
+        project=OpenMmlabProject.RTMW,
         archive="rtmw-dw-x-l_simcc-cocktail14_270e-384x288_20231122",
         is_nested=False,
         size_bytes=213433855,
@@ -251,7 +252,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="dwpose-t-ucoco-256x192",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-t_simcc-ucoco_dw-ucoco_270e-256x192-dcf277bf_20230728",
         is_nested=True,
         size_bytes=20678381,
@@ -261,7 +262,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="dwpose-s-ucoco-256x192",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-s_simcc-ucoco_dw-ucoco_270e-256x192-3fd922c8_20230728",
         is_nested=True,
         size_bytes=31357652,
@@ -271,7 +272,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="dwpose-m-ucoco-256x192",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-m_simcc-ucoco_dw-ucoco_270e-256x192-c8b76419_20230728",
         is_nested=True,
         size_bytes=66976066,
@@ -281,7 +282,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="dwpose-l-ucoco-256x192",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-l_simcc-ucoco_dw-ucoco_270e-256x192-4d6dfc62_20230728",
         is_nested=True,
         size_bytes=124834650,
@@ -291,7 +292,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="dwpose-l-ucoco-384x288",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-l_simcc-ucoco_dw-ucoco_270e-384x288-2438fd99_20230728",
         is_nested=True,
         size_bytes=125375567,
@@ -301,7 +302,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmpose-m-hand5-256x256",
-        project="rtmposev1",
+        project=OpenMmlabProject.RTMPOSE_V1,
         archive="rtmpose-m_simcc-hand5_pt-aic-coco_210e-256x256-74fb594_20230320",
         is_nested=True,
         size_bytes=51270352,
@@ -311,7 +312,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmo-t-body7-416x416",
-        project="rtmo",
+        project=OpenMmlabProject.RTMO,
         archive="rtmo-t_8xb32-600e_body7-416x416-f48f75cb_20231219",
         is_nested=False,
         size_bytes=25248869,
@@ -321,7 +322,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmo-s-body7-640x640",
-        project="rtmo",
+        project=OpenMmlabProject.RTMO,
         archive="rtmo-s_8xb32-600e_body7-640x640-dac2bf74_20231211",
         is_nested=False,
         size_bytes=36442532,
@@ -331,7 +332,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmo-m-body7-640x640",
-        project="rtmo",
+        project=OpenMmlabProject.RTMO,
         archive="rtmo-m_16xb16-600e_body7-640x640-39e78cc4_20231211",
         is_nested=False,
         size_bytes=82659451,
@@ -341,7 +342,7 @@ OPENMMLAB_ARCHIVES: tuple[OpenMmlabOnnxArchive, ...] = (
     ),
     OpenMmlabOnnxArchive(
         name="rtmo-l-body7-640x640",
-        project="rtmo",
+        project=OpenMmlabProject.RTMO,
         archive="rtmo-l_16xb16-600e_body7-640x640-b37118ce_20231211",
         is_nested=False,
         size_bytes=163241029,

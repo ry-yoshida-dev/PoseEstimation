@@ -1,18 +1,20 @@
-from .models.bottom_up.method import BottomUpMethod
+from dictconfig_handler import PresetCatalog
+
 from .models.bottom_up.settings import BottomUpSettings
-from .models.lifting.method import LifterMethod
 from .models.lifting.settings import LifterSettings
-from .models.top_down.method import TopDownMethod
 from .models.top_down.settings import TopDownSettings
-from .preset_catalog import PresetCatalog
 
-TOP_DOWN_PRESETS: PresetCatalog[TopDownSettings, TopDownMethod] = PresetCatalog(TopDownSettings, "top_down", "top_down")
-"""Presets of ViTPose, RTMPose, RTMW and DWPose, in ``config/top_down/<method>/`` under the ``top_down`` key."""
-
-BOTTOM_UP_PRESETS: PresetCatalog[BottomUpSettings, BottomUpMethod] = PresetCatalog(
-    BottomUpSettings, "bottom_up", "bottom_up"
+TOP_DOWN_PRESETS: PresetCatalog[TopDownSettings] = PresetCatalog(
+    TopDownSettings, package="pose_estimation", section="top_down", group="top_down"
 )
-"""Presets of RTMO, in ``config/bottom_up/rtmo/`` under the ``bottom_up`` key."""
+"""Presets of ViTPose and RTMPose, such as ``top_down/rtmpose/m_body7_256x192``."""
 
-LIFTER_PRESETS: PresetCatalog[LifterSettings, LifterMethod] = PresetCatalog(LifterSettings, "lifter", "lifting")
-"""Presets of MotionBERT, in ``config/lifting/motionbert/`` under the ``lifter`` key."""
+BOTTOM_UP_PRESETS: PresetCatalog[BottomUpSettings] = PresetCatalog(
+    BottomUpSettings, package="pose_estimation", section="bottom_up", group="bottom_up"
+)
+"""Presets of RTMO, such as ``bottom_up/rtmo/m_body7_640x640``."""
+
+LIFTER_PRESETS: PresetCatalog[LifterSettings] = PresetCatalog(
+    LifterSettings, package="pose_estimation", section="lifter", group="lifting"
+)
+"""Presets of MotionBERT, such as ``lifting/motionbert/h36m``."""

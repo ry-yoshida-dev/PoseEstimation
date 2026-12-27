@@ -1,7 +1,5 @@
-from .estimator import BottomUpPoseEstimator
-from .method import BottomUpMethod
-from .methods import RtmoParameters
-from .parameter import BottomUpParameters
+from .backends.backend import BottomUpBackend
+from .backends.rtmo import RtmoParameters, RtmoPoseEstimator
 from .settings import BottomUpSettings
 
-__all__ = ["BottomUpMethod", "BottomUpParameters", "BottomUpPoseEstimator", "BottomUpSettings", "RtmoParameters"]
+__all__ = ["BottomUpBackend", "BottomUpSettings", "RtmoParameters", "RtmoPoseEstimator"]

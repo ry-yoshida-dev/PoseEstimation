@@ -2,7 +2,7 @@
 
 ## Overview
 
-RTMO one-stage ONNX graphs, COCO-17, letterboxed BGR input with the score threshold 0.1 of RTMO's `test_cfg`, above the 0.05 of the suppression inside every graph, which `RtmoParameters.nms_score_threshold` holds by default and the presets therefore leave out. Each file holds a `bottom_up` section with `method: rtmo`.
+RTMO one-stage ONNX graphs, COCO-17, letterboxed BGR input with the score threshold 0.1 of RTMO's `test_cfg`, above the 0.05 of the suppression inside every graph, which `RtmoParameters.nms_score_threshold` holds by default and the presets therefore leave out. Each file holds a `bottom_up` section with `backend: rtmo`.
 
 ## Components
 

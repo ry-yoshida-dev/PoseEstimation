@@ -1,60 +1,83 @@
+import numpy as np
 import pytest
 import torch
+from geometry import Box2DFormat, Boxes2D
+from inference_engine import TensorRowGroups
 
-from pose_estimation.tensors import CoordinateDtype, DeviceConstant, HostUpload
+from pose_estimation import COCO_17, ImageCoordinateSpace, PoseBatch
+from pose_estimation.result.tensor import PoseTensors
 
-
-def _devices() -> list[torch.device]:
-    return [
-        torch.device("cpu"),
-        *([torch.device("cuda")] if torch.cuda.is_available() else []),
-        *([torch.device("mps")] if torch.backends.mps.is_available() else []),
-    ]
-
-
-@pytest.mark.parametrize("device", _devices(), ids=str)
-def test_host_upload_converts_on_the_host_and_keeps_tensors_in_place(device: torch.device) -> None:
-    dtype: torch.dtype = CoordinateDtype.of(device)
-    uploaded: torch.Tensor = HostUpload.tensor([[1.0, 2.0], [3.0, 4.0]], dtype, device)
-    assert uploaded.device.type == device.type and uploaded.dtype == dtype
-    torch.testing.assert_close(uploaded.cpu(), torch.tensor([[1.0, 2.0], [3.0, 4.0]], dtype=dtype))
-    # float64 host tensors reach MPS as float32, converted before the transfer.
-    moved: torch.Tensor = HostUpload.move(torch.arange(3, dtype=torch.float64), device, dtype)
-    assert moved.device.type == device.type and moved.dtype == dtype
-    assert HostUpload.move(uploaded, uploaded.device) is uploaded
+_COUNT: int = 5
+_K: int = COCO_17.size
+_DEVICES: list[torch.device] = [
+    torch.device("cpu"),
+    *([torch.device("cuda")] if torch.cuda.is_available() else []),
+    *([torch.device("mps")] if torch.backends.mps.is_available() else []),
+]
 
 
-@pytest.mark.parametrize("device", _devices(), ids=str)
-def test_device_constant_uploads_once_per_device_and_dtype(device: torch.device) -> None:
-    constant: DeviceConstant = DeviceConstant((1.0, 2.0, 3.0, 4.0, 5.0, 6.0), (1, 3, 2))
-    first: torch.Tensor = constant.on(device, torch.float32)
-    assert first.shape == (1, 3, 2) and first.dtype == torch.float32
-    assert constant.on(device, torch.float32) is first
-    assert constant.on(device, torch.int64).dtype == torch.int64
-    torch.testing.assert_close(first.cpu().flatten(), torch.arange(1.0, 7.0))
+def _tensors(device: torch.device = _DEVICES[0], **changes: object) -> PoseTensors:
+    generator: torch.Generator = torch.Generator().manual_seed(0)
+    values: dict[str, object] = {
+        "layout": COCO_17,
+        "coordinates": torch.rand(_COUNT, _K, 2, generator=generator).to(device) * 50,
+        "scores": torch.rand(_COUNT, _K, generator=generator).to(device),
+        "is_valid": (torch.rand(_COUNT, _K, generator=generator) > 0.3).to(device),
+        "row_groups": TensorRowGroups(torch.tensor([0, 2, 2, 5], device=device), _COUNT),
+        "spaces": ImageCoordinateSpace.of_sizes(np.asarray([(100, 80), (50, 60), (120, 90)], dtype=np.int64)),
+        "boxes": Boxes2D(torch.rand(_COUNT, 4, generator=generator).to(device), Box2DFormat.UVWH),
+        "person_scores": torch.linspace(0.5, 0.9, _COUNT).to(device),
+    }
+    values.update(changes)
+    return PoseTensors(**values)  # type: ignore[arg-type]
 
 
-@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs Apple MPS")
-@pytest.mark.parametrize("dtype", [torch.uint8, torch.float32], ids=str)
-def test_mps_uploads_hold_the_values_of_the_call(dtype: torch.dtype) -> None:
-    # A non-blocking MPS copy reads the host memory after the call returned, by when the caller may have reused it.
-    source: torch.Tensor = torch.ones((8, 3, 2160, 3840), dtype=dtype)
-    uploaded: torch.Tensor = HostUpload.move(source, torch.device("mps"))
-    source.fill_(7)
-    assert int((uploaded != 1).sum().item()) == 0
+@pytest.mark.parametrize("device", _DEVICES, ids=str)
+def test_the_batch_has_the_rows_of_the_tensors(device: torch.device) -> None:
+    tensors: PoseTensors = _tensors(device)
+    poses: PoseBatch[ImageCoordinateSpace] = tensors.to_batch()
+    assert len(tensors) == poses.person_count == _COUNT
+    valid: np.ndarray = tensors.is_valid.cpu().numpy()
+    np.testing.assert_array_equal(poses.coordinates[valid], tensors.coordinates.cpu().numpy()[valid])
+    assert np.isnan(poses.coordinates[~valid]).all()
+    assert (poses.scores[~valid] == 0.0).all()
+    assert poses.boxes is not None and tensors.boxes is not None
+    assert poses.boxes.box_format is Box2DFormat.UVWH
+    np.testing.assert_array_equal(poses.boxes.value, tensors.boxes.value.cpu().numpy())
+    np.testing.assert_array_equal(poses.row_groups.offsets, [0, 2, 2, 5])
+    np.testing.assert_array_equal(tensors.image_indices.cpu().numpy(), poses.image_indices)
+    assert poses.spaces is tensors.spaces
 
 
-@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs Apple MPS")
-def test_mps_results_are_complete_when_moved_to_the_host() -> None:
-    computed: torch.Tensor = torch.ones((8, 3, 2160, 3840), device="mps") * 3.0
-    assert bool((HostUpload.move(computed, torch.device("cpu")) == 3.0).all())
+@pytest.mark.parametrize("device", _DEVICES, ids=str)
+def test_select_does_what_the_batch_does(device: torch.device) -> None:
+    tensors: PoseTensors = _tensors(device)
+    rows: list[int] = [1, 4, 2]
+    kept: PoseBatch[ImageCoordinateSpace] = tensors.select(torch.tensor(rows, device=device)).to_batch()
+    expected: PoseBatch[ImageCoordinateSpace] = tensors.to_batch().select(np.asarray(rows, dtype=np.int64))
+    np.testing.assert_array_equal(kept.coordinates, expected.coordinates)
+    np.testing.assert_array_equal(kept.scores, expected.scores)
+    np.testing.assert_array_equal(kept.is_valid, expected.is_valid)
+    np.testing.assert_array_equal(kept.row_groups.offsets, expected.row_groups.offsets)
+    assert kept.boxes is not None and expected.boxes is not None
+    np.testing.assert_array_equal(kept.boxes.value, expected.boxes.value)
+    with pytest.raises(TypeError, match="nonzero"):
+        tensors.select(torch.ones(_COUNT, dtype=torch.bool, device=device))
 
 
-def test_device_constant_rejects_a_shape_that_does_not_hold_the_values() -> None:
-    with pytest.raises(ValueError, match="shape"):
-        DeviceConstant((1.0, 2.0, 3.0), (2, 2))
-
-
-def test_coordinate_dtype_falls_back_to_float32_only_on_mps() -> None:
-    assert CoordinateDtype.of(torch.device("cpu")) == torch.float64
-    assert CoordinateDtype.of(torch.device("mps")) == torch.float32
+@pytest.mark.parametrize(
+    ("changes", "error"),
+    [
+        ({"coordinates": torch.zeros(_COUNT, 3, 2)}, ValueError),
+        ({"coordinates": torch.zeros(_COUNT, _K, 2, dtype=torch.int64)}, TypeError),
+        ({"is_valid": torch.ones(_COUNT, _K)}, TypeError),
+        ({"row_groups": TensorRowGroups(torch.tensor([0, 2, 5]), _COUNT)}, ValueError),
+        ({"row_groups": TensorRowGroups(torch.tensor([0, 2, 2, 4]), 4)}, ValueError),
+        ({"boxes": Boxes2D(torch.zeros(2, 4), Box2DFormat.XYXY)}, ValueError),
+        ({"person_scores": torch.zeros(2)}, ValueError),
+        ({"person_scores": torch.zeros(_COUNT, device="meta")}, ValueError),
+    ],
+)
+def test_invalid_tensors_are_rejected(changes: dict[str, object], error: type[Exception]) -> None:
+    with pytest.raises(error):
+        _tensors(**changes)  # type: ignore[arg-type]

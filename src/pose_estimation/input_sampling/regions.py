@@ -3,7 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import torch
-from geometry.planar import Box2dConverter, Box2DFormat
+from geometry.planar import Box2DFormat, Boxes2D
+from inference_engine import HostUpload, WidestFloat
 
 from .alignment import InputAlignment
 
@@ -84,17 +85,15 @@ class InputRegions:
 
     @classmethod
     def from_boxes(
-        cls, boxes: torch.Tensor, box_format: Box2DFormat, padding: float, input_width: int, input_height: int
+        cls, boxes: Boxes2D[torch.Tensor], padding: float, input_width: int, input_height: int
     ) -> InputRegions:
         """
         Regions around person boxes of any format, as :meth:`around_boxes` computes them.
 
         Parameters
         ----------
-        boxes : torch.Tensor
-            Floating-point boxes of shape (N, 4) in ``box_format``, on any device.
-        box_format : Box2DFormat
-            Layout of the four columns.
+        boxes : Boxes2D[torch.Tensor]
+            Floating-point boxes of shape (N, 4), on any device.
         padding : float
             Factor enlarging each box.
         input_width : int
@@ -112,9 +111,10 @@ class InputRegions:
         ValueError
             If ``boxes`` does not have shape (N, 4) or is not floating point.
         """
-        if boxes.ndim != 2 or boxes.shape[1] != 4 or not boxes.is_floating_point():
-            raise ValueError(f"boxes must be floating point of shape (N, 4). got {boxes.dtype} {tuple(boxes.shape)}")
-        centered: torch.Tensor = Box2dConverter.convert(boxes, box_format, Box2DFormat.UVWH)
+        values: torch.Tensor = boxes.value
+        if values.ndim != 2 or not values.is_floating_point():
+            raise ValueError(f"boxes must be floating point of shape (N, 4). got {values.dtype} {tuple(values.shape)}")
+        centered: torch.Tensor = boxes.to_format(Box2DFormat.UVWH)
         return cls.around_boxes(centered[:, :2], centered[:, 2:], padding, input_width, input_height)
 
     @classmethod
@@ -163,6 +163,28 @@ class InputRegions:
 
     def __len__(self) -> int:
         return int(self.center.shape[0])
+
+    def __getitem__(self, rows: slice) -> InputRegions:
+        return InputRegions(center=self.center[rows], scale=self.scale[rows])
+
+    def to(self, device: torch.device) -> InputRegions:
+        """
+        Move the regions to a device, in the widest floating-point type it computes in.
+
+        Parameters
+        ----------
+        device : torch.device
+            Destination.
+
+        Returns
+        -------
+        InputRegions
+            The regions on ``device``.
+        """
+        dtype: torch.dtype = WidestFloat.of(device)
+        return InputRegions(
+            center=HostUpload.move(self.center, device, dtype), scale=HostUpload.move(self.scale, device, dtype)
+        )
 
     def input_to_image(self, input_width: int, input_height: int, alignment: InputAlignment) -> torch.Tensor:
         """
@@ -280,44 +302,3 @@ class InputRegions:
         """
         values: torch.Tensor = points.to(self.scale.dtype)
         return self.to_image(torch.stack((values[..., 0] / input_width, values[..., 1] / input_height), dim=-1))
-
-    @classmethod
-    def letterbox_uniform(
-        cls,
-        count: int,
-        image_width: int,
-        image_height: int,
-        input_width: int,
-        input_height: int,
-        dtype: torch.dtype,
-        device: torch.device,
-    ) -> InputRegions:
-        """
-        Letterbox regions of ``count`` images of one size, built on the device from Python numbers.
-
-        Parameters
-        ----------
-        count : int
-            Number of images.
-        image_width : int
-            Width of every image.
-        image_height : int
-            Height of every image.
-        input_width : int
-            Model input width in pixels.
-        input_height : int
-            Model input height in pixels.
-        dtype : torch.dtype
-            Floating-point type of the regions.
-        device : torch.device
-            Device of the regions.
-
-        Returns
-        -------
-        InputRegions
-            The regions :meth:`letterbox` computes for these sizes.
-        """
-        sizes: torch.Tensor = torch.empty((count, 2), dtype=dtype, device=device)
-        sizes[:, 0] = float(image_width)
-        sizes[:, 1] = float(image_height)
-        return cls.letterbox(sizes, input_width, input_height)

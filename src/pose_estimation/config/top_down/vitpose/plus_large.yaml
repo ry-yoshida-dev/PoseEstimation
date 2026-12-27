@@ -1,10 +1,11 @@
 top_down:
-  method: vitpose
+  backend: vitpose
   parameters:
     config_path: null
     expert: coco
     heatmap_refinement: dark
     dark_kernel_size: 11
+    input_alignment: unbiased
   weights: vitpose-plus-large
   weights_license: null
   layout: coco_17
@@ -13,7 +14,6 @@ top_down:
   input_height: 256
   cropping:
     padding: 1.25
-    alignment: unbiased
     sampler: torch
   pixels:
     mean: [123.675, 116.28, 103.53]

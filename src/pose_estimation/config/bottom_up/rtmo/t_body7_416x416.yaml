@@ -1,5 +1,5 @@
 bottom_up:
-  method: rtmo
+  backend: rtmo
   parameters:
     score_threshold: 0.1
     fill_value: 114.0

@@ -9,7 +9,7 @@ from model_downloader import DownloadedModel, HubSnapshot, ModelDownloader
 from omegaconf import DictConfig, OmegaConf
 
 from pose_estimation import StandardLayout
-from pose_estimation.models.top_down import TopDownMethod, TopDownSettings
+from pose_estimation.models.top_down import TopDownBackend, TopDownSettings
 from pose_estimation.runtime import ModelRuntime
 from pose_estimation.weights import POSE_WEIGHTS
 
@@ -35,7 +35,7 @@ _RESEARCH: IntendedUse = IntendedUse(
 
 def _rtmpose(weights: str, runtime: RuntimeKind = RuntimeKind.ONNX) -> TopDownSettings:
     return TopDownSettings(
-        method=TopDownMethod.RTMPOSE,
+        backend=TopDownBackend.RTMPOSE,
         runtime=runtime,
         weights=weights,
         layout=StandardLayout.COCO_17,
@@ -52,7 +52,7 @@ def _graph() -> GraphRuntime:
 def test_triton_weights_are_assessed_before_the_server_is_contacted() -> None:
     # RTMW's Cocktail14 includes 300W, whose images may not be used commercially.
     settings: TopDownSettings = TopDownSettings(
-        method=TopDownMethod.RTMW,
+        backend=TopDownBackend.RTMPOSE,
         runtime=RuntimeKind.TRITON,
         weights="rtmw-x-l-cocktail14-256x192",
         layout=StandardLayout.COCO_WHOLEBODY_133,
@@ -104,7 +104,7 @@ def test_local_weights_declare_their_license_in_the_section(tmp_path: Path) -> N
     cfg: object = OmegaConf.create(
         {
             "top_down": {
-                "method": "rtmpose",
+                "backend": "rtmpose",
                 "runtime": "onnx",
                 "weights": str(graph_file),
                 "weights_license": "Apache-2.0",
@@ -131,7 +131,7 @@ def test_local_weights_declare_their_license_in_the_section(tmp_path: Path) -> N
     assert assessment is not None and assessment.permission is Permission.ALLOWED
     # Served by Triton, the same declaration is what the use is assessed against.
     served: TopDownSettings = TopDownSettings(
-        method=TopDownMethod.RTMPOSE,
+        backend=TopDownBackend.RTMPOSE,
         runtime=RuntimeKind.TRITON,
         weights="my-rtmpose",
         weights_license=License.APACHE_2_0,
@@ -148,7 +148,7 @@ def test_local_weights_declare_their_license_in_the_section(tmp_path: Path) -> N
 def test_catalog_weights_take_no_weights_license() -> None:
     with pytest.raises(ValueError, match="weights_license"):
         TopDownSettings(
-            method=TopDownMethod.RTMPOSE,
+            backend=TopDownBackend.RTMPOSE,
             runtime=RuntimeKind.ONNX,
             weights="rtmpose-m-body7-256x192",
             weights_license=License.APACHE_2_0,
@@ -162,7 +162,7 @@ def test_missing_local_weights_and_companions_of_catalog_weights_are_refused(tmp
     with pytest.raises(FileNotFoundError):
         _rtmpose(str(tmp_path / "missing.onnx")).build()
     vitpose: TopDownSettings = TopDownSettings(
-        method=TopDownMethod.VITPOSE,
+        backend=TopDownBackend.VITPOSE,
         parameters={"config_path": str(tmp_path / "config.json")},
         weights="vitpose-base-simple",
         layout=StandardLayout.COCO_17,

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from array_type import FloatArray
-from geometry import Box2DFormat
+from geometry import Boxes2D
 
 
 @dataclass(frozen=True)
@@ -11,14 +11,11 @@ class ImageBoxes:
 
     Attributes
     ----------
-    values : FloatArray
-        Boxes in ``box_format``, shape (N, 4).
-    box_format : Box2DFormat
-        Format the file states.
+    boxes : Boxes2D[FloatArray]
+        Boxes in the format the file states, shape (N, 4).
     scores : FloatArray
         Detection score of each box, NaN where the file has none, shape (N,).
     """
 
-    values: FloatArray
-    box_format: Box2DFormat
+    boxes: Boxes2D[FloatArray]
     scores: FloatArray
