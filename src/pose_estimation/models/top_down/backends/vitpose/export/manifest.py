@@ -3,36 +3,25 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 
-from ......runtime import PoseExportManifest
+from .....export_manifest import PoseExportManifest
 from ..expert import VitPoseExpert
 
 
 @dataclass(frozen=True, kw_only=True)
 class VitPoseExportManifest(PoseExportManifest):
     """
-    What ``VitPoseExporter`` records next to an exported graph, from which ``TopDownSettings`` load it.
+    What ``VitPoseExporter`` records next to an exported model, from which ``TopDownLoader`` loads it.
 
     Attributes
     ----------
-    runtime : RuntimeKind
-        ``ONNX`` when the graph is a file of the directory, ``TRITON`` when it is served by Triton.
-    source_weights : str
-        ``weights`` of the settings the graph was exported from.
-    graph : str
-        The graph: its file name in the directory, or its Triton model name.
     expert : VitPoseExpert
-        Expert of a ViTPose++ checkpoint the graph runs, which is fixed in it.
+        Expert of a ViTPose++ checkpoint the model runs, which is fixed in it.
     keypoint_count : int
-        Number of keypoints the graph predicts.
+        Number of keypoints the model predicts.
     input_width : int
-        Width of the crops the graph takes, in pixels.
+        Width of the crops the model takes, in pixels.
     input_height : int
-        Height of the crops the graph takes, in pixels.
-
-    Raises
-    ------
-    ValueError
-        If ``runtime`` is ``PYTORCH`` or the graph name is blank.
+        Height of the crops the model takes, in pixels.
     """
 
     MANIFEST_FILE: ClassVar[str] = "vitpose_export.json"

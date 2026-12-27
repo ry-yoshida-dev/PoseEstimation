@@ -26,19 +26,12 @@ class VitPoseDarkRefinement:
     ----------
     kernel_size : int
         Odd size of the smoothing kernel in heatmap pixels, 11 for heatmaps trained with sigma 2.
-
-    Raises
-    ------
-    ValueError
-        If ``kernel_size`` is not a positive odd integer.
     """
 
     CLIP_MIN: ClassVar[float] = 0.001
     CLIP_MAX: ClassVar[float] = 50.0
 
-    def __init__(self, kernel_size: int = 11) -> None:
-        if kernel_size <= 0 or kernel_size % 2 == 0:
-            raise ValueError(f"kernel_size must be a positive odd integer. got {kernel_size}")
+    def __init__(self, kernel_size: int) -> None:
         self.kernel_size: int = kernel_size
         # Sigma 0 lets OpenCV derive it from the size, as the reference does.
         weights: tuple[float, ...] = tuple(

@@ -9,7 +9,9 @@ from array_type import FloatArray, IndexArray, UInt8Array
 from dictconfig_handler import DictConfigHandler
 from geometry import Box2DFormat, Boxes2D
 from image_container import ImageBatch
-from inference_engine import Device, Precision, TensorRowGroups, TorchGraphRuntime, TorchRuntime
+from inference_engine import Device, Precision, RuntimeSettings, TensorRowGroups, TorchModelRuntime, TorchRuntime
+from license_kit import UNDECLARED_LICENSE
+from model_downloader import WeightsSettings
 from omegaconf import DictConfig, OmegaConf
 from PIL import Image
 from test_bottom_up_estimator import BrightestPixelRtmo
@@ -20,23 +22,23 @@ from pose_estimation import (
     COCO_WHOLEBODY_133,
     BodyPart,
     CocoKeypoint,
-    CropSettings,
     ImageCoordinateSpace,
     KeypointLayout,
     PoseBatch,
     PoseResult,
     PoseSelection,
+    RtmPoseParameters,
     Side,
     StandardLayout,
+    TopDownBackend,
     WholeBodyKeypoint,
 )
-from pose_estimation.input_sampling import PixelNormalization
 from pose_estimation.models.bottom_up import BottomUpSettings, RtmoPoseEstimator
-from pose_estimation.models.lifting import LifterSettings, MotionBertLifter
+from pose_estimation.models.lifting import LifterSettings, MotionBertLifter, MotionBertParameters
 from pose_estimation.models.top_down import TopDownPoseEstimator, TopDownSettings
 from pose_estimation.models.top_down.backends.rtmpose.keypoint_decoder import RtmPoseKeypointDecoder
 from pose_estimation.presets import BOTTOM_UP_PRESETS, LIFTER_PRESETS, TOP_DOWN_PRESETS
-from pose_estimation.result.tensor import PoseTensors
+from pose_estimation.results.tensors import PoseTensors
 
 type ImagePoses = PoseBatch[ImageCoordinateSpace]
 
@@ -57,7 +59,7 @@ _WHOLE_BODY_CASES: list[tuple[tuple[str, ...], list[int]]] = [
 
 class DistinctSimcc(torch.nn.Module):
     """
-    Stand-in for an RTMW graph: every keypoint of every crop peaks at a bin and a score of its own.
+    Stand-in for an RTMW model: every keypoint of every crop peaks at a bin and a score of its own.
     """
 
     def forward(self, input: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:  # noqa: A002 - ONNX input name
@@ -83,19 +85,23 @@ def _restricted(layout: KeypointLayout, *names: str) -> KeypointLayout:
     return layout.restricted_to(BodyPart.from_names(names))
 
 
-def _top_down(layout: KeypointLayout, device: Device, is_flip_test: bool) -> TopDownPoseEstimator:
-    return TopDownPoseEstimator(
-        graph=TorchGraphRuntime(
-            DistinctSimcc(), TorchRuntime(device, Precision.FLOAT32), ("input",), ("simcc_x", "simcc_y")
-        ),
-        decoder=RtmPoseKeypointDecoder(_WIDTH, _HEIGHT),
-        layout=layout,
+def _top_down(body_parts: tuple[str, ...], device: Device, is_flip_test: bool) -> TopDownPoseEstimator:
+    settings: TopDownSettings = TopDownSettings(
+        backend=TopDownBackend.RTMPOSE,
+        weights=WeightsSettings(name="stand-in"),
+        layout=StandardLayout.COCO_WHOLEBODY_133,
+        body_parts=body_parts,
         input_width=_WIDTH,
         input_height=_HEIGHT,
-        normalization=PixelNormalization(),
-        cropping=CropSettings(),
         is_flip_test=is_flip_test,
-        max_batch_size=64,
+        execution=RuntimeSettings(batch_size=64),
+    )
+    runtime: TorchRuntime = TorchRuntime(device, Precision.FLOAT32)
+    return TopDownPoseEstimator(
+        settings=settings,
+        model=TorchModelRuntime(DistinctSimcc(), runtime, ("input",), ("simcc_x", "simcc_y")),
+        decoder=RtmPoseKeypointDecoder(_WIDTH, _HEIGHT, RtmPoseParameters()),
+        license=UNDECLARED_LICENSE,
     )
 
 
@@ -181,12 +187,12 @@ def test_top_down_results_are_the_parts_of_the_whole_result(
     corners: FloatArray = np.asarray([[5.0, 5.0, 45.0, 70.0], [40.0, 10.0, 90.0, 75.0]])
     boxes: Boxes2D[FloatArray] = Boxes2D(corners, Box2DFormat.XYXY)
     scores: FloatArray = np.asarray([0.9, 0.4])
-    whole: TopDownPoseEstimator = _top_down(COCO_WHOLEBODY_133, device, is_flip_test)
-    narrowed: TopDownPoseEstimator = _top_down(_restricted(COCO_WHOLEBODY_133, *names), device, is_flip_test)
+    whole: TopDownPoseEstimator = _top_down((), device, is_flip_test)
+    narrowed: TopDownPoseEstimator = _top_down(names, device, is_flip_test)
     full: ImagePoses = whole.estimate_boxes(images, boxes, box_scores=scores)
     assert full.is_valid.any() and not full.is_valid.all()
     poses: ImagePoses = narrowed.estimate_boxes(images, boxes, box_scores=scores)
-    assert poses.layout is narrowed.layout
+    assert poses.layout is narrowed.layout is _restricted(COCO_WHOLEBODY_133, *names)
     _assert_narrowed(full, poses, indices)
     assert poses[0].select_keypoints(BodyPart(names[0])).scores.shape[0] == 2
     frames: torch.Tensor = torch.from_numpy(pixels).permute(2, 0, 1)[None].to(narrowed.device)
@@ -203,24 +209,21 @@ def test_top_down_results_are_the_parts_of_the_whole_result(
 
 @pytest.mark.parametrize("device", _devices())
 def test_bottom_up_results_are_the_parts_of_the_whole_result(device: Device) -> None:
-    def build(layout: KeypointLayout) -> RtmoPoseEstimator:
-        graph: TorchGraphRuntime = TorchGraphRuntime(
-            _SpreadRtmo(), TorchRuntime(device, Precision.FLOAT32), ("input",), ("dets", "keypoints")
-        )
+    def build(body_parts: tuple[str, ...]) -> RtmoPoseEstimator:
         return RtmoPoseEstimator(
-            graph=graph,
-            layout=layout,
-            input_width=160,
-            input_height=160,
-            normalization=PixelNormalization(),
-            nms_score_threshold=0.05,
+            settings=BottomUpSettings(
+                weights=WeightsSettings(name="stand-in"), body_parts=body_parts, input_width=160, input_height=160
+            ),
+            model=TorchModelRuntime(
+                _SpreadRtmo(), TorchRuntime(device, Precision.FLOAT32), ("input",), ("dets", "keypoints")
+            ),
+            license=UNDECLARED_LICENSE,
         )
 
     pixels: UInt8Array = np.random.default_rng(1).integers(0, 256, (120, 200, 3), dtype=np.uint8)
-    layout: KeypointLayout = _restricted(COCO_17, "right_leg", "left_arm")
     images: list[Image.Image] = [Image.fromarray(pixels)]
-    whole: ImagePoses = build(COCO_17).estimate_images(images)
-    narrowed: ImagePoses = build(layout).estimate_images(images)
+    whole: ImagePoses = build(()).estimate_images(images)
+    narrowed: ImagePoses = build(("right_leg", "left_arm")).estimate_images(images)
     assert len(whole) == 1
     assert len(np.unique(whole.coordinates[0], axis=0)) == COCO_17.size
     _assert_narrowed(whole, narrowed, [5, 7, 9, 12, 14, 16])
@@ -238,11 +241,18 @@ class _DistinctLifter(torch.nn.Module):
         return motion * 1.5 + torch.arange(17.0, device=motion.device)[None, None, :, None] * 0.01
 
 
-def _lifter(layout: KeypointLayout) -> MotionBertLifter:
-    graph: TorchGraphRuntime = TorchGraphRuntime(
-        _DistinctLifter(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("motion",), ("pose3d",)
+def _lifter(*body_parts: str) -> MotionBertLifter:
+    return MotionBertLifter(
+        settings=LifterSettings(
+            weights=WeightsSettings(name="stand-in"),
+            body_parts=body_parts,
+            parameters=MotionBertParameters(clip_length=4),
+        ),
+        model=TorchModelRuntime(
+            _DistinctLifter(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("motion",), ("pose3d",)
+        ),
+        license=UNDECLARED_LICENSE,
     )
-    return MotionBertLifter(graph=graph, layout=layout, clip_length=4)
 
 
 def test_the_lifter_takes_every_keypoint_and_returns_the_parts() -> None:
@@ -259,8 +269,8 @@ def test_the_lifter_takes_every_keypoint_and_returns_the_parts() -> None:
     )
     full: KeypointLayout = StandardLayout.HUMAN36M_17.layout
     layout: KeypointLayout = _restricted(full, "legs")
-    whole = _lifter(full).lift(frames)
-    narrowed = _lifter(layout).lift(frames)
+    whole = _lifter().lift(frames)
+    narrowed = _lifter("legs").lift(frames)
     assert narrowed.layout is layout
     np.testing.assert_array_equal(narrowed.coordinates, whole.select_keypoints(BodyPart.LEGS).coordinates)
     np.testing.assert_array_equal(narrowed.scores, whole.select_keypoints(BodyPart.LEGS).scores)
@@ -269,7 +279,7 @@ def test_the_lifter_takes_every_keypoint_and_returns_the_parts() -> None:
         frames, layout=layout, coordinates=legs.coordinates, scores=legs.scores, is_valid=legs.is_valid
     )
     with pytest.raises(ValueError, match="lifting needs every keypoint"):
-        _lifter(layout).lift(input_legs)
+        _lifter("legs").lift(input_legs)
 
 
 def test_an_override_names_the_parts_of_every_estimator() -> None:

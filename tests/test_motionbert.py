@@ -2,18 +2,18 @@ from pathlib import Path
 
 import pytest
 import torch
-from model_downloader import DownloadedModel
+from model_downloader import ModelDownloader, WeightsSettings
 from motionbert_reference import MotionBertReference
 
-from pose_estimation.models.lifting.backends.motionbert import MotionBertArchitecture, MotionBertParameters
-from pose_estimation.models.lifting.backends.motionbert.network import DSTformer
+from pose_estimation.models.lifting import LifterLoader, LifterSettings, MotionBertArchitecture, MotionBertParameters
+from pose_estimation.models.lifting.network import DSTformer
 
 _SHAPE: dict[str, int] = {"dim_feat": 16, "dim_rep": 24, "depth": 2, "num_heads": 2, "max_length": 27}
 
 
 def _pair(mlp_ratio: float) -> tuple[DSTformer, torch.nn.Module]:
     reference: torch.nn.Module = MotionBertReference.dstformer(mlp_ratio=mlp_ratio, **_SHAPE)
-    port: DSTformer = DSTformer(mlp_ratio=mlp_ratio, **_SHAPE)
+    port: DSTformer = DSTformer(MotionBertArchitecture(mlp_ratio=mlp_ratio, **_SHAPE))
     port.load_state_dict(reference.state_dict(), strict=True)
     return port.eval(), reference
 
@@ -49,8 +49,8 @@ def _load(path: Path) -> DSTformer:
         ),
         clip_length=27,
     )
-    return parameters.load_network(
-        DownloadedModel(path=path, companion_paths=(), directory=path.parent, weights=None, assessment=None)
+    return LifterLoader.load_network(
+        LifterSettings(weights=WeightsSettings(name=str(path)), parameters=parameters), ModelDownloader()
     )
 
 

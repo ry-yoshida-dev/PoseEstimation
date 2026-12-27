@@ -1,5 +1,4 @@
 lifter:
-  backend: motionbert
   parameters:
     architecture:
       dim_feat: 512
@@ -12,32 +11,36 @@ lifter:
     is_flip_test: true
     is_root_relative: true
     clip_length: 243
-  weights: motionbert-h36m
-  weights_license: null
-  max_batch_size: 32
+  weights:
+    name: motionbert-h36m
+    license: null
+    revision: null
+    is_pickle_allowed: false
   body_parts: []
-  device: auto
-  precision: float32
-  runtime: pytorch
-  onnx_runtime:
-    accelerator: auto
-    tensorrt:
-      is_fp16_enabled: false
-      is_bf16_enabled: false
-      engine_cache_directory: null
-      timing_cache_directory: null
-      max_workspace_bytes: null
-      builder_optimization_level: 3
-    cuda:
-      memory_limit_bytes: null
-      arena_extend_strategy: next_power_of_two
-      convolution_algorithm_search: exhaustive
-      is_tf32_enabled: true
-    coreml:
-      compute_units: all
-      model_format: ml_program
-      specialization_strategy: default
-      is_low_precision_gpu_accumulation_allowed: false
-      model_cache_directory: null
-  triton_url: localhost:8000
-  triton_protocol: http
+  execution:
+    device: auto
+    precision: float32
+    batch_size: 32
+    runtime: pytorch
+    onnx_runtime:
+      accelerator: auto
+      tensorrt:
+        is_fp16_enabled: false
+        is_bf16_enabled: false
+        engine_cache_directory: null
+        timing_cache_directory: null
+        max_workspace_bytes: null
+        builder_optimization_level: 3
+      cuda:
+        memory_limit_bytes: null
+        arena_extend_strategy: next_power_of_two
+        convolution_algorithm_search: exhaustive
+        is_tf32_enabled: true
+      coreml:
+        compute_units: all
+        model_format: ml_program
+        specialization_strategy: default
+        is_low_precision_gpu_accumulation_allowed: false
+        model_cache_directory: null
+    triton_url: localhost:8000
+    triton_protocol: http

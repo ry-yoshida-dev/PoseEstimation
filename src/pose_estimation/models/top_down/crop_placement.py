@@ -10,7 +10,7 @@ from geometry.planar import Box2DFormat, Boxes2D
 from inference_engine import HostUpload, TensorRowGroups
 
 from ...coordinates import ImageCoordinateSpace
-from ...result.tensor import PoseTensors
+from ...results.tensors import PoseTensors
 
 
 @dataclass(frozen=True, eq=False)

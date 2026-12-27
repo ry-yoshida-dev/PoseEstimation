@@ -13,8 +13,8 @@ from test_top_down_estimator import make_estimator as top_down_estimator
 
 from pose_estimation import COCO_17
 from pose_estimation.cli import EstimateCommand
-from pose_estimation.models.bottom_up import BottomUpSettings, RtmoPoseEstimator
-from pose_estimation.models.top_down import TopDownPoseEstimator, TopDownSettings
+from pose_estimation.models.bottom_up import BottomUpLoader, BottomUpSettings, RtmoPoseEstimator
+from pose_estimation.models.top_down import TopDownLoader, TopDownPoseEstimator, TopDownSettings
 
 _DOWNLOADERS: list[ModelDownloader | None] = []
 
@@ -73,7 +73,7 @@ def test_presets_are_listed() -> None:
 
 
 def test_top_down_estimation_writes_poses_and_drawings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(TopDownSettings, "build", _top_down)
+    monkeypatch.setattr(TopDownLoader, "load", _top_down)
     images: Path = _scene(tmp_path)
     output: io.StringIO = io.StringIO()
     EstimateCommand.run(
@@ -109,7 +109,7 @@ def test_top_down_estimation_writes_poses_and_drawings(tmp_path: Path, monkeypat
 
 
 def test_unreadable_files_are_reported_and_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(BottomUpSettings, "build", _bottom_up)
+    monkeypatch.setattr(BottomUpLoader, "load", _bottom_up)
     images: Path = _scene(tmp_path)
     (images / "broken.jpg").write_bytes(b"no image")
     # A 16-bit depth map: its gray levels cannot be brought down to 8 bits without knowing their range.
@@ -127,10 +127,10 @@ def test_unreadable_files_are_reported_and_skipped(tmp_path: Path, monkeypatch: 
 
 
 def test_body_parts_narrow_the_written_keypoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def build(settings: TopDownSettings, model_downloader: ModelDownloader | None = None) -> TopDownPoseEstimator:
-        return top_down_estimator(layout=settings.output_layout)
+    def load(settings: TopDownSettings, model_downloader: ModelDownloader | None = None) -> TopDownPoseEstimator:
+        return top_down_estimator(body_parts=settings.body_parts)
 
-    monkeypatch.setattr(TopDownSettings, "build", build)
+    monkeypatch.setattr(TopDownLoader, "load", load)
     images: Path = _scene(tmp_path)
     arguments: list[str] = [str(images), "--preset", "top_down/rtmpose/m_body7_256x192"]
     arguments += ["--boxes-directory", str(tmp_path / "boxes"), "--output-directory", str(tmp_path / "poses")]
@@ -146,7 +146,7 @@ def test_body_parts_narrow_the_written_keypoints(tmp_path: Path, monkeypatch: py
 
 
 def test_bottom_up_estimation_needs_no_boxes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(BottomUpSettings, "build", _bottom_up)
+    monkeypatch.setattr(BottomUpLoader, "load", _bottom_up)
     images: Path = _scene(tmp_path)
     EstimateCommand.run(
         [
@@ -171,11 +171,12 @@ def test_bottom_up_estimation_needs_no_boxes(tmp_path: Path, monkeypatch: pytest
 
 
 def test_config_files_choose_the_estimator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(BottomUpSettings, "build", _bottom_up)
+    monkeypatch.setattr(BottomUpLoader, "load", _bottom_up)
     images: Path = _scene(tmp_path)
     config: Path = tmp_path / "pose.yaml"
     config.write_text(
-        "bottom_up:\n  weights: rtmo-s-body7-640x640\n  runtime: onnx\nvisualizer:\n  style:\n    is_box_drawn: true\n",
+        "bottom_up:\n  weights: {name: rtmo-s-body7-640x640}\n  execution: {runtime: onnx}\n"
+        + "visualizer:\n  style:\n    is_box_drawn: true\n",
         encoding="utf-8",
     )
     EstimateCommand.run(

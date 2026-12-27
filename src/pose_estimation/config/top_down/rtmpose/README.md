@@ -2,7 +2,7 @@
 
 ## Overview
 
-RTMPose ONNX graphs (ONNX Runtime), SimCC with split ratio 2: Body7 COCO-17, Body7 Halpe-26 and Hand5 hand-21, and the whole-body (COCO-WholeBody 133) checkpoints of RTMW (`rtmw_*`), trained on Cocktail14, and DWPose (`dwpose_*`), distilled on UBody and COCO-WholeBody. Each file holds a `top_down` section with `backend: rtmpose`.
+RTMPose ONNX models (ONNX Runtime), SimCC with split ratio 2: Body7 COCO-17, Body7 Halpe-26 and Hand5 hand-21, and the whole-body (COCO-WholeBody 133) checkpoints of RTMW (`rtmw_*`), trained on Cocktail14, and DWPose (`dwpose_*`), distilled on UBody and COCO-WholeBody. Each file holds a `top_down` section with `backend: rtmpose`.
 
 ## Components
 

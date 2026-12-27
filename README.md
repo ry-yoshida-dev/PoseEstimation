@@ -25,7 +25,7 @@ Left and right are always the subject's own, as in COCO, including the face land
 left-right flip pairs are derived from the keypoint names (`left_*` mirrors `right_*`), never written as separate
 tables. See [keypoints/](src/pose_estimation/keypoints/README.md) for adding a layout,
 [conversion/](src/pose_estimation/conversion/README.md) for the layout conversions,
-[result/](src/pose_estimation/result/README.md) for the pose containers,
+[results/](src/pose_estimation/results/README.md) for the pose containers,
 [coordinates/](src/pose_estimation/coordinates/README.md) for what their coordinates mean, and
 [visualization/](src/pose_estimation/visualization/README.md) for drawing.
 
@@ -125,10 +125,10 @@ poses_3d = PoseResult.create(HUMAN36M_17, space, joints)
 Every checkpoint is pinned by SHA-256 in [weights/](src/pose_estimation/weights/README.md) and has a preset in
 [config/](src/pose_estimation/config/README.md); its `model_downloader.ModelWeights` declares the weights license
 and the training datasets whose terms join it, and the `license_kit.UsePolicy` of a `ModelDownloader` is checked
-before anything is downloaded. Local weights, named by path, are checked against the `weights_license` of their
-section (an SPDX identifier of `license_kit.License`, e.g. `weights_license: Apache-2.0`), or as undeclared when it
-is `null`: a use that needs any permission is then refused unless the policy accepts unspecified uses. Catalog
-weights declare their own licensing, so `weights_license` stays `null` for them. Not included yet: Sapiens and Sapiens2 (Goliath-308 layout, custom license),
+before anything is downloaded. Local weights, with their path as `weights.name`, have the `weights.license` of their
+section (an SPDX identifier of `license_kit.License`, e.g. `Apache-2.0`), or are undeclared when it is `null`: a use that
+needs any permission is then refused unless the policy accepts unspecified uses. Catalog weights declare their own, so
+`weights.license` stays `null` for them. Not included yet: Sapiens and Sapiens2 (Goliath-308 layout, custom license),
 DETRPose and RF-DETR keypoints, HRNet, YOLO-pose (AGPL-3.0), VideoPose3D and mesh recovery.
 
 Top-down estimators take persons in two ways, each in a NumPy and a tensor form, and batch every person of every
@@ -138,9 +138,9 @@ image into chunked model calls:
 from array_utility import RowGroups
 from geometry import Box2DFormat, Boxes2D
 
-from pose_estimation import TOP_DOWN_PRESETS
+from pose_estimation import TOP_DOWN_PRESETS, TopDownLoader
 
-estimator = TOP_DOWN_PRESETS.load("top_down/rtmpose/m_body7_256x192").build()
+estimator = TopDownLoader.load(TOP_DOWN_PRESETS.load("top_down/rtmpose/m_body7_256x192"))
 # Whole images and the person boxes of all of them, in any format; the row groups say which boxes each image has.
 row_groups = RowGroups.from_counts(np.array([3, 0, 5]))
 poses = estimator.estimate_boxes(images, Boxes2D(boxes_xywh, Box2DFormat.XYWH), row_groups)
@@ -160,25 +160,28 @@ poses, embeddings = poses.select(rows), embeddings[rows]  # images without a kep
 
 ### Export to ONNX Runtime and Triton
 
-RTMPose, RTMW, DWPose and RTMO are published as ONNX graphs. Export a ViTPose or MotionBERT checkpoint once, then run it
-with `runtime: onnx` and the export directory as `weights`; every other setting stays as it was:
+RTMPose, RTMW, DWPose and RTMO are published as ONNX models. Export a ViTPose or MotionBERT checkpoint once, then run it
+with `execution.runtime: onnx` and the export directory as `weights.name`; every other setting stays as it was:
 
 ```python
 from dataclasses import replace
 from pathlib import Path
 
-from pose_estimation import TOP_DOWN_PRESETS, RuntimeKind
-from pose_estimation.models.top_down.backends.vitpose.export import VitPoseExporter
+from inference_engine import RuntimeKind
+from model_downloader import WeightsSettings
+
+from pose_estimation import TOP_DOWN_PRESETS, TopDownLoader, VitPoseExporter
 
 settings = TOP_DOWN_PRESETS.load("top_down/vitpose/plus_base")
 VitPoseExporter().export(settings, Path("exports/vitpose_plus_base"))
-estimator = replace(settings, weights="exports/vitpose_plus_base", runtime=RuntimeKind.ONNX).build()
+weights = WeightsSettings(name="exports/vitpose_plus_base")
+execution = replace(settings.execution, runtime=RuntimeKind.ONNX)
+estimator = TopDownLoader.load(replace(settings, weights=weights, execution=execution))
 ```
 
-`GraphExportSettings(runtime=RuntimeKind.TRITON)` of InferenceEngine as the third argument writes a Triton model
-repository instead, loaded with `runtime: triton`. `MotionBertExporter` in
-`pose_estimation.models.lifting.backends.motionbert.export` does the same for the lifter. The use of an export is
-checked against the licensing of the weights it was made from.
+`OnnxExportSettings(runtime=RuntimeKind.TRITON)` of InferenceEngine as the third argument writes a Triton model
+repository instead, loaded with `runtime: triton`. `MotionBertExporter` does the same for the lifter, whose exports
+`LifterLoader` loads. The use of an export is checked against the licensing of the weights it was made from.
 
 ### Body parts
 
@@ -225,7 +228,7 @@ them is `[torso, arms, legs, feet]`.
 ### Tensors on the device
 
 On a GPU, keep images, boxes and results on the device. The tensor entry points of the top-down estimators never make
-the host wait for the device, except where the graph runtime itself does (ONNX Runtime and Triton return their outputs
+the host wait for the device, except where the model runtime itself does (ONNX Runtime and Triton return their outputs
 after the run); RTMO waits once, for the number of persons it keeps:
 
 ```python
@@ -242,39 +245,40 @@ RTMO finds the persons itself and returns box, score and pose of each on one row
 Human3.6M poses of a video, a batch whose images are its frames:
 
 ```python
-from pose_estimation import BOTTOM_UP_PRESETS, LIFTER_PRESETS, PoseBatch
+from pose_estimation import BOTTOM_UP_PRESETS, LIFTER_PRESETS, BottomUpLoader, LifterLoader, PoseBatch
 
-people = BOTTOM_UP_PRESETS.load("bottom_up/rtmo/m_body7_640x640").build().estimate_images(images)
+people = BottomUpLoader.load(BOTTOM_UP_PRESETS.load("bottom_up/rtmo/m_body7_640x640")).estimate_images(images)
 frames = PoseBatch.from_results(tracked_results)  # one PoseResult with track_ids per frame
-lifted = LIFTER_PRESETS.load("lifting/motionbert/h36m").build().lift(frames)
+lifted = LifterLoader.load(LIFTER_PRESETS.load("lifting/motionbert/h36m")).lift(frames)
 ```
 
-Every `build` takes the `ModelDownloader` that fetches, verifies and checks the weights; without one, weights are
+Every loader takes the `ModelDownloader` that fetches, verifies and checks the weights; without one, weights are
 downloaded with the default Hub settings and no use is checked:
 
 ```python
 from dataclasses import replace
 
 from hugging_face_account import HubSettings
-from license_kit import IntendedUse, UsePolicy
+from license_kit import IntendedUse, UseAssessment, UsePolicy
 from model_downloader import ModelDownloader
 
+use = IntendedUse(is_commercial=True, ...)
 downloader = ModelDownloader(
     hub_settings=HubSettings(cache_directory="/data/hub", is_offline=True),
-    use_policy=UsePolicy(intended_use=IntendedUse(is_commercial=True, ...)),
+    use_policy=UsePolicy(intended_use=use),
 )
-estimator = TOP_DOWN_PRESETS.load("top_down/rtmpose/m_body7_256x192").build(downloader)
-estimator.use_assessment  # what the use requires, such as attribution
+estimator = TopDownLoader.load(TOP_DOWN_PRESETS.load("top_down/rtmpose/m_body7_256x192"), downloader)
+UseAssessment.of(estimator.license, use)  # what the use requires, such as attribution
 ```
 
 Build everything from one Hydra or YAML config, with optional `model_downloader`, `use_policy` and `visualizer`
 sections; every estimator loads its weights with the one downloader of the config:
 
 ```python
-from pose_estimation import PoseConfig
+from pose_estimation import PoseConfig, TopDownLoader
 
 config = PoseConfig.from_config(cfg)  # top_down / bottom_up / lifter, model_downloader, use_policy, visualizer
-estimator = config.top_down.build(config.model_downloader)
+estimator = TopDownLoader.load(config.top_down, config.model_downloader)
 visualizer = config.build_visualizer()
 ```
 
@@ -290,10 +294,10 @@ use_policy:
   is_unspecified_accepted: false
 ```
 
-Each section names its `backend` and holds only that backend's `parameters`, which are built into the backend's
-parameter dataclass and validated when the settings are made; omitted parameters take their defaults. The runtime
-fields of InferenceEngine's `RuntimeSettings` (`device`, `precision`, `runtime`, `onnx_runtime`, `triton_url`,
-`triton_protocol`) sit beside them in the section. `onnx_runtime.accelerator` chooses the hardware ONNX Runtime runs
+The `parameters` of a section are those of its model only, checked when the settings are made; omitted ones take their
+defaults. A `top_down` section names the model as its `backend`, `vitpose` or `rtmpose`. `execution` holds the
+`RuntimeSettings` of InferenceEngine: `device`, `precision`, `batch_size` (16 when omitted), `runtime`, `onnx_runtime`,
+`triton_url` and `triton_protocol`. `onnx_runtime.accelerator` chooses the hardware ONNX Runtime runs
 on (`auto`, `tensorrt`, `cuda`, `coreml` or `cpu`), with the TensorRT, CUDA and Core ML options below it; the presets
 write every option at its default:
 
@@ -304,15 +308,20 @@ top_down:
     simcc_split_ratio: 2.0
     simcc_score_rule: minimum
     input_alignment: standard
-  weights: rtmpose-m-body7-256x192
-  weights_license: null  # License of local weights only, e.g. Apache-2.0
+  weights:
+    name: rtmpose-m-body7-256x192
+    license: null  # Of local weights only, e.g. Apache-2.0
+    revision: null
+    is_pickle_allowed: false
   layout: coco_17
   body_parts: []  # Every keypoint, or names such as [right_arm, head]
-  # input size, cropping, pixels, is_flip_test, max_batch_size, ...
-  runtime: onnx
-  onnx_runtime:
-    accelerator: auto
-    tensorrt: {is_fp16_enabled: false, ...}
+  # input size, cropping, pixels, is_flip_test, ...
+  execution:
+    batch_size: 64
+    runtime: onnx
+    onnx_runtime:
+      accelerator: auto
+      tensorrt: {is_fp16_enabled: false, ...}
 ```
 
 With `pkg://pose_estimation` on Hydra's search path and `config@_global_` in the defaults list
@@ -320,7 +329,7 @@ With `pkg://pose_estimation` on Hydra's search path and `config@_global_` in the
 
 ```bash
 python app.py config@_global_=top_down/rtmpose/m_body7_256x192 \
-    top_down.parameters.simcc_score_rule=mean top_down.onnx_runtime.accelerator=tensorrt \
-    top_down.onnx_runtime.tensorrt.is_fp16_enabled=true
+    top_down.parameters.simcc_score_rule=mean top_down.execution.onnx_runtime.accelerator=tensorrt \
+    top_down.execution.onnx_runtime.tensorrt.is_fp16_enabled=true
 pose-estimate --preset top_down/rtmpose/m_body7_256x192 --boxes-directory boxes --output-directory poses images/
 ```

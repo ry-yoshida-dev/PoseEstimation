@@ -5,11 +5,10 @@ from typing import ClassVar
 
 import torch
 
-from .....input_sampling import InputAlignment
 from ...crop_keypoints import CropKeypoints
 from ..keypoint_decoder import KeypointDecoder
 from .dark_refinement import VitPoseDarkRefinement
-from .heatmap_refinement import VitPoseHeatmapRefinement
+from .parameters import VitPoseParameters
 
 
 class VitPoseKeypointDecoder(KeypointDecoder):
@@ -17,49 +16,28 @@ class VitPoseKeypointDecoder(KeypointDecoder):
     Turns ViTPose's heatmaps, one per keypoint, into keypoint coordinates and confidences.
 
     The maximum of each heatmap (mmpose ``get_heatmap_maximum``, transformers ``get_keypoint_predictions``) is refined
-    by ``refinement`` and mapped to the crop as ``x / (W_heatmap - 1)``, the unbiased mapping of mmpose's
-    ``UDPHeatmap.decode`` and transformers' ``transform_preds``.
+    by ``VitPoseDarkRefinement``, unless turned off, and mapped to the crop as ``x / (W_heatmap - 1)``, the unbiased
+    mapping of mmpose's ``UDPHeatmap.decode`` and transformers' ``transform_preds``.
 
     Parameters
     ----------
-    refinement : VitPoseHeatmapRefinement
-        Whether keypoints are located between heatmap pixels.
-    kernel_size : int
-        Odd size of the kernel DARK smooths heatmaps with, 11 for ViTPose (``modulate_kernel=11``).
-    input_alignment : InputAlignment
-        How input pixels align with the crop region: ``UNBIASED``, as ViTPose is trained.
-
-    Raises
-    ------
-    ValueError
-        If ``kernel_size`` is not a positive odd integer.
+    parameters : VitPoseParameters
+        Kernel size of the refinement and the input alignment.
     """
 
     OUTPUT_NAME: ClassVar[str] = "heatmaps"
-    """Name ``VitPoseParameters.open_graph`` gives the only output of the model."""
+    """Name of the only output of the model, exported or run by PyTorch."""
 
-    def __init__(
-        self,
-        refinement: VitPoseHeatmapRefinement = VitPoseHeatmapRefinement.DARK,
-        kernel_size: int = 11,
-        input_alignment: InputAlignment = InputAlignment.UNBIASED,
-    ) -> None:
-        if kernel_size <= 0 or kernel_size % 2 == 0:
-            raise ValueError(f"kernel_size must be a positive odd integer. got {kernel_size}")
-        self.refinement: VitPoseHeatmapRefinement = refinement
-        self.kernel_size: int = kernel_size
-        self._input_alignment: InputAlignment = input_alignment
-        self._dark: VitPoseDarkRefinement | None = None
-        match refinement:
-            case VitPoseHeatmapRefinement.NONE:
-                pass
-            case VitPoseHeatmapRefinement.DARK:
-                self._dark = VitPoseDarkRefinement(kernel_size)
+    def __init__(self, parameters: VitPoseParameters) -> None:
+        super().__init__(parameters.input_alignment)
+        self._dark: VitPoseDarkRefinement | None = (
+            None if parameters.dark_kernel_size is None else VitPoseDarkRefinement(parameters.dark_kernel_size)
+        )
 
     @property
     def output_names(self) -> tuple[str, ...]:
         """
-        Names of the graph outputs the decoder reads.
+        Names of the model outputs the decoder reads.
 
         Returns
         -------
@@ -67,18 +45,6 @@ class VitPoseKeypointDecoder(KeypointDecoder):
             Output names, in the order the decoder reads them.
         """
         return (self.OUTPUT_NAME,)
-
-    @property
-    def input_alignment(self) -> InputAlignment:
-        """
-        How input pixels align with the crop region.
-
-        Returns
-        -------
-        InputAlignment
-            The alignment given at construction.
-        """
-        return self._input_alignment
 
     def unflip(self, outputs: Mapping[str, torch.Tensor], flip_indices: torch.Tensor) -> dict[str, torch.Tensor]:
         """

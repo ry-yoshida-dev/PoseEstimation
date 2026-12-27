@@ -10,7 +10,7 @@ from array_utility import ReadOnlyArray
 
 from ..coordinates import CoordinateSpace
 from ..keypoints import KeypointLayout
-from ..result import PoseRows
+from ..results import PoseRows
 from .derived_keypoint import DerivedKeypoint
 
 

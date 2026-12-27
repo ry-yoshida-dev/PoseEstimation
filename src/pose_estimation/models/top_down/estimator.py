@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 import torch
@@ -8,21 +10,20 @@ from array_type import FloatArray
 from array_utility import RowGroups
 from geometry.planar import Box2DFormat, Boxes2D
 from image_container import ImageBatch, ImageInput
-from inference_engine import DeviceConstant, GraphRuntime, HostUpload, TensorRowGroups, WidestFloat
-from license_kit import UseAssessment
+from inference_engine import DeviceConstant, HostUpload, TensorRowGroups, WidestFloat
 
 from ...coordinates import ImageCoordinateSpace
-from ...input_sampling import InputRegions, InputSampler, LoadedImages, PixelNormalization
-from ...keypoints import KeypointLayout
-from ...result import PoseBatch
-from ...result.tensor import PoseTensors
-from ...runtime import PoseModel
+from ...input_sampling import InputRegions, InputSampler, LoadedImages
+from ...results import PoseBatch
+from ...results.tensors import PoseTensors
+from ..model import PoseModel
 from .backends.keypoint_decoder import KeypointDecoder
 from .crop_keypoints import CropKeypoints
 from .crop_placement import CropPlacement
-from .crop_settings import CropSettings
+from .settings import TopDownSettings
 
 
+@dataclass(frozen=True, eq=False, kw_only=True)
 class TopDownPoseEstimator(PoseModel):
     """
     Estimates the keypoints of persons one crop at a time: ViTPose, RTMPose, RTMW and DWPose.
@@ -42,74 +43,40 @@ class TopDownPoseEstimator(PoseModel):
     empty, not finite or outside the image, keeps its row, with every keypoint invalid.
 
     Both run the same steps: crop regions, sampling, normalization, the model on batches of at most
-    ``max_batch_size`` inputs taken across all images, and decoding, every step on the device the model runs on and
-    vectorized over the batch. The NumPy forms return a host ``PoseBatch``, the tensor forms a device ``PoseTensors``.
+    ``execution.batch_size`` inputs taken across all images, and decoding, every step on the device the model runs
+    on and vectorized over the batch. The NumPy forms return a host ``PoseBatch``, the tensor forms a device
+    ``PoseTensors``.
 
-    The tensor forms never make the host wait for the device, except where the graph runtime itself does (ONNX
+    The tensor forms never make the host wait for the device, except where the model runtime itself does (ONNX
     Runtime and Triton return their outputs after the run). The NumPy forms end with the copy of the results to the
     host.
 
-    Parameters
+    Attributes
     ----------
-    graph : GraphRuntime
+    settings : TopDownSettings
+        Input, cropping, flip test, batch size and the keypoints of the results.
+    model : ModelRuntime
         Model taking normalized crops of shape (M, 3, H, W) as its only input.
     decoder : KeypointDecoder
         Decoder of the model's outputs.
-    layout : KeypointLayout
-        Keypoint layout of the results: the layout the model predicts, or a restriction of it to body parts, to which
-        the keypoints are narrowed on the device after decoding. Person scores and boxes stay those of the person.
-    input_width : int
-        Model input width in pixels.
-    input_height : int
-        Model input height in pixels.
-    normalization : PixelNormalization
-        Mean, standard deviation and channel order of the model's inputs.
-    cropping : CropSettings
-        Padding of the person boxes and library cutting the crops.
-    is_flip_test : bool
-        Whether every crop also runs mirrored and the outputs are averaged.
-    max_batch_size : int
-        Most inputs per model call, mirrored ones included.
-    use_assessment : UseAssessment | None
-        Assessment of the intended use of the weights, when a use policy was checked.
+    license : LicenseExpression
+        License of the weights with the terms of their training datasets.
 
     Raises
     ------
     ValueError
-        If the graph does not take exactly one input, lacks an output the decoder reads, a size is not positive, or
-        ``max_batch_size`` is below 2 with flip test.
+        If the model does not take exactly one input or lacks an output the decoder reads.
     """
 
-    def __init__(
-        self,
-        *,
-        graph: GraphRuntime,
-        decoder: KeypointDecoder,
-        layout: KeypointLayout,
-        input_width: int,
-        input_height: int,
-        normalization: PixelNormalization,
-        cropping: CropSettings,
-        is_flip_test: bool = False,
-        max_batch_size: int = 64,
-        use_assessment: UseAssessment | None = None,
-    ) -> None:
-        if len(graph.input_names) != 1:
-            raise ValueError(f"top-down graphs take one input. got {graph.input_names}")
-        missing: set[str] = set(decoder.output_names) - set(graph.output_names)
+    settings: TopDownSettings
+    decoder: KeypointDecoder
+
+    def __post_init__(self) -> None:
+        if len(self.model.input_names) != 1:
+            raise ValueError(f"top-down models take one input. got {self.model.input_names}")
+        missing: set[str] = set(self.decoder.output_names) - set(self.model.output_names)
         if missing:
-            raise ValueError(f"the graph lacks the outputs {sorted(missing)} the decoder reads.")
-        if max_batch_size < (2 if is_flip_test else 1):
-            raise ValueError(f"max_batch_size is too small. got {max_batch_size}")
-        super().__init__(graph, layout, use_assessment)
-        self._decoder: KeypointDecoder = decoder
-        self._padding: float = cropping.padding
-        self._sampler: InputSampler = InputSampler(
-            input_width, input_height, normalization, decoder.input_alignment, cropping.sampler
-        )
-        self._is_flip_test: bool = is_flip_test
-        self._max_batch_size: int = max_batch_size
-        self._flip_indices: DeviceConstant = DeviceConstant(self.model_layout.flip_permutation)
+            raise ValueError(f"the model lacks the outputs {sorted(missing)} the decoder reads.")
 
     def estimate_boxes(
         self,
@@ -247,6 +214,20 @@ class TopDownPoseEstimator(PoseModel):
         """
         return self._estimate_crops(crops.to(self.device), placement)
 
+    @cached_property
+    def _sampler(self) -> InputSampler:
+        return InputSampler(
+            input_width=self.settings.input_width,
+            input_height=self.settings.input_height,
+            normalization=self.settings.pixels,
+            alignment=self.decoder.input_alignment,
+            library=self.settings.cropping.sampler,
+        )
+
+    @cached_property
+    def _flip_indices(self) -> DeviceConstant:
+        return DeviceConstant(self.model_layout.flip_permutation)
+
     def _estimate_crops(self, crops: LoadedImages, placement: CropPlacement | None) -> PoseTensors:
         sizes: torch.Tensor = InputSampler.region_sizes(crops)
         count: int = len(crops)
@@ -291,7 +272,7 @@ class TopDownPoseEstimator(PoseModel):
         image_indices: torch.Tensor = row_groups.group_indices
         is_visible: torch.Tensor = self._are_visible(boxes, InputSampler.region_sizes(images)[image_indices])
         regions: InputRegions = InputRegions.from_boxes(
-            boxes, self._padding, self._sampler.input_width, self._sampler.input_height
+            boxes, self.settings.cropping.padding, self.settings.input_width, self.settings.input_height
         )
         # A box without a visible part runs through the model as an arbitrary region, since leaving it out would make
         # the host wait for the number of the others; its keypoints are marked invalid below.
@@ -302,7 +283,7 @@ class TopDownPoseEstimator(PoseModel):
         located: CropKeypoints = self._locate(images, regions, image_indices)
         is_visible = HostUpload.move(is_visible, device)[:, None]
         return PoseTensors(
-            layout=self._layout,
+            layout=self.layout,
             coordinates=regions.to(device).to_image(located.fractions),
             scores=torch.where(is_visible, located.scores, 0.0),
             is_valid=located.is_valid & is_visible,
@@ -319,14 +300,15 @@ class TopDownPoseEstimator(PoseModel):
 
     def _locate(self, images: LoadedImages, regions: InputRegions, image_indices: torch.Tensor) -> CropKeypoints:
         device: torch.device = self.device
-        keypoints: int = self._layout.size
+        keypoints: int = self.layout.size
         if len(regions) == 0:
             return CropKeypoints(
                 fractions=torch.empty((0, keypoints, 2), dtype=torch.float32, device=device),
                 scores=torch.empty((0, keypoints), dtype=torch.float32, device=device),
                 is_valid=torch.empty((0, keypoints), dtype=torch.bool, device=device),
             )
-        step: int = self._max_batch_size // 2 if self._is_flip_test else self._max_batch_size
+        batch_size: int = self.settings.execution.batch_size
+        step: int = batch_size // 2 if self.settings.is_flip_test else batch_size
         parts: list[CropKeypoints] = [
             self._infer(self._sampler.sample(images, regions[rows], image_indices[rows], device))
             for rows in (slice(start, start + step) for start in range(0, len(regions), step))
@@ -339,17 +321,17 @@ class TopDownPoseEstimator(PoseModel):
 
     def _infer(self, inputs: torch.Tensor) -> CropKeypoints:
         count: int = int(inputs.shape[0])
-        if self._is_flip_test:
+        if self.settings.is_flip_test:
             inputs = torch.cat((inputs, inputs.flip(-1)))
-        outputs: dict[str, torch.Tensor] = self._graph.run_tensors({self._graph.input_names[0]: inputs})
-        selected: dict[str, torch.Tensor] = {name: outputs[name] for name in self._decoder.output_names}
-        if self._is_flip_test:
+        outputs: dict[str, torch.Tensor] = self.model.run_tensors({self.model.input_names[0]: inputs})
+        selected: dict[str, torch.Tensor] = {name: outputs[name] for name in self.decoder.output_names}
+        if self.settings.is_flip_test:
             flip_indices: torch.Tensor = self._flip_indices.on(
-                selected[self._decoder.output_names[0]].device, torch.int64
+                selected[self.decoder.output_names[0]].device, torch.int64
             )
-            selected = self._decoder.average_flipped(
+            selected = self.decoder.average_flipped(
                 {name: values[:count] for name, values in selected.items()},
                 {name: values[count:] for name, values in selected.items()},
                 flip_indices,
             )
-        return self._decoder.decode(selected)
+        return self.decoder.decode(selected)

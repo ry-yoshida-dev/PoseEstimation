@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from inference_engine import ModelRuntime, RuntimeKind, RuntimeSettings
+from model_downloader import DownloadedModel, ModelDownloader, WeightsSettings
+
+from ..weights import POSE_WEIGHTS
+
+
+class PublishedOnnxModel:
+    """
+    Opens the models OpenMMLab publishes as ONNX files: RTMPose, RTMW, DWPose and RTMO.
+    """
+
+    @staticmethod
+    def open(
+        weights: WeightsSettings,
+        triton_model_name: str | None,
+        execution: RuntimeSettings,
+        model_downloader: ModelDownloader,
+    ) -> ModelRuntime:
+        """
+        Open a model in ONNX Runtime or on a Triton server, once the caller has checked the use of its weights.
+
+        Parameters
+        ----------
+        weights : WeightsSettings
+            ``POSE_WEIGHTS`` weights, or a local ``.onnx`` file. With Triton, nothing is fetched.
+        triton_model_name : str | None
+            Name of the model on the Triton server, needed with Triton only.
+        execution : RuntimeSettings
+            Runtime and device.
+        model_downloader : ModelDownloader
+            Downloader with its cache, Hub settings and use policy.
+
+        Returns
+        -------
+        ModelRuntime
+            The model.
+
+        Raises
+        ------
+        FileNotFoundError
+            If a local file does not exist.
+        ValueError
+            If the runtime is ``PYTORCH``, or Triton is used without ``triton_model_name``.
+        """
+        match execution.runtime:
+            case RuntimeKind.PYTORCH:
+                raise ValueError(
+                    f"{weights.name} is an ONNX model, which runs with runtime onnx or triton, not pytorch."
+                )
+            case RuntimeKind.TRITON:
+                if triton_model_name is None:
+                    raise ValueError("the triton runtime needs triton_model_name.")
+                return execution.open_model(Path(), triton_model_name)
+            case RuntimeKind.ONNX:
+                model: DownloadedModel = model_downloader.resolve(POSE_WEIGHTS, weights)
+                return execution.open_model(model.directory, model.path.name)

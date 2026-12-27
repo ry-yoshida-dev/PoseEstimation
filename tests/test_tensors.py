@@ -5,7 +5,7 @@ from geometry import Box2DFormat, Boxes2D
 from inference_engine import TensorRowGroups
 
 from pose_estimation import COCO_17, ImageCoordinateSpace, PoseBatch
-from pose_estimation.result.tensor import PoseTensors
+from pose_estimation.results.tensors import PoseTensors
 
 _COUNT: int = 5
 _K: int = COCO_17.size

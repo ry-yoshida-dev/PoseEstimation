@@ -1,6 +1,6 @@
 # Verbatim copy of lib/model/drop.py from https://github.com/Walter0807/MotionBERT at commit 705d3a9 (Apache-2.0,
 # see https://github.com/Walter0807/MotionBERT/blob/main/LICENSE). Only the imports
-# are rewritten to be relative; used as the reference of the port in pose_estimation.models.lifting.backends.motionbert.network.
+# are rewritten to be relative; used as the reference of the port in pose_estimation.models.lifting.network.
 """ DropBlock, DropPath
 PyTorch implementations of DropBlock and DropPath (Stochastic Depth) regularization layers.
 Papers:

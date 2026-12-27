@@ -1,5 +1,5 @@
 import json
-from dataclasses import asdict, fields, is_dataclass
+from dataclasses import asdict, fields, is_dataclass, replace
 from enum import Enum
 from importlib.resources import files
 from pathlib import Path
@@ -7,19 +7,20 @@ from pathlib import Path
 import pytest
 from color.container import Hex
 from dictconfig_handler import DictConfigHandler
-from inference_engine import OnnxAccelerator, OnnxRuntimeOptions, RuntimeKind
+from inference_engine import OnnxAccelerator, OnnxRuntimeOptions, RuntimeSettings
 from license_kit import IntendedUse, LicenseCombination, Permission, UseAssessment, UsePolicy
-from model_downloader import ModelWeights
+from model_downloader import ModelWeights, WeightsSettings
 from omegaconf import DictConfig, OmegaConf
 
 from pose_estimation import StandardLayout
-from pose_estimation.config import PoseConfig
+from pose_estimation.configuration import PoseConfig
 from pose_estimation.input_sampling import InputAlignment
 from pose_estimation.models.bottom_up import BottomUpSettings, RtmoParameters
 from pose_estimation.models.lifting import LifterSettings
 from pose_estimation.models.top_down import (
     RtmPoseParameters,
     TopDownBackend,
+    TopDownLoader,
     TopDownSettings,
     VitPoseExpert,
     VitPoseParameters,
@@ -84,12 +85,12 @@ def _settings(name: str) -> TopDownSettings | BottomUpSettings | LifterSettings:
 
 
 def test_every_catalog_weight_has_exactly_one_preset() -> None:
-    assert sorted(_settings(name).weights for name in _PRESETS) == sorted(POSE_WEIGHTS.names)
+    assert sorted(_settings(name).weights.name for name in _PRESETS) == sorted(POSE_WEIGHTS.names)
 
 
-@pytest.mark.parametrize("name", _PRESETS)
+@pytest.mark.parametrize("name", TOP_DOWN_PRESETS.names())
 def test_presets_lie_in_the_folder_of_their_backend(name: str) -> None:
-    assert _settings(name).backend.value == name.split("/")[1]
+    assert TOP_DOWN_PRESETS.load(name).backend.value == name.split("/")[1]
 
 
 @pytest.mark.parametrize("name", TOP_DOWN_PRESETS.names())
@@ -106,7 +107,7 @@ def test_top_down_presets_match_the_training_of_their_weights(name: str) -> None
         case TopDownBackend.RTMPOSE:
             assert isinstance(parameters, RtmPoseParameters)
             assert parameters.input_alignment is InputAlignment.STANDARD
-            is_whole_body: bool = settings.weights.startswith(("rtmw", "dwpose"))
+            is_whole_body: bool = settings.weights.name.startswith(("rtmw", "dwpose"))
             assert (settings.layout is StandardLayout.COCO_WHOLEBODY_133) is is_whole_body
 
 
@@ -114,24 +115,22 @@ def test_top_down_presets_match_the_training_of_their_weights(name: str) -> None
 def test_bottom_up_presets_leave_the_suppression_threshold_to_its_owner(name: str) -> None:
     settings: BottomUpSettings = BOTTOM_UP_PRESETS.load(name)
     assert settings.input_width % 32 == 0
-    parameters: object = settings.backend_parameters
-    assert isinstance(parameters, RtmoParameters)
-    assert parameters.nms_score_threshold == RtmoParameters().nms_score_threshold
+    assert settings.parameters.nms_score_threshold == RtmoParameters().nms_score_threshold
 
 
 @pytest.mark.parametrize("name", _PRESETS)
-def test_presets_write_every_parameter_and_the_default_onnx_runtime(name: str) -> None:
+def test_presets_write_every_parameter_and_runtime_setting(name: str) -> None:
     section: DictConfig = _section(name)
     settings: TopDownSettings | BottomUpSettings | LifterSettings = _settings(name)
     # ONNX Runtime options are written out at their defaults, so a preset shows every knob it can override.
-    written: object = OmegaConf.to_container(section.onnx_runtime, resolve=True)
-    assert written == _plain(asdict(OnnxRuntimeOptions()))
-    assert settings.onnx_runtime == OnnxRuntimeOptions()
+    written: object = OmegaConf.to_container(section.execution, resolve=True)
+    assert written == _plain(asdict(settings.execution))
+    assert settings.execution.onnx_runtime == OnnxRuntimeOptions()
     parameters: object = section.parameters
     assert isinstance(parameters, DictConfig)
-    built: object = settings.backend_parameters
+    built: object = settings.backend_parameters if isinstance(settings, TopDownSettings) else settings.parameters
     assert is_dataclass(built)
-    # RTMO's nms_score_threshold is a property of the exported graph, held by the RtmoParameters default alone.
+    # RTMO's nms_score_threshold is a property of the exported model, held by the RtmoParameters default alone.
     omitted: set[str] = {"nms_score_threshold"} if isinstance(built, RtmoParameters) else set()
     assert {str(key) for key in parameters.keys()} == {field.name for field in fields(built)} - omitted
 
@@ -255,13 +254,13 @@ def test_visualizer_config_rejects_unknown_parts_and_colors(style: dict[str, obj
 def test_command_line_overrides_reach_the_parameters_and_the_onnx_runtime() -> None:
     cfg: DictConfig = _composed(top_down=_section("top_down/rtmpose/m_body7_256x192"))
     overrides: DictConfig = OmegaConf.from_dotlist(
-        ["top_down.parameters.simcc_score_rule=mean", "top_down.onnx_runtime.accelerator=cpu"]
+        ["top_down.parameters.simcc_score_rule=mean", "top_down.execution.onnx_runtime.accelerator=cpu"]
     )
     merged: object = OmegaConf.merge(cfg, overrides)
     assert isinstance(merged, DictConfig)
     config: PoseConfig = PoseConfig.from_config(merged)
     assert config.top_down is not None
-    assert config.top_down.onnx_runtime.accelerator is OnnxAccelerator.CPU
+    assert config.top_down.execution.onnx_runtime.accelerator is OnnxAccelerator.CPU
     parameters: object = config.top_down.backend_parameters
     assert isinstance(parameters, RtmPoseParameters)
     assert parameters.simcc_score_rule.value == "mean"
@@ -270,17 +269,15 @@ def test_command_line_overrides_reach_the_parameters_and_the_onnx_runtime() -> N
 def test_backend_parameters_take_defaults_and_compare_by_their_built_values() -> None:
     omitted: TopDownSettings = TopDownSettings(
         backend=TopDownBackend.RTMPOSE,
-        runtime=RuntimeKind.ONNX,
-        weights="rtmpose-m-body7-256x192",
+        weights=WeightsSettings(name="rtmpose-m-body7-256x192"),
         layout=StandardLayout.COCO_17,
         input_width=192,
         input_height=256,
     )
     written: TopDownSettings = TopDownSettings(
         backend=TopDownBackend.RTMPOSE,
-        runtime=RuntimeKind.ONNX,
         parameters={"simcc_split_ratio": 2.0},
-        weights="rtmpose-m-body7-256x192",
+        weights=WeightsSettings(name="rtmpose-m-body7-256x192"),
         layout=StandardLayout.COCO_17,
         input_width=192,
         input_height=256,
@@ -290,9 +287,8 @@ def test_backend_parameters_take_defaults_and_compare_by_their_built_values() ->
     assert hash(omitted.backend_parameters) == hash(written.backend_parameters)
     changed: TopDownSettings = TopDownSettings(
         backend=TopDownBackend.RTMPOSE,
-        runtime=RuntimeKind.ONNX,
         parameters={"simcc_split_ratio": 3.0},
-        weights="rtmpose-m-body7-256x192",
+        weights=WeightsSettings(name="rtmpose-m-body7-256x192"),
         layout=StandardLayout.COCO_17,
         input_width=192,
         input_height=256,
@@ -304,9 +300,8 @@ def test_backend_parameters_reject_fields_of_other_backends() -> None:
     with pytest.raises((TypeError, ValueError, KeyError)):
         TopDownSettings(
             backend=TopDownBackend.RTMPOSE,
-            runtime=RuntimeKind.ONNX,
             parameters={"expert": "coco"},
-            weights="rtmpose-m-body7-256x192",
+            weights=WeightsSettings(name="rtmpose-m-body7-256x192"),
             layout=StandardLayout.COCO_17,
             input_width=192,
             input_height=256,
@@ -315,26 +310,31 @@ def test_backend_parameters_reject_fields_of_other_backends() -> None:
 
 def test_vitpose_expert_must_predict_the_layout() -> None:
     assert VitPoseExpert.COCO.layout is StandardLayout.COCO_17
+    settings: TopDownSettings = TopDownSettings(
+        backend=TopDownBackend.VITPOSE,
+        parameters={"expert": "coco"},
+        weights=WeightsSettings(name="vitpose-base-simple"),
+        layout=StandardLayout.HALPE_26,
+        input_width=192,
+        input_height=256,
+    )
     with pytest.raises(ValueError, match="expert"):
-        TopDownSettings(
-            backend=TopDownBackend.VITPOSE,
-            parameters={"expert": "coco"},
-            weights="vitpose-base-simple",
-            layout=StandardLayout.HALPE_26,
-            input_width=192,
-            input_height=256,
-        )
+        TopDownLoader.load(settings)
 
 
-def test_rtmo_thresholds_respect_the_graph_nms_threshold() -> None:
+def test_rtmo_thresholds_respect_the_nms_threshold_of_the_model() -> None:
     with pytest.raises(ValueError, match="nms"):
         RtmoParameters(score_threshold=0.01)
     with pytest.raises(ValueError, match="nms"):
-        BottomUpSettings(weights="rtmo-s-body7-640x640", parameters={"nms_score_threshold": 0.2})
-    local: BottomUpSettings = BottomUpSettings(
-        weights="exported/rtmo.onnx",
-        runtime=RuntimeKind.ONNX,
-        parameters={"score_threshold": 0.3, "nms_score_threshold": 0.25},
-    )
-    assert isinstance(local.backend_parameters, RtmoParameters)
-    assert local.backend_parameters.nms_score_threshold == 0.25
+        DictConfigHandler(
+            cfg=_composed(
+                bottom_up={"weights": {"name": "exported/rtmo.onnx"}, "parameters": {"nms_score_threshold": 0.2}}
+            )
+        ).build_dataclass(BottomUpSettings, key="bottom_up")
+    assert RtmoParameters(score_threshold=0.3, nms_score_threshold=0.25).nms_score_threshold == 0.25
+
+
+def test_the_flip_test_needs_a_batch_for_both_images() -> None:
+    settings: TopDownSettings = TOP_DOWN_PRESETS.load("top_down/rtmpose/m_body7_256x192")
+    with pytest.raises(ValueError, match="batch_size"):
+        replace(settings, execution=RuntimeSettings(batch_size=1))

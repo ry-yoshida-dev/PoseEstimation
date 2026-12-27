@@ -10,7 +10,6 @@ The `pose-estimate` command: estimate 2D poses in image files and write one JSON
 | --------- | ----------- |
 | [box_files.py](box_files.py) | `BoxFiles`: Reads the person boxes `pose-estimate` gives a top-down estimator from `object-detect`'s JSON files. |
 | [command.py](command.py) | `EstimateCommand`: The `pose-estimate` command: estimates the 2D poses of persons in image files and directories. |
-| [image_boxes.py](image_boxes.py) | `ImageBoxes`: Person boxes of one image, which `BoxFiles` reads and `pose-estimate` hands to a top-down estimator. |
 
 ## Examples
 

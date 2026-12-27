@@ -4,8 +4,11 @@ top_down:
     simcc_split_ratio: 2.0
     simcc_score_rule: minimum
     input_alignment: standard
-  weights: rtmpose-l-body7-halpe26-384x288
-  weights_license: null
+  weights:
+    name: rtmpose-l-body7-halpe26-384x288
+    license: null
+    revision: null
+    is_pickle_allowed: false
   layout: halpe_26
   body_parts: []
   input_width: 288
@@ -18,30 +21,31 @@ top_down:
     std: [58.395, 57.12, 57.375]
     channel_order: rgb
   is_flip_test: true
-  max_batch_size: 64
   triton_model_name: null
-  device: auto
-  precision: float32
-  runtime: onnx
-  onnx_runtime:
-    accelerator: auto
-    tensorrt:
-      is_fp16_enabled: false
-      is_bf16_enabled: false
-      engine_cache_directory: null
-      timing_cache_directory: null
-      max_workspace_bytes: null
-      builder_optimization_level: 3
-    cuda:
-      memory_limit_bytes: null
-      arena_extend_strategy: next_power_of_two
-      convolution_algorithm_search: exhaustive
-      is_tf32_enabled: true
-    coreml:
-      compute_units: all
-      model_format: ml_program
-      specialization_strategy: default
-      is_low_precision_gpu_accumulation_allowed: false
-      model_cache_directory: null
-  triton_url: localhost:8000
-  triton_protocol: http
+  execution:
+    device: auto
+    precision: float32
+    batch_size: 64
+    runtime: onnx
+    onnx_runtime:
+      accelerator: auto
+      tensorrt:
+        is_fp16_enabled: false
+        is_bf16_enabled: false
+        engine_cache_directory: null
+        timing_cache_directory: null
+        max_workspace_bytes: null
+        builder_optimization_level: 3
+      cuda:
+        memory_limit_bytes: null
+        arena_extend_strategy: next_power_of_two
+        convolution_algorithm_search: exhaustive
+        is_tf32_enabled: true
+      coreml:
+        compute_units: all
+        model_format: ml_program
+        specialization_strategy: default
+        is_low_precision_gpu_accumulation_allowed: false
+        model_cache_directory: null
+    triton_url: localhost:8000
+    triton_protocol: http

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import Enum
 
-from .parameters import TopDownParameters
+from dataclass_initializer import DataclassInitializer
+
 from .rtmpose import RtmPoseParameters
 from .vitpose import VitPoseParameters
 
@@ -25,18 +27,29 @@ class TopDownBackend(Enum):
     VITPOSE = "vitpose"
     RTMPOSE = "rtmpose"
 
-    @property
-    def parameters_type(self) -> type[TopDownParameters]:
+    def build_parameters(self, values: Mapping[str, object | None]) -> VitPoseParameters | RtmPoseParameters:
         """
-        Parameter dataclass of the backend, which the ``parameters`` section of its settings builds.
+        Build the parameters of the backend from the ``parameters`` section of its settings.
+
+        Parameters
+        ----------
+        values : Mapping[str, object | None]
+            Fields of the backend's parameter dataclass; missing ones take their defaults.
 
         Returns
         -------
-        type[TopDownParameters]
-            ``VitPoseParameters`` for ViTPose, ``RtmPoseParameters`` for RTMPose.
+        VitPoseParameters | RtmPoseParameters
+            The parameters.
+
+        Raises
+        ------
+        ValueError
+            If a field is unknown or a value invalid.
+        TypeError
+            If a value has another type.
         """
         match self:
             case TopDownBackend.VITPOSE:
-                return VitPoseParameters
+                return DataclassInitializer.build(VitPoseParameters, values)
             case TopDownBackend.RTMPOSE:
-                return RtmPoseParameters
+                return DataclassInitializer.build(RtmPoseParameters, values)

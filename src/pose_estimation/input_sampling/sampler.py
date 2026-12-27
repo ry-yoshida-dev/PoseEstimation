@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 import numpy as np
 import torch
@@ -18,6 +19,7 @@ type LoadedImages = ImageBatch | list[UInt8Array]
 """Images ready to be sampled: a batch on the model's device, or RGB arrays of shape (H, W, 3) on the host."""
 
 
+@dataclass(frozen=True, kw_only=True)
 class InputSampler:
     """
     Makes the inputs of the top-down and bottom-up models: cuts regions out of images and normalizes their pixels.
@@ -26,7 +28,7 @@ class InputSampler:
     on the CPU, and uploads only the inputs; ``TORCH`` uploads the images and samples them on the device. Images given
     as an ``ImageBatch`` are always sampled on their device.
 
-    Parameters
+    Attributes
     ----------
     input_width : int
         Model input width in pixels.
@@ -47,23 +49,16 @@ class InputSampler:
         If a size is not positive.
     """
 
-    def __init__(
-        self,
-        input_width: int,
-        input_height: int,
-        normalization: PixelNormalization,
-        alignment: InputAlignment,
-        library: SamplingLibrary,
-        fill_value: float = 0.0,
-    ) -> None:
-        if input_width <= 0 or input_height <= 0:
-            raise ValueError(f"the input size must be positive. got {input_width}x{input_height}")
-        self.input_width: int = input_width
-        self.input_height: int = input_height
-        self.normalization: PixelNormalization = normalization
-        self.alignment: InputAlignment = alignment
-        self.library: SamplingLibrary = library
-        self.fill_value: float = fill_value
+    input_width: int
+    input_height: int
+    normalization: PixelNormalization
+    alignment: InputAlignment
+    library: SamplingLibrary
+    fill_value: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.input_width <= 0 or self.input_height <= 0:
+            raise ValueError(f"the input size must be positive. got {self.input_width}x{self.input_height}")
 
     def load(self, images: Sequence[ImageInput], device: torch.device) -> LoadedImages:
         """

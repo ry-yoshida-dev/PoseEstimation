@@ -2,7 +2,7 @@
 
 ## Overview
 
-MotionBERT lifters fine-tuned on Human3.6M: the full model (root-relative output) and Lite (root depth of each clip's first frame set to 0). They run with PyTorch, or with ONNX Runtime and Triton after an [export](../../../models/lifting/backends/motionbert/export/README.md). Each file holds a `lifter` section with `backend: motionbert`.
+MotionBERT lifters fine-tuned on Human3.6M: the full model (root-relative output) and Lite (root depth of each clip's first frame set to 0). They run with PyTorch, or with ONNX Runtime and Triton after an [export](../../../models/lifting/export/README.md). Each file holds a `lifter` section.
 
 ## Components
 

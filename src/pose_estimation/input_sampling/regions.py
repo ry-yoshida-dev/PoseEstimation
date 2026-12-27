@@ -42,11 +42,11 @@ class InputRegions:
             raise ValueError("center and scale must share a dtype and a device.")
 
     @classmethod
-    def around_boxes(
-        cls, center: torch.Tensor, size: torch.Tensor, padding: float, input_width: int, input_height: int
+    def from_boxes(
+        cls, boxes: Boxes2D[torch.Tensor], padding: float, input_width: int, input_height: int
     ) -> InputRegions:
         """
-        Regions around person boxes, enlarged and widened or heightened to the input's aspect ratio.
+        Regions around person boxes of any format, enlarged and widened or heightened to the input's aspect ratio.
 
         This is mmpose's ``GetBBoxCenterScale`` followed by ``TopdownAffine._fix_aspect_ratio``, and transformers'
         ``box_to_center_and_scale`` without its division by ``normalize_factor`` (200), which its warp undoes: the size
@@ -55,47 +55,11 @@ class InputRegions:
 
         Parameters
         ----------
-        center : torch.Tensor
-            Box centers (x, y), shape (N, 2).
-        size : torch.Tensor
-            Box sizes (width, height), shape (N, 2).
-        padding : float
-            Factor enlarging each box, 1.25 for every model here (mmpose ``GetBBoxCenterScale(padding=1.25)``,
-            transformers ``padding_factor=1.25``).
-        input_width : int
-            Model input width in pixels.
-        input_height : int
-            Model input height in pixels.
-
-        Returns
-        -------
-        InputRegions
-            One region per box.
-        """
-        aspect_ratio: float = input_width / input_height
-        padded: torch.Tensor = size * padding
-        width: torch.Tensor = padded[:, 0]
-        height: torch.Tensor = padded[:, 1]
-        is_wide: torch.Tensor = width > height * aspect_ratio
-        scale: torch.Tensor = torch.stack(
-            (torch.where(is_wide, width, height * aspect_ratio), torch.where(is_wide, width / aspect_ratio, height)),
-            dim=1,
-        )
-        return cls(center=center, scale=scale)
-
-    @classmethod
-    def from_boxes(
-        cls, boxes: Boxes2D[torch.Tensor], padding: float, input_width: int, input_height: int
-    ) -> InputRegions:
-        """
-        Regions around person boxes of any format, as :meth:`around_boxes` computes them.
-
-        Parameters
-        ----------
         boxes : Boxes2D[torch.Tensor]
             Floating-point boxes of shape (N, 4), on any device.
         padding : float
-            Factor enlarging each box.
+            Factor enlarging each box, 1.25 for every model here (mmpose ``GetBBoxCenterScale(padding=1.25)``,
+            transformers ``padding_factor=1.25``).
         input_width : int
             Model input width in pixels.
         input_height : int
@@ -115,7 +79,16 @@ class InputRegions:
         if values.ndim != 2 or not values.is_floating_point():
             raise ValueError(f"boxes must be floating point of shape (N, 4). got {values.dtype} {tuple(values.shape)}")
         centered: torch.Tensor = boxes.to_format(Box2DFormat.UVWH)
-        return cls.around_boxes(centered[:, :2], centered[:, 2:], padding, input_width, input_height)
+        aspect_ratio: float = input_width / input_height
+        padded: torch.Tensor = centered[:, 2:] * padding
+        width: torch.Tensor = padded[:, 0]
+        height: torch.Tensor = padded[:, 1]
+        is_wide: torch.Tensor = width > height * aspect_ratio
+        scale: torch.Tensor = torch.stack(
+            (torch.where(is_wide, width, height * aspect_ratio), torch.where(is_wide, width / aspect_ratio, height)),
+            dim=1,
+        )
+        return cls(center=centered[:, :2], scale=scale)
 
     @classmethod
     def letterbox(
@@ -278,9 +251,8 @@ class InputRegions:
         torch.Tensor
             Boxes of shape (N, M, 4) in image pixels.
         """
-        corners: torch.Tensor = boxes.to(self.scale.dtype).reshape(boxes.shape[0], -1, 2)
-        fractions: torch.Tensor = torch.stack((corners[..., 0] / input_width, corners[..., 1] / input_height), dim=-1)
-        return self.to_image(fractions).reshape(boxes.shape)
+        corners: torch.Tensor = boxes.reshape(boxes.shape[0], -1, 2)
+        return self.points_to_image(corners, input_width, input_height).reshape(boxes.shape)
 
     def points_to_image(self, points: torch.Tensor, input_width: int, input_height: int) -> torch.Tensor:
         """

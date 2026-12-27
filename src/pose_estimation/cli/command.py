@@ -21,23 +21,20 @@ from image_container import (
     ImageFormat,
     ImageIterator,
 )
-from inference_engine import Device, Precision
+from inference_engine import Device, Precision, RuntimeSettings
 from model_downloader import ModelDownloader
 from omegaconf import DictConfig, OmegaConf
 from PIL import Image
 
-from ..config import PoseConfig
+from ..configuration import PoseConfig
 from ..coordinates import ImageCoordinateSpace
-from ..models.bottom_up.settings import BottomUpSettings
-from ..models.top_down.settings import TopDownSettings
+from ..models.bottom_up import BottomUpLoader, BottomUpSettings, RtmoPoseEstimator
+from ..models.top_down import TopDownLoader, TopDownPoseEstimator, TopDownSettings
 from ..presets import BOTTOM_UP_PRESETS, TOP_DOWN_PRESETS
-from ..result import PoseBatch, PoseResult
+from ..results import PoseBatch, PoseResult
 from .box_files import BoxFiles
-from .image_boxes import ImageBoxes
 
 if TYPE_CHECKING:
-    from ..models.bottom_up import RtmoPoseEstimator
-    from ..models.top_down import TopDownPoseEstimator
     from ..visualization import PoseVisualizer
 
 
@@ -119,6 +116,13 @@ class EstimateCommand:
             parser.error(str(error.args[0]) if error.args else repr(error))
         if config.top_down is not None and namespace.boxes_directory is None:
             parser.error("a top-down estimator needs --boxes-directory.")
+        estimator: TopDownPoseEstimator | RtmoPoseEstimator
+        if config.top_down is not None:
+            estimator = TopDownLoader.load(config.top_down, config.model_downloader)
+        elif config.bottom_up is not None:
+            estimator = BottomUpLoader.load(config.bottom_up, config.model_downloader)
+        else:
+            parser.error("the configuration has no top_down or bottom_up section.")
         visualizer: PoseVisualizer | None = None
         drawing_directory: Path | None = namespace.drawing_directory
         if drawing_directory is not None:
@@ -126,13 +130,6 @@ class EstimateCommand:
             drawing_directory.mkdir(parents=True, exist_ok=True)
         output_directory: Path = namespace.output_directory
         output_directory.mkdir(parents=True, exist_ok=True)
-        estimator: TopDownPoseEstimator | RtmoPoseEstimator
-        if config.top_down is not None:
-            estimator = config.top_down.build(config.model_downloader)
-        elif config.bottom_up is not None:
-            estimator = config.bottom_up.build(config.model_downloader)
-        else:
-            parser.error("the configuration has no top_down or bottom_up section.")
         # One unusable file must not stop a run over a whole directory: it is reported and skipped.
         files: ImageIterator = ImageIterator(
             ImageFormat.ARRAY,
@@ -184,7 +181,7 @@ class EstimateCommand:
             help="body parts kept in the results, e.g. face right_hand; none keeps every keypoint",
         )
         parser.add_argument("--images-per-batch", type=int, default=8, help="images estimated together")
-        parser.add_argument("--max-batch-size", type=int, help="most crops or images per model call")
+        parser.add_argument("--batch-size", type=int, help="most crops or images per model call")
         parser.add_argument(
             "--flip-test", dest="is_flip_test", action=argparse.BooleanOptionalAction, help="average mirrored crops"
         )
@@ -219,8 +216,6 @@ class EstimateCommand:
             if not isinstance(loaded, DictConfig):
                 raise TypeError(f"{namespace.config} must hold a mapping.")
             config = PoseConfig.from_config(loaded)
-        if config.top_down is None and config.bottom_up is None:
-            raise ValueError("the configuration has no top_down or bottom_up section.")
         hub: HubSettings = config.model_downloader.hub_settings
         model_downloader: ModelDownloader = replace(
             config.model_downloader,
@@ -232,35 +227,39 @@ class EstimateCommand:
                 is_offline=hub.is_offline or bool(namespace.is_offline),
             ),
         )
+        config = replace(config, model_downloader=model_downloader)
         if config.top_down is not None:
-            return replace(
-                config, top_down=cls._top_down(config.top_down, namespace), model_downloader=model_downloader
-            )
-        if config.bottom_up is None:
-            raise ValueError("the configuration has no top_down or bottom_up section.")
-        return replace(config, bottom_up=cls._bottom_up(config.bottom_up, namespace), model_downloader=model_downloader)
+            return replace(config, top_down=cls._top_down(config.top_down, namespace))
+        if config.bottom_up is not None:
+            return replace(config, bottom_up=cls._bottom_up(config.bottom_up, namespace))
+        return config
 
-    @staticmethod
-    def _top_down(settings: TopDownSettings, namespace: argparse.Namespace) -> TopDownSettings:
+    @classmethod
+    def _top_down(cls, settings: TopDownSettings, namespace: argparse.Namespace) -> TopDownSettings:
         return replace(
             settings,
             body_parts=settings.body_parts if namespace.body_parts is None else tuple(namespace.body_parts),
             is_flip_test=settings.is_flip_test if namespace.is_flip_test is None else bool(namespace.is_flip_test),
-            max_batch_size=settings.max_batch_size if namespace.max_batch_size is None else namespace.max_batch_size,
-            device=settings.device if namespace.device is None else namespace.device,
-            precision=settings.precision if namespace.precision is None else namespace.precision,
+            execution=cls._execution(settings.execution, namespace),
         )
 
-    @staticmethod
-    def _bottom_up(settings: BottomUpSettings, namespace: argparse.Namespace) -> BottomUpSettings:
+    @classmethod
+    def _bottom_up(cls, settings: BottomUpSettings, namespace: argparse.Namespace) -> BottomUpSettings:
         if namespace.is_flip_test is not None:
             raise ValueError("--flip-test applies to top-down estimators only.")
         return replace(
             settings,
             body_parts=settings.body_parts if namespace.body_parts is None else tuple(namespace.body_parts),
-            max_batch_size=settings.max_batch_size if namespace.max_batch_size is None else namespace.max_batch_size,
-            device=settings.device if namespace.device is None else namespace.device,
-            precision=settings.precision if namespace.precision is None else namespace.precision,
+            execution=cls._execution(settings.execution, namespace),
+        )
+
+    @staticmethod
+    def _execution(execution: RuntimeSettings, namespace: argparse.Namespace) -> RuntimeSettings:
+        return replace(
+            execution,
+            batch_size=execution.batch_size if namespace.batch_size is None else namespace.batch_size,
+            device=execution.device if namespace.device is None else namespace.device,
+            precision=execution.precision if namespace.precision is None else namespace.precision,
         )
 
     @staticmethod
@@ -273,17 +272,15 @@ class EstimateCommand:
 
     @staticmethod
     def _estimate(
-        estimator: "TopDownPoseEstimator | RtmoPoseEstimator",
+        estimator: TopDownPoseEstimator | RtmoPoseEstimator,
         images: Sequence[ArrayImageContainer],
         paths: Sequence[Path],
         namespace: argparse.Namespace,
     ) -> PoseBatch[ImageCoordinateSpace]:
-        from ..models.top_down import TopDownPoseEstimator
-
         if not isinstance(estimator, TopDownPoseEstimator):
             return estimator.estimate_images(images)
         # Every image's boxes are converted to XYXY and packed, so all persons of the mini-batch share one call.
-        files: list[ImageBoxes] = [
+        files: list[tuple[Boxes2D[FloatArray], FloatArray]] = [
             BoxFiles.read(
                 namespace.boxes_directory / f"{path.stem}.json", namespace.box_classes, namespace.min_box_score
             )
@@ -291,9 +288,9 @@ class EstimateCommand:
         ]
         return estimator.estimate_boxes(
             images,
-            Boxes2D.concatenate([file.boxes.with_format(Box2DFormat.XYXY) for file in files]),
-            RowGroups.from_counts(np.array([len(file.boxes) for file in files], dtype=np.int64)),
-            box_scores=np.concatenate([file.scores for file in files]),
+            Boxes2D.concatenate([boxes.with_format(Box2DFormat.XYXY) for boxes, _ in files]),
+            RowGroups.from_counts(np.array([len(boxes) for boxes, _ in files], dtype=np.int64)),
+            box_scores=np.concatenate([scores for _, scores in files]),
         )
 
     @staticmethod

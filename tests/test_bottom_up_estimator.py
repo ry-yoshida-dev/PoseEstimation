@@ -5,14 +5,16 @@ import pytest
 import torch
 from array_type import FloatArray, UInt8Array
 from geometry import Box2DFormat
-from image_container import ChannelOrder, ImageBatch
-from inference_engine import Device, Precision, TorchGraphRuntime, TorchRuntime
+from image_container import ImageBatch
+from inference_engine import Device, ModelRuntime, Precision, RuntimeSettings, TorchModelRuntime, TorchRuntime
+from license_kit import UNDECLARED_LICENSE
+from model_downloader import WeightsSettings
 from PIL import Image
 
 from pose_estimation import COCO_17, ImageCoordinateSpace, PoseBatch
-from pose_estimation.input_sampling import PixelNormalization, SamplingLibrary
-from pose_estimation.models.bottom_up import RtmoParameters, RtmoPoseEstimator
-from pose_estimation.result.tensor import PoseTensors
+from pose_estimation.input_sampling import SamplingLibrary
+from pose_estimation.models.bottom_up import BottomUpSettings, RtmoPoseEstimator
+from pose_estimation.results.tensors import PoseTensors
 
 type ImagePoses = PoseBatch[ImageCoordinateSpace]
 
@@ -25,7 +27,7 @@ _TOLERANCE: float = 2.0
 
 class BrightestPixelRtmo(torch.nn.Module):
     """
-    Stand-in for an RTMO graph: one person around the brightest input pixel, and one below the score threshold.
+    Stand-in for an RTMO model: one person around the brightest input pixel, and one below the score threshold.
     """
 
     def forward(self, input: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:  # noqa: A002 - ONNX input name
@@ -63,26 +65,29 @@ def _devices() -> list[Device]:
     ]
 
 
+def _model(
+    module: torch.nn.Module, device: Device = Device.CPU, outputs: tuple[str, ...] = ("dets", "keypoints")
+) -> ModelRuntime:
+    return TorchModelRuntime(module, TorchRuntime(device, Precision.FLOAT32), ("input",), outputs)
+
+
 def make_estimator(
     sampler: SamplingLibrary = SamplingLibrary.TORCH,
-    max_batch_size: int = 8,
+    batch_size: int = 8,
     device: Device = Device.CPU,
     model: torch.nn.Module | None = None,
 ) -> RtmoPoseEstimator:
-    return RtmoPoseEstimator(
-        graph=TorchGraphRuntime(
-            BrightestPixelRtmo() if model is None else model,
-            TorchRuntime(device, Precision.FLOAT32),
-            ("input",),
-            ("dets", "keypoints"),
-        ),
-        layout=COCO_17,
+    settings: BottomUpSettings = BottomUpSettings(
+        weights=WeightsSettings(name="stand-in"),
         input_width=_INPUT,
         input_height=_INPUT,
-        normalization=PixelNormalization(mean=(0.0, 0.0, 0.0), std=(1.0, 1.0, 1.0), channel_order=ChannelOrder.BGR),
-        nms_score_threshold=RtmoParameters().nms_score_threshold,
         sampler=sampler,
-        max_batch_size=max_batch_size,
+        execution=RuntimeSettings(batch_size=batch_size),
+    )
+    return RtmoPoseEstimator(
+        settings=settings,
+        model=_model(BrightestPixelRtmo() if model is None else model, device),
+        license=UNDECLARED_LICENSE,
     )
 
 
@@ -112,10 +117,10 @@ def test_persons_above_the_threshold_are_kept_in_image_pixels(sampler: SamplingL
     assert [(space.width, space.height) for space in poses.spaces] == list(_SIZES)
 
 
-def test_chunking_by_max_batch_size_changes_nothing() -> None:
+def test_chunking_by_batch_size_changes_nothing() -> None:
     images: list[Image.Image] = [Image.fromarray(image) for image in _images()]
     whole: ImagePoses = make_estimator().estimate_images(images)
-    chunked: ImagePoses = make_estimator(max_batch_size=2).estimate_images(images)
+    chunked: ImagePoses = make_estimator(batch_size=2).estimate_images(images)
     np.testing.assert_allclose(chunked.coordinates, whole.coordinates)
     np.testing.assert_array_equal(chunked.row_groups.offsets, whole.row_groups.offsets)
 
@@ -123,7 +128,7 @@ def test_chunking_by_max_batch_size_changes_nothing() -> None:
 def test_chunks_with_different_row_counts_are_masked_together() -> None:
     images: list[Image.Image] = [Image.fromarray(image) for image in _images()]
     # Chunks of 2 and 1 images return 3 and 2 rows of the same person; every row is kept, none of the padding.
-    poses: ImagePoses = make_estimator(max_batch_size=2, model=ChunkSizedRtmo()).estimate_images(images)
+    poses: ImagePoses = make_estimator(batch_size=2, model=ChunkSizedRtmo()).estimate_images(images)
     np.testing.assert_array_equal(poses.row_groups.offsets, [0, 3, 6, 8])
     expected: FloatArray = np.repeat(_expected(), [3, 3, 2], axis=0)
     np.testing.assert_allclose(poses.coordinates, expected, atol=_TOLERANCE)
@@ -160,26 +165,9 @@ def test_boxes_scores_and_poses_share_their_rows() -> None:
 def test_invalid_arguments_are_rejected() -> None:
     with pytest.raises(ValueError, match="at least one image"):
         make_estimator().estimate_images([])
-    with pytest.raises(ValueError, match="nms"):
-        RtmoPoseEstimator(
-            graph=TorchGraphRuntime(
-                BrightestPixelRtmo(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("input",), ("dets", "keypoints")
-            ),
-            layout=COCO_17,
-            input_width=_INPUT,
-            input_height=_INPUT,
-            normalization=PixelNormalization(),
-            score_threshold=0.01,
-            nms_score_threshold=0.05,
-        )
     with pytest.raises(ValueError, match="outputs"):
         RtmoPoseEstimator(
-            graph=TorchGraphRuntime(
-                BrightestPixelRtmo(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("input",), ("a", "b")
-            ),
-            layout=COCO_17,
-            input_width=_INPUT,
-            input_height=_INPUT,
-            normalization=PixelNormalization(),
-            nms_score_threshold=0.05,
+            settings=BottomUpSettings(weights=WeightsSettings(name="stand-in")),
+            model=_model(BrightestPixelRtmo(), outputs=("a", "b")),
+            license=UNDECLARED_LICENSE,
         )

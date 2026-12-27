@@ -1,16 +1,16 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 import torch
 from dictconfig_handler import DictConfigHandler
-from inference_engine import Device, GraphRuntime, Precision, RuntimeKind, TorchGraphRuntime, TorchRuntime
-from license_kit import IntendedUse, License, Permission, UsePolicy, UseRestrictionError
-from model_downloader import DownloadedModel, HubSnapshot, ModelDownloader
+from inference_engine import OnnxExporter, RuntimeKind, RuntimeSettings
+from license_kit import UNDECLARED_LICENSE, IntendedUse, License, UsePolicy, UseRestrictionError
+from model_downloader import HubSnapshot, ModelDownloader, WeightsSettings
 from omegaconf import DictConfig, OmegaConf
 
-from pose_estimation import StandardLayout
-from pose_estimation.models.top_down import TopDownBackend, TopDownSettings
-from pose_estimation.runtime import ModelRuntime
+from pose_estimation import BottomUpLoader, BottomUpSettings, StandardLayout
+from pose_estimation.models.top_down import TopDownBackend, TopDownLoader, TopDownPoseEstimator, TopDownSettings
 from pose_estimation.weights import POSE_WEIGHTS
 
 _COMMERCIAL: IntendedUse = IntendedUse(
@@ -36,78 +36,69 @@ _RESEARCH: IntendedUse = IntendedUse(
 def _rtmpose(weights: str, runtime: RuntimeKind = RuntimeKind.ONNX) -> TopDownSettings:
     return TopDownSettings(
         backend=TopDownBackend.RTMPOSE,
-        runtime=runtime,
-        weights=weights,
+        weights=WeightsSettings(name=weights),
         layout=StandardLayout.COCO_17,
         input_width=192,
         input_height=256,
         triton_model_name="rtmpose" if runtime is RuntimeKind.TRITON else None,
+        execution=RuntimeSettings(runtime=runtime),
     )
 
 
-def _graph() -> GraphRuntime:
-    return TorchGraphRuntime(torch.nn.Identity(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("x",), ("y",))
+def _write_model(directory: Path) -> Path:
+    """Export a stand-in with the inputs and outputs of RTMPose."""
+    path: Path = directory / "exported.onnx"
+    crops: torch.Tensor = torch.zeros(2, 3, 256, 192)
+    OnnxExporter().export(_FlatRtmPose(), {"input": crops}, ("simcc_x", "simcc_y"), {"input": {0: "batch"}}, path)
+    return path
 
 
-def test_triton_weights_are_assessed_before_the_server_is_contacted() -> None:
+class _FlatRtmPose(torch.nn.Module):
+    def forward(self, input: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:  # noqa: A002 - ONNX input name
+        scores: torch.Tensor = input.mean(dim=(1, 2, 3))[:, None, None]
+        return scores.expand(-1, 17, 384), scores.expand(-1, 17, 512)
+
+
+def test_triton_weights_are_checked_before_the_server_is_contacted() -> None:
     # RTMW's Cocktail14 includes 300W, whose images may not be used commercially.
     settings: TopDownSettings = TopDownSettings(
         backend=TopDownBackend.RTMPOSE,
-        runtime=RuntimeKind.TRITON,
-        weights="rtmw-x-l-cocktail14-256x192",
+        weights=WeightsSettings(name="rtmw-x-l-cocktail14-256x192"),
         layout=StandardLayout.COCO_WHOLEBODY_133,
         input_width=192,
         input_height=256,
         triton_model_name="rtmw",
+        execution=RuntimeSettings(runtime=RuntimeKind.TRITON),
     )
     with pytest.raises(UseRestrictionError):
-        settings.build(ModelDownloader(use_policy=UsePolicy(intended_use=_COMMERCIAL)))
+        TopDownLoader.load(settings, ModelDownloader(use_policy=UsePolicy(intended_use=_COMMERCIAL)))
 
 
-def test_local_weights_are_assessed_as_undeclared(tmp_path: Path) -> None:
-    graph_file: Path = tmp_path / "exported.onnx"
-    graph_file.write_bytes(b"")
-    settings: TopDownSettings = _rtmpose(str(graph_file))
+def test_local_weights_are_undeclared(tmp_path: Path) -> None:
+    model_file: Path = _write_model(tmp_path)
+    settings: TopDownSettings = _rtmpose(str(model_file))
     # Nothing is known about the license of local weights: a use needing any permission, such as commercial use, is
     # refused unless the policy accepts unspecified uses.
     with pytest.raises(UseRestrictionError):
-        settings.build(ModelDownloader(use_policy=UsePolicy(intended_use=_COMMERCIAL)))
-    opened: list[DownloadedModel] = []
-
-    def open_local(model: DownloadedModel) -> GraphRuntime:
-        opened.append(model)
-        return _graph()
-
+        TopDownLoader.load(settings, ModelDownloader(use_policy=UsePolicy(intended_use=_COMMERCIAL)))
     accepting: ModelDownloader = ModelDownloader(
         use_policy=UsePolicy(intended_use=_COMMERCIAL, is_unspecified_accepted=True)
     )
-    _, assessment = ModelRuntime.load(
-        settings,
-        weights=settings.weights,
-        triton_model_name=None,
-        model_downloader=accepting,
-        weights_license=settings.weights_license,
-        companions=(),
-        open_local=open_local,
-    )
-    assert assessment is not None and assessment.permission is Permission.UNSPECIFIED
-    assert [model.path for model in opened] == [graph_file]
-    assert opened[0].weights is None and opened[0].directory == tmp_path
+    estimator: TopDownPoseEstimator = TopDownLoader.load(settings, accepting)
+    assert estimator.license is UNDECLARED_LICENSE
     # Private research needs no permission of the license, so it passes even for undeclared weights.
     research: ModelDownloader = ModelDownloader(use_policy=UsePolicy(intended_use=_RESEARCH))
-    assert research.assess(POSE_WEIGHTS, str(graph_file)) is not None
+    assert research.check_use(POSE_WEIGHTS, settings.weights) is UNDECLARED_LICENSE
 
 
 def test_local_weights_declare_their_license_in_the_section(tmp_path: Path) -> None:
-    graph_file: Path = tmp_path / "exported.onnx"
-    graph_file.write_bytes(b"")
+    model_file: Path = _write_model(tmp_path)
     cfg: object = OmegaConf.create(
         {
             "top_down": {
                 "backend": "rtmpose",
-                "runtime": "onnx",
-                "weights": str(graph_file),
-                "weights_license": "Apache-2.0",
+                "execution": {"runtime": "onnx"},
+                "weights": {"name": str(model_file), "license": "Apache-2.0"},
                 "layout": "coco_17",
                 "input_width": 192,
                 "input_height": 256,
@@ -116,62 +107,59 @@ def test_local_weights_declare_their_license_in_the_section(tmp_path: Path) -> N
     )
     assert isinstance(cfg, DictConfig)
     settings: TopDownSettings = DictConfigHandler(cfg=cfg).build_dataclass(TopDownSettings, key="top_down")
-    assert settings.weights_license is License.APACHE_2_0
+    assert settings.weights.license is License.APACHE_2_0
     commercial: ModelDownloader = ModelDownloader(use_policy=UsePolicy(intended_use=_COMMERCIAL))
-    _, assessment = ModelRuntime.load(
-        settings,
-        weights=settings.weights,
-        triton_model_name=None,
-        model_downloader=commercial,
-        weights_license=settings.weights_license,
-        companions=(),
-        open_local=lambda _: _graph(),
-    )
     # Apache-2.0 permits commercial use, which undeclared weights would leave unspecified.
-    assert assessment is not None and assessment.permission is Permission.ALLOWED
-    # Served by Triton, the same declaration is what the use is assessed against.
-    served: TopDownSettings = TopDownSettings(
-        backend=TopDownBackend.RTMPOSE,
-        runtime=RuntimeKind.TRITON,
-        weights="my-rtmpose",
-        weights_license=License.APACHE_2_0,
-        layout=StandardLayout.COCO_17,
-        input_width=192,
-        input_height=256,
-        triton_model_name="rtmpose",
-    )
-    assert commercial.assess(POSE_WEIGHTS, served.weights, licensing=served.weights_license) is not None
+    estimator: TopDownPoseEstimator = TopDownLoader.load(settings, commercial)
+    assert estimator.license is License.APACHE_2_0
+    # Served by Triton, the same declaration is what the use is checked against.
+    assert commercial.check_use(POSE_WEIGHTS, settings.weights) is License.APACHE_2_0
+    served: TopDownSettings = _rtmpose("my-rtmpose", RuntimeKind.TRITON)
     with pytest.raises(UseRestrictionError):
-        commercial.assess(POSE_WEIGHTS, served.weights)
+        TopDownLoader.load(served, commercial)
 
 
-def test_catalog_weights_take_no_weights_license() -> None:
-    with pytest.raises(ValueError, match="weights_license"):
-        TopDownSettings(
-            backend=TopDownBackend.RTMPOSE,
-            runtime=RuntimeKind.ONNX,
-            weights="rtmpose-m-body7-256x192",
-            weights_license=License.APACHE_2_0,
-            layout=StandardLayout.COCO_17,
-            input_width=192,
-            input_height=256,
-        )
+def test_catalog_weights_take_no_license() -> None:
+    settings: TopDownSettings = replace(
+        _rtmpose("rtmpose-m-body7-256x192"),
+        weights=WeightsSettings(name="rtmpose-m-body7-256x192", license=License.APACHE_2_0),
+    )
+    with pytest.raises(ValueError, match="declare their own license"):
+        TopDownLoader.load(settings)
+
+
+def test_models_refuse_runtimes_they_do_not_have() -> None:
+    settings: TopDownSettings = _rtmpose("rtmpose-m-body7-256x192", RuntimeKind.TRITON)
+    with pytest.raises(ValueError, match="triton_model_name"):
+        TopDownLoader.load(replace(settings, triton_model_name=None))
+    with pytest.raises(ValueError, match="not pytorch"):
+        TopDownLoader.load(_rtmpose("rtmpose-m-body7-256x192", RuntimeKind.PYTORCH))
+    with pytest.raises(ValueError, match="not pytorch"):
+        BottomUpLoader.load(BottomUpSettings(weights=WeightsSettings(name="rtmo-s-body7-640x640")))
+
+
+def test_local_vitpose_weights_need_their_config(tmp_path: Path) -> None:
+    settings: TopDownSettings = replace(
+        _rtmpose(str(tmp_path / "model.safetensors"), RuntimeKind.PYTORCH), backend=TopDownBackend.VITPOSE
+    )
+    with pytest.raises(ValueError, match="config_path"):
+        TopDownLoader.load(settings)
 
 
 def test_missing_local_weights_and_companions_of_catalog_weights_are_refused(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        _rtmpose(str(tmp_path / "missing.onnx")).build()
+        TopDownLoader.load(_rtmpose(str(tmp_path / "missing.onnx")))
     vitpose: TopDownSettings = TopDownSettings(
         backend=TopDownBackend.VITPOSE,
         parameters={"config_path": str(tmp_path / "config.json")},
-        weights="vitpose-base-simple",
+        weights=WeightsSettings(name="vitpose-base-simple"),
         layout=StandardLayout.COCO_17,
         input_width=192,
         input_height=256,
     )
     # Catalog weights declare their own files; a config file beside them would be ignored, so it is refused.
     with pytest.raises(ValueError, match="catalog"):
-        vitpose.build()
+        TopDownLoader.load(vitpose)
 
 
 def test_catalog_finds_vitpose_by_its_hub_repository() -> None:

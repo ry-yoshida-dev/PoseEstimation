@@ -4,9 +4,8 @@ from pathlib import Path
 from typing import cast
 
 import numpy as np
+from array_type import FloatArray
 from geometry import Box2DFormat, Boxes2D
-
-from .image_boxes import ImageBoxes
 
 
 class BoxFiles:
@@ -20,7 +19,7 @@ class BoxFiles:
     """
 
     @staticmethod
-    def read(path: Path, class_names: Sequence[str], minimum_score: float) -> ImageBoxes:
+    def read(path: Path, class_names: Sequence[str], minimum_score: float) -> tuple[Boxes2D[FloatArray], FloatArray]:
         """
         Read the wanted boxes of one file.
 
@@ -35,8 +34,9 @@ class BoxFiles:
 
         Returns
         -------
-        ImageBoxes
-            The kept boxes, in file order.
+        tuple[Boxes2D[FloatArray], FloatArray]
+            The kept boxes in file order and in the format the file states, shape (N, 4), and the score of each, NaN
+            where the file has none, shape (N,).
 
         Raises
         ------
@@ -75,7 +75,5 @@ class BoxFiles:
                 raise TypeError(f"{path}: every box must be a list of four numbers.")
             values.append([float(cast(float, value)) for value in cast(list[object], box)])
             scores.append(score)
-        return ImageBoxes(
-            boxes=Boxes2D(np.asarray(values, dtype=np.float64).reshape(-1, 4), box_format),
-            scores=np.asarray(scores, dtype=np.float64),
-        )
+        boxes: Boxes2D[FloatArray] = Boxes2D(np.asarray(values, dtype=np.float64).reshape(-1, 4), box_format)
+        return boxes, np.asarray(scores, dtype=np.float64)

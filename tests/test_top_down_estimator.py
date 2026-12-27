@@ -8,7 +8,17 @@ from array_type import FloatArray, IndexArray, UInt8Array
 from array_utility import RowGroups
 from geometry import Box2DFormat, Boxes2D
 from image_container import ImageBatch
-from inference_engine import Device, GraphRuntime, Precision, TensorRowGroups, TorchGraphRuntime, TorchRuntime
+from inference_engine import (
+    Device,
+    ModelRuntime,
+    Precision,
+    RuntimeSettings,
+    TensorRowGroups,
+    TorchModelRuntime,
+    TorchRuntime,
+)
+from license_kit import UNDECLARED_LICENSE
+from model_downloader import WeightsSettings
 from PIL import Image
 
 from pose_estimation import (
@@ -16,17 +26,19 @@ from pose_estimation import (
     CropPlacement,
     CropSettings,
     ImageCoordinateSpace,
-    KeypointLayout,
     PoseBatch,
+    RtmPoseParameters,
     SamplingLibrary,
-    VitPoseHeatmapRefinement,
+    StandardLayout,
+    TopDownBackend,
+    TopDownPoseEstimator,
+    TopDownSettings,
+    VitPoseParameters,
 )
-from pose_estimation.input_sampling import PixelNormalization
-from pose_estimation.models.top_down import TopDownPoseEstimator
 from pose_estimation.models.top_down.backends.keypoint_decoder import KeypointDecoder
 from pose_estimation.models.top_down.backends.rtmpose.keypoint_decoder import RtmPoseKeypointDecoder
 from pose_estimation.models.top_down.backends.vitpose.keypoint_decoder import VitPoseKeypointDecoder
-from pose_estimation.result.tensor import PoseTensors
+from pose_estimation.results.tensors import PoseTensors
 
 type ImagePoses = PoseBatch[ImageCoordinateSpace]
 
@@ -44,7 +56,7 @@ _PERSONS: tuple[tuple[int, int, int, int, int], ...] = (
 
 class BrightestPixelSimcc(torch.nn.Module):
     """
-    Stand-in for an RTMPose graph: every keypoint's SimCC vectors peak at the brightest column and row of the crop.
+    Stand-in for an RTMPose model: every keypoint's SimCC vectors peak at the brightest column and row of the crop.
     """
 
     def forward(self, input: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:  # noqa: A002 - ONNX input name
@@ -57,7 +69,7 @@ class BrightestPixelSimcc(torch.nn.Module):
 
 class BrightestPixelHeatmaps(torch.nn.Module):
     """
-    Stand-in for a ViTPose graph: heatmaps peak at the brightest pixel.
+    Stand-in for a ViTPose model: heatmaps peak at the brightest pixel.
 
     Every keypoint's heatmap is the crop brightness pooled to a quarter of its size and shifted to a zero minimum.
     """
@@ -78,36 +90,48 @@ def _devices() -> list[Device]:
     ]
 
 
+def _settings(
+    batch_size: int = 64,
+    is_flip_test: bool = False,
+    sampler: SamplingLibrary = SamplingLibrary.TORCH,
+    body_parts: tuple[str, ...] = (),
+) -> TopDownSettings:
+    return TopDownSettings(
+        backend=TopDownBackend.RTMPOSE,
+        weights=WeightsSettings(name="stand-in"),
+        layout=StandardLayout.COCO_17,
+        body_parts=body_parts,
+        input_width=_WIDTH,
+        input_height=_HEIGHT,
+        cropping=CropSettings(padding=1.0, sampler=sampler),
+        is_flip_test=is_flip_test,
+        execution=RuntimeSettings(batch_size=batch_size),
+    )
+
+
+def _rtmpose_decoder() -> RtmPoseKeypointDecoder:
+    return RtmPoseKeypointDecoder(_WIDTH, _HEIGHT, RtmPoseParameters())
+
+
 def make_estimator(
     sampler: SamplingLibrary = SamplingLibrary.TORCH,
     is_flip_test: bool = False,
-    max_batch_size: int = 64,
+    batch_size: int = 64,
     is_heatmap: bool = False,
     device: Device = Device.CPU,
-    layout: KeypointLayout = COCO_17,
+    body_parts: tuple[str, ...] = (),
 ) -> TopDownPoseEstimator:
     module: torch.nn.Module = BrightestPixelHeatmaps() if is_heatmap else BrightestPixelSimcc()
     names: tuple[tuple[str, ...], tuple[str, ...]] = (
         (("pixel_values",), ("heatmaps",)) if is_heatmap else (("input",), ("simcc_x", "simcc_y"))
     )
     decoder: KeypointDecoder = (
-        VitPoseKeypointDecoder(refinement=VitPoseHeatmapRefinement.NONE)
-        if is_heatmap
-        else RtmPoseKeypointDecoder(input_width=_WIDTH, input_height=_HEIGHT)
+        VitPoseKeypointDecoder(VitPoseParameters(dark_kernel_size=None)) if is_heatmap else _rtmpose_decoder()
     )
+    settings: TopDownSettings = _settings(batch_size, is_flip_test, sampler, body_parts)
+    runtime: TorchRuntime = TorchRuntime(device, Precision.FLOAT32)
     return TopDownPoseEstimator(
-        graph=TorchGraphRuntime(module, TorchRuntime(device, Precision.FLOAT32), *names),
-        decoder=decoder,
-        layout=layout,
-        input_width=_WIDTH,
-        input_height=_HEIGHT,
-        normalization=PixelNormalization(),
-        cropping=CropSettings(
-            padding=1.0,
-            sampler=sampler,
-        ),
-        is_flip_test=is_flip_test,
-        max_batch_size=max_batch_size,
+        settings=settings, model=TorchModelRuntime(module, runtime, *names), decoder=decoder, license=UNDECLARED_LICENSE
     )
 
 
@@ -217,12 +241,12 @@ def test_flip_test_of_a_mirror_symmetric_model_changes_nothing() -> None:
 
 
 @pytest.mark.parametrize("is_flip_test", [False, True])
-def test_chunking_by_max_batch_size_changes_nothing(is_flip_test: bool) -> None:
+def test_chunking_by_batch_size_changes_nothing(is_flip_test: bool) -> None:
     images: list[Image.Image] = _pil(_images())
     boxes: Boxes2D[FloatArray] = Boxes2D(_boxes(), Box2DFormat.XYXY)
     whole: ImagePoses = make_estimator(is_flip_test=is_flip_test).estimate_boxes(images, boxes, row_groups=_ROWS)
     smallest: int = 2 if is_flip_test else 1
-    chunked: ImagePoses = make_estimator(is_flip_test=is_flip_test, max_batch_size=smallest).estimate_boxes(
+    chunked: ImagePoses = make_estimator(is_flip_test=is_flip_test, batch_size=smallest).estimate_boxes(
         images, boxes, row_groups=_ROWS
     )
     _assert_same(chunked, whole)
@@ -308,18 +332,15 @@ def test_invalid_arguments_are_rejected() -> None:
         estimator.estimate_boxes([], boxes, row_groups=_ROWS)
     with pytest.raises(ValueError, match="outputs"):
         TopDownPoseEstimator(
-            graph=TorchGraphRuntime(
+            settings=_settings(),
+            model=TorchModelRuntime(
                 BrightestPixelSimcc(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("input",), ("a", "b")
             ),
-            decoder=RtmPoseKeypointDecoder(input_width=_WIDTH, input_height=_HEIGHT),
-            layout=COCO_17,
-            input_width=_WIDTH,
-            input_height=_HEIGHT,
-            normalization=PixelNormalization(),
-            cropping=CropSettings(),
+            decoder=_rtmpose_decoder(),
+            license=UNDECLARED_LICENSE,
         )
-    with pytest.raises(ValueError, match="max_batch_size"):
-        make_estimator(is_flip_test=True, max_batch_size=1)
+    with pytest.raises(ValueError, match="batch_size"):
+        make_estimator(is_flip_test=True, batch_size=1)
 
 
 @pytest.mark.parametrize("runtime_device", _devices(), ids=str)
@@ -339,7 +360,7 @@ def test_every_box_keeps_its_row_also_without_a_visible_part(sampler: SamplingLi
         ]
     )
     is_visible: list[bool] = [False, True, False, False, False, False, True, False]
-    estimator: TopDownPoseEstimator = make_estimator(sampler, max_batch_size=3, device=runtime_device)
+    estimator: TopDownPoseEstimator = make_estimator(sampler, batch_size=3, device=runtime_device)
     poses: ImagePoses = estimator.estimate_boxes(
         _pil(_images())[:1], Boxes2D(boxes, Box2DFormat.XYXY), box_scores=np.linspace(0.1, 0.8, len(boxes))
     )
@@ -368,9 +389,9 @@ def test_box_rows_follow_other_arrays_through_a_selection() -> None:
     np.testing.assert_array_equal(kept.row_groups.counts, [1, 1])
 
 
-class SyncFreeGraph:
+class SyncFreeModel:
     """
-    Graph whose tensors hold no values, so any step that makes the host read one fails.
+    Model whose tensors hold no values, so any step that makes the host read one fails.
     """
 
     input_names: tuple[str, ...] = ("input",)
@@ -388,15 +409,10 @@ class SyncFreeGraph:
 def test_the_tensor_path_never_reads_a_value_of_the_device() -> None:
     meta: torch.device = torch.device("meta")
     estimator: TopDownPoseEstimator = TopDownPoseEstimator(
-        graph=cast(GraphRuntime, SyncFreeGraph()),
-        decoder=RtmPoseKeypointDecoder(input_width=_WIDTH, input_height=_HEIGHT),
-        layout=COCO_17,
-        input_width=_WIDTH,
-        input_height=_HEIGHT,
-        normalization=PixelNormalization(),
-        cropping=CropSettings(),
-        is_flip_test=True,
-        max_batch_size=4,
+        settings=_settings(batch_size=4, is_flip_test=True),
+        model=cast(ModelRuntime, SyncFreeModel()),
+        decoder=_rtmpose_decoder(),
+        license=UNDECLARED_LICENSE,
     )
     poses: PoseTensors = estimator.estimate_box_tensors(
         ImageBatch.from_tensor(torch.empty((2, 3, 240, 320), dtype=torch.uint8, device=meta)),

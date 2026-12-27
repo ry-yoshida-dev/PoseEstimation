@@ -1,14 +1,12 @@
-from .backends.backend import LifterBackend
-from .backends.motionbert import (
-    MotionBertArchitecture,
-    MotionBertLifter,
-    MotionBertNormalization,
-    MotionBertParameters,
-)
+from .architecture import MotionBertArchitecture
+from .lifter import MotionBertLifter
+from .loader import LifterLoader
+from .normalization import MotionBertNormalization
+from .parameters import MotionBertParameters
 from .settings import LifterSettings
 
 __all__ = [
-    "LifterBackend",
+    "LifterLoader",
     "LifterSettings",
     "MotionBertArchitecture",
     "MotionBertLifter",

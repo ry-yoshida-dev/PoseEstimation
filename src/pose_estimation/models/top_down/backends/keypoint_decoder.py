@@ -15,30 +15,27 @@ class KeypointDecoder(ABC):
 
     Decoders work on tensors on the device the model ran on, so one decoder serves the NumPy and the tensor APIs of
     the estimators and decoding needs no copy to the host.
+
+    Parameters
+    ----------
+    input_alignment : InputAlignment
+        How input pixels align with the crop region, which the model learned and the decoder inverts: the crops of this
+        decoder must be sampled with it.
     """
+
+    def __init__(self, input_alignment: InputAlignment) -> None:
+        self.input_alignment: InputAlignment = input_alignment
 
     @property
     @abstractmethod
     def output_names(self) -> tuple[str, ...]:
         """
-        Names of the model outputs the decoder reads, in the order the model graph returns them.
+        Names of the model outputs the decoder reads, in the order the model returns them.
 
         Returns
         -------
         tuple[str, ...]
             Output names.
-        """
-
-    @property
-    @abstractmethod
-    def input_alignment(self) -> InputAlignment:
-        """
-        How input pixels align with the crop region, which the model learned and the decoder inverts.
-
-        Returns
-        -------
-        InputAlignment
-            The alignment the crops of this decoder must be sampled with.
         """
 
     @abstractmethod

@@ -7,7 +7,7 @@ from array_type import BoolArray, FloatArray
 from geometry.planar import Box2DFormat, Boxes2D
 
 from ..coordinates import ImageCoordinateSpace
-from ..result import PoseResult
+from ..results import PoseResult
 from .style import PoseStyle
 
 

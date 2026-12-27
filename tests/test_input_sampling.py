@@ -229,7 +229,11 @@ def test_torch_cropper_copies_pixels_under_an_integer_translation() -> None:
 @pytest.mark.parametrize("library", list(SamplingLibrary))
 def test_images_of_every_kind_load_as_the_same_rgb_pixels(library: SamplingLibrary) -> None:
     sampler: InputSampler = InputSampler(
-        INPUT_WIDTH, INPUT_HEIGHT, PixelNormalization(), InputAlignment.STANDARD, library
+        input_width=INPUT_WIDTH,
+        input_height=INPUT_HEIGHT,
+        normalization=PixelNormalization(),
+        alignment=InputAlignment.STANDARD,
+        library=library,
     )
     rgb: UInt8Array = smooth_images()[0]
     opaque: UInt8Array = np.dstack([rgb, np.full(rgb.shape[:2], 255, dtype=np.uint8)])

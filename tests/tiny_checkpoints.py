@@ -4,13 +4,13 @@ from pathlib import Path
 
 import safetensors.torch
 import torch
-from inference_engine import Device
+from inference_engine import Device, RuntimeSettings
+from model_downloader import WeightsSettings
 from transformers import VitPoseBackboneConfig, VitPoseConfig, VitPoseForPoseEstimation
 
-from pose_estimation.models.lifting import LifterSettings
-from pose_estimation.models.lifting.backends.motionbert.network import DSTformer
-from pose_estimation.models.top_down import TopDownBackend, TopDownSettings
-from pose_estimation.models.top_down.backends.vitpose import VitPoseExpert, VitPoseHeatmapRefinement
+from pose_estimation.models.lifting import LifterSettings, MotionBertArchitecture, MotionBertParameters
+from pose_estimation.models.lifting.network import DSTformer
+from pose_estimation.models.top_down import TopDownBackend, TopDownSettings, VitPoseExpert
 
 INPUT_WIDTH: int = 48
 INPUT_HEIGHT: int = 64
@@ -45,33 +45,32 @@ def vitpose_settings(directory: Path, expert: VitPoseExpert, expert_count: int) 
         parameters={
             "config_path": str(directory / "config.json"),
             "expert": expert.value,
-            "heatmap_refinement": VitPoseHeatmapRefinement.NONE.value,
+            "dark_kernel_size": None,
         },
-        weights=str(directory / "model.safetensors"),
+        weights=WeightsSettings(name=str(directory / "model.safetensors")),
         layout=expert.layout,
         input_width=INPUT_WIDTH,
         input_height=INPUT_HEIGHT,
         is_flip_test=True,
-        max_batch_size=4,
-        device=Device.CPU,
+        execution=RuntimeSettings(device=Device.CPU, batch_size=4),
     )
 
 
 def motionbert_settings(directory: Path, is_root_relative: bool = True) -> LifterSettings:
     """Save a MotionBERT checkpoint for clips of ``CLIP_LENGTH`` frames and return settings loading it."""
     torch.manual_seed(0)
-    network: DSTformer = DSTformer(dim_feat=16, dim_rep=16, depth=2, num_heads=2, max_length=CLIP_LENGTH)
+    architecture: MotionBertArchitecture = MotionBertArchitecture(
+        dim_feat=16, dim_rep=16, depth=2, num_heads=2, max_length=CLIP_LENGTH
+    )
+    network: DSTformer = DSTformer(architecture)
     torch.nn.init.normal_(network.temp_embed)
     torch.nn.init.normal_(network.pos_embed)
     state: dict[str, torch.Tensor] = {f"module.{name}": value for name, value in network.state_dict().items()}
     torch.save({"model_pos": state}, directory / "best_epoch.bin")
     return LifterSettings(
-        parameters={
-            "architecture": {"dim_feat": 16, "dim_rep": 16, "depth": 2, "num_heads": 2, "max_length": CLIP_LENGTH},
-            "clip_length": CLIP_LENGTH,
-            "is_root_relative": is_root_relative,
-        },
-        weights=str(directory / "best_epoch.bin"),
-        max_batch_size=4,
-        device=Device.CPU,
+        parameters=MotionBertParameters(
+            architecture=architecture, clip_length=CLIP_LENGTH, is_root_relative=is_root_relative
+        ),
+        weights=WeightsSettings(name=str(directory / "best_epoch.bin")),
+        execution=RuntimeSettings(device=Device.CPU, batch_size=4),
     )

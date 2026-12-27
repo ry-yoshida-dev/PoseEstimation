@@ -7,15 +7,64 @@ the API.
 
 ## [Unreleased]
 
+InferenceEngine 0.4.0 and the ModelDownloader release with `WeightsSettings` are needed. Export directories written by 0.3.0 still load, and results are the same.
+
+### Added
+
+- `TopDownLoader`, `BottomUpLoader` and `LifterLoader`, which load the estimator or lifter of their settings.
+- `VitPoseExporter` and `MotionBertExporter` are imported from `pose_estimation`.
+
 ### Changed
 
+- **Breaking:** settings are plain values, and `execution` holds `inference_engine.RuntimeSettings`, which the settings
+  inherited before. In YAML files and overrides, `device`, `precision`, `runtime`, `onnx_runtime`, `triton_url` and
+  `triton_protocol` move into an `execution:` section, and `max_batch_size` is its `batch_size`. The default batch size is
+  16, instead of 64 (top-down), 8 (bottom-up) and 32 (lifter); the presets keep theirs.
+- **Breaking:** the estimators and the lifter take their settings and the running model:
+  `TopDownPoseEstimator(settings=, model=, decoder=, license=)`, `RtmoPoseEstimator(settings=, model=, license=)` and
+  `MotionBertLifter(settings=, model=, license=)`, frozen dataclasses built by keyword; the decoders take the parameters of their backend.
+- **Breaking:** `BottomUpSettings` and `LifterSettings` have one model each, so they have no `backend`, and `parameters`
+  is a `RtmoParameters` or `MotionBertParameters`.
+- **Breaking:** what depends on the backend is checked when an estimator is loaded, before anything is downloaded, and no
+  longer when the settings are made: a runtime the model does not have, a missing `triton_model_name`, one given for
+  ViTPose, now refused with every runtime, a ViTPose expert of another layout, and a license for catalog weights.
+  Local ViTPose weights without `config_path` are refused before the weights are looked for.
+- `import pose_estimation.models` and a ViTPose export run without importing transformers.
 - MotionBERT checkpoints are read by `model_loader.StateDictLoader`, so the `estimation` extra installs `model-loader`.
 - The `estimation` extra needs `model-downloader` 0.4.0, whose `TransformersPublisher` declares the ViTPose weights.
 
 ### Removed
 
-- **Breaking:** `MotionBertCheckpoint` of `pose_estimation.models.lifting.backends.motionbert.network`. Use
-  `model_loader.StateDictLoader(state_key="model_pos", is_state_key_required=True).load(path)`.
+- **Breaking:** the names below.
+
+| Before | Now |
+| --- | --- |
+| `settings.build(downloader)` | `TopDownLoader.load(settings, downloader)`, `BottomUpLoader`, `LifterLoader` |
+| `TopDownSettings(..., max_batch_size=8, device=Device.CPU)` | `TopDownSettings(..., execution=RuntimeSettings(batch_size=8, device=Device.CPU))` |
+| `settings.max_batch_size`, `.device`, `.runtime` and so on | `settings.execution.batch_size`, `.device`, `.runtime` and so on |
+| `backend: rtmo`, `backend: motionbert`, `BottomUpBackend`, `LifterBackend` | None: leave the key out |
+| `backend_parameters` of `BottomUpSettings` and `LifterSettings` | `parameters` |
+| `weights="name"`, `weights: name` | `weights=WeightsSettings(name="name")` of `model_downloader`, `weights: {name: name}` |
+| `weights_license` | `weights.license` |
+| `estimator.use_assessment` | `estimator.license`, always set; `license_kit.UseAssessment.of(estimator.license, use)` gives the requirements of a use |
+| `heatmap_refinement: none`, `VitPoseHeatmapRefinement` | `dark_kernel_size: null` |
+| `heatmap_refinement: dark` | None: leave the key out |
+| `pose-estimate --max-batch-size` | `pose-estimate --batch-size` |
+| `Device`, `Precision`, `RuntimeKind`, `OnnxAccelerator`, `OnnxRuntimeOptions`, `CudaOptions`, `CoreMLOptions`, `TensorRTOptions`, `TritonProtocol` of `pose_estimation` | the same names of `inference_engine` |
+| `GraphExportSettings` given to `VitPoseExporter` or `MotionBertExporter` | `inference_engine.OnnxExportSettings` |
+| `TopDownParameters`, `parameters.build_decoder(width, height)` | `VitPoseParameters` or `RtmPoseParameters`; `VitPoseKeypointDecoder(parameters)`, `RtmPoseKeypointDecoder(width, height, parameters)` |
+| `pose_estimation.config.PoseConfig` | `pose_estimation.PoseConfig` |
+| `pose_estimation.result` | `pose_estimation.results`, its modules no longer in `array` and `tensor` folders |
+| `pose_estimation.runtime.ModelRuntime` | the loaders |
+| `pose_estimation.runtime.PoseExportManifest`, `.PoseModel` | `pose_estimation.models.export_manifest`, `.model` |
+| `models.bottom_up.backends.rtmo`, `models.lifting.backends.motionbert` | `models.bottom_up`, `models.lifting` |
+| `models.top_down.backends.vitpose.graph.VitPoseGraph` | `models.top_down.backends.vitpose.network.VitPoseNetwork` |
+| `RtmPoseOutput`, `RtmoOutput` | `RtmPoseKeypointDecoder.COLUMN_SCORES`, `.ROW_SCORES`; `RtmoPoseEstimator.PERSONS_OUTPUT`, `.KEYPOINTS_OUTPUT` |
+| `AttentionAxis`, `BlockOrder` of the MotionBERT network | `is_temporal` of `MotionBertAttention`, `is_spatial_first` of `MotionBertBlock` |
+| `DSTformer(dim_feat=...)` | `DSTformer(MotionBertArchitecture(dim_feat=...))` |
+| `MotionBertCheckpoint` | `model_loader.StateDictLoader(state_key="model_pos", is_state_key_required=True).load(path)` |
+| `OpenMmlabOnnxArchive` of `pose_estimation.weights` | the `model_downloader.ModelWeights` in `POSE_WEIGHTS` |
+| `InputRegions.around_boxes` | `InputRegions.from_boxes` |
 
 ## [0.3.0] - 2026-12-27
 

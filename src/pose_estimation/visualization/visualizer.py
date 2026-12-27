@@ -25,7 +25,7 @@ from image_drawing import (
 from PIL import Image
 
 from ..coordinates import ImageCoordinateSpace
-from ..result import PoseResult
+from ..results import PoseResult
 from .person_geometry import PersonGeometry
 from .skeleton import Skeleton
 from .style import PersonLabel, PoseStyle
