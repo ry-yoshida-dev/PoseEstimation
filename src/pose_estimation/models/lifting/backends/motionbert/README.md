@@ -13,4 +13,4 @@ Lifts 2D Human3.6M tracks with MotionBERT, a DSTformer port run with PyTorch, or
 | [normalization.py](normalization.py) | `MotionBertNormalization`: How 2D keypoints are scaled before MotionBERT lifts them: by the person's bounding square or by the image. |
 | [parameters.py](parameters.py) | `MotionBertParameters`: Parameters of MotionBERT: the `parameters` section of `LifterSettings` with `backend: motionbert`. |
 | [export/](export/README.md) | Export of checkpoints for ONNX Runtime and Triton. |
-| [network/](network/README.md) | The MotionBERT network and the reader of its checkpoints. |
+| [network/](network/README.md) | The MotionBERT network. |

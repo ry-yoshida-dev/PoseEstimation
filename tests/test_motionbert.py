@@ -2,9 +2,11 @@ from pathlib import Path
 
 import pytest
 import torch
+from model_downloader import DownloadedModel
 from motionbert_reference import MotionBertReference
 
-from pose_estimation.models.lifting.backends.motionbert.network import DSTformer, MotionBertCheckpoint
+from pose_estimation.models.lifting.backends.motionbert import MotionBertArchitecture, MotionBertParameters
+from pose_estimation.models.lifting.backends.motionbert.network import DSTformer
 
 _SHAPE: dict[str, int] = {"dim_feat": 16, "dim_rep": 24, "depth": 2, "num_heads": 2, "max_length": 27}
 
@@ -40,25 +42,34 @@ def test_longer_sequences_are_rejected() -> None:
         port(torch.zeros((1, 28, 17, 3)))
 
 
-def test_checkpoint_state_strips_the_data_parallel_prefix(tmp_path: Path) -> None:
+def _load(path: Path) -> DSTformer:
+    parameters: MotionBertParameters = MotionBertParameters(
+        architecture=MotionBertArchitecture(
+            dim_feat=16, dim_rep=24, depth=2, num_heads=2, mlp_ratio=2.0, max_length=27
+        ),
+        clip_length=27,
+    )
+    return parameters.load_network(
+        DownloadedModel(path=path, companion_paths=(), directory=path.parent, weights=None, assessment=None)
+    )
+
+
+def test_checkpoints_saved_by_data_parallel_are_loaded(tmp_path: Path) -> None:
     port, reference = _pair(2.0)
     path: Path = tmp_path / "best_epoch.bin"
     state: dict[str, torch.Tensor] = {f"module.{name}": value for name, value in reference.state_dict().items()}
     torch.save({"epoch": 1, "model_pos": state}, path)
-    loaded: dict[str, torch.Tensor] = MotionBertCheckpoint.state(path)
-    assert sorted(loaded) == sorted(port.state_dict())
-    restored: DSTformer = DSTformer(mlp_ratio=2.0, **_SHAPE)
-    restored.load_state_dict(loaded, strict=True)
-    motion: torch.Tensor = torch.rand((1, 5, 17, 3))
-    with torch.no_grad():
-        torch.testing.assert_close(restored.eval()(motion), port(motion))
+    loaded: dict[str, torch.Tensor] = _load(path).state_dict()
+    expected: dict[str, torch.Tensor] = port.state_dict()
+    assert loaded.keys() == expected.keys()
+    assert all(torch.equal(loaded[name], value) for name, value in expected.items())
 
 
 def test_checkpoint_without_model_pos_is_rejected(tmp_path: Path) -> None:
     path: Path = tmp_path / "checkpoint.bin"
     torch.save({"model": {}}, path)
     with pytest.raises(KeyError, match="model_pos"):
-        MotionBertCheckpoint.state(path)
+        _load(path)
 
 
 @pytest.mark.parametrize(
@@ -70,4 +81,4 @@ def test_malformed_checkpoints_are_rejected(tmp_path: Path, content: object) -> 
     path: Path = tmp_path / "checkpoint.bin"
     torch.save(content, path)
     with pytest.raises(TypeError):
-        MotionBertCheckpoint.state(path)
+        _load(path)

@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-20T07:02:33.090417Z"
+exclude-newer = "2026-12-20T09:50:31.464096Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -20,6 +20,7 @@ color = false
 image-container = false
 file-downloader = false
 geometry = false
+model-loader = false
 hugging-face-account = false
 array-type = false
 dataclass-initializer = false
@@ -1485,7 +1486,7 @@ wheels = [
 
 [[package]]
 name = "model-downloader"
-version = "0.2.0"
+version = "0.4.0"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "file-downloader" },
@@ -1493,9 +1494,21 @@ dependencies = [
     { name = "huggingface-hub" },
     { name = "license-kit" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/ModelDownloader/releases/download/v0.2.0/model_downloader-0.2.0.tar.gz", hash = "sha256:d2a3dbda2d4ea7a069da752a82989281db0407b740c43ca4ddab5b58b8bf7e7d" }
+sdist = { url = "https://github.com/ry-yoshida-dev/ModelDownloader/releases/download/v0.4.0/model_downloader-0.4.0.tar.gz", hash = "sha256:b851906d4c217935943e6589a043bff52a51191645910755653ba4f0539f84ab" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/ModelDownloader/releases/download/v0.2.0/model_downloader-0.2.0-py3-none-any.whl", hash = "sha256:88a9f78477ae1d1d4c90662a4b121433024482aabc88e0c4e8e2c1229c8684e2" },
+    { url = "https://github.com/ry-yoshida-dev/ModelDownloader/releases/download/v0.4.0/model_downloader-0.4.0-py3-none-any.whl", hash = "sha256:aeb949b98d303656cbd9463c93f3d86896c1c2dc64eeaddfc7917dbf8e7397b5" },
+]
+
+[[package]]
+name = "model-loader"
+version = "0.1.0"
+source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
+dependencies = [
+    { name = "torch" },
+]
+sdist = { url = "https://github.com/ry-yoshida-dev/ModelLoader/releases/download/v0.1.0/model_loader-0.1.0.tar.gz", hash = "sha256:a79b78a71305f0b3da32c8f2723fa160b8619409f54a37733bae41b5fba4c1d5" }
+wheels = [
+    { url = "https://github.com/ry-yoshida-dev/ModelLoader/releases/download/v0.1.0/model_loader-0.1.0-py3-none-any.whl", hash = "sha256:5fbf592071cdc44ec4525d381e00edc0fa8b3f48175298d935b20b0d0953612d" },
 ]
 
 [[package]]
@@ -2282,6 +2295,7 @@ dev = [
     { name = "inference-engine", extra = ["onnx", "triton"] },
     { name = "license-kit" },
     { name = "model-downloader" },
+    { name = "model-loader" },
     { name = "mypy" },
     { name = "omegaconf" },
     { name = "opencv-contrib-python" },
@@ -2301,6 +2315,7 @@ estimation = [
     { name = "inference-engine" },
     { name = "license-kit" },
     { name = "model-downloader" },
+    { name = "model-loader" },
     { name = "omegaconf" },
     { name = "opencv-contrib-python" },
     { name = "pillow" },
@@ -2317,6 +2332,7 @@ onnx = [
     { name = "inference-engine", extra = ["onnx"] },
     { name = "license-kit" },
     { name = "model-downloader" },
+    { name = "model-loader" },
     { name = "omegaconf" },
     { name = "opencv-contrib-python" },
     { name = "pillow" },
@@ -2333,6 +2349,7 @@ triton = [
     { name = "inference-engine", extra = ["triton"] },
     { name = "license-kit" },
     { name = "model-downloader" },
+    { name = "model-loader" },
     { name = "omegaconf" },
     { name = "opencv-contrib-python" },
     { name = "pillow" },
@@ -2364,7 +2381,8 @@ requires-dist = [
     { name = "inference-engine", extras = ["onnx"], marker = "extra == 'onnx'", specifier = ">=0.2.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "inference-engine", extras = ["triton"], marker = "extra == 'triton'", specifier = ">=0.2.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "license-kit", marker = "extra == 'estimation'", specifier = ">=0.3.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "model-downloader", marker = "extra == 'estimation'", specifier = ">=0.2.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "model-downloader", marker = "extra == 'estimation'", specifier = ">=0.4.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "model-loader", marker = "extra == 'estimation'", specifier = ">=0.1.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
     { name = "numpy", specifier = ">=2.2" },
     { name = "omegaconf", marker = "extra == 'estimation'", specifier = ">=2.3" },

@@ -13,6 +13,7 @@ HEAVY_MODULES: tuple[str, ...] = (
     "image_drawing",
     "inference_engine",
     "model_downloader",
+    "model_loader",
     "omegaconf",
     "dictconfig_handler",
 )

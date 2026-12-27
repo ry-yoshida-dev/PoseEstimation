@@ -5,6 +5,18 @@ All notable changes are recorded here. The format follows
 [Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may break
 the API.
 
+## [Unreleased]
+
+### Changed
+
+- MotionBERT checkpoints are read by `model_loader.StateDictLoader`, so the `estimation` extra installs `model-loader`.
+- The `estimation` extra needs `model-downloader` 0.4.0, whose `TransformersPublisher` declares the ViTPose weights.
+
+### Removed
+
+- **Breaking:** `MotionBertCheckpoint` of `pose_estimation.models.lifting.backends.motionbert.network`. Use
+  `model_loader.StateDictLoader(state_key="model_pos", is_state_key_required=True).load(path)`.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

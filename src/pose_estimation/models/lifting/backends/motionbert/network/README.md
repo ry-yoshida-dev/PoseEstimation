@@ -13,5 +13,4 @@ An inference port of MotionBERT's DSTformer (`lib/model/DSTformer.py` of https:/
 | [dstformer.py](dstformer.py) | `DSTformer`: The MotionBERT network (DSTformer), which turns the 2D motion of a person into 3D joints. |
 | [attention.py](attention.py) | `MotionBertAttention`: Attention layer of the MotionBERT network, relating the joints of a frame or the frames of a joint. |
 | [block.py](block.py) | `MotionBertBlock`: One layer block of the MotionBERT network: attention over joints and over frames. |
-| [checkpoint.py](checkpoint.py) | `MotionBertCheckpoint`: Reads the network weights out of MotionBERT training checkpoints (`best_epoch.bin`). |
 | [mlp.py](mlp.py) | `MotionBertMlp`: Feed-forward layer after each attention layer of the MotionBERT network. |

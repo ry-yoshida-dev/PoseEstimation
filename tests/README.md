@@ -29,7 +29,7 @@ with `pytest --run-pretrained`; tests on CUDA or MPS run only where the device e
 | [test_body_parts.py](test_body_parts.py) | `body_parts`: restricted layouts, narrowed results of every estimator and the lifter, overrides, errors, and the README's table of parts. |
 | [test_top_down_estimator.py](test_top_down_estimator.py) | Top-down entry points with stand-in graphs: geometry, one row per box also for invisible boxes, box formats, samplers, devices, flip, chunking, crops, and a tensor path that reads no device value. |
 | [test_bottom_up_estimator.py](test_bottom_up_estimator.py) | RTMO entry points with stand-in graphs: letterbox geometry, thresholds, boxes and poses on the same rows, chunking, masking chunks of different row counts and devices. |
-| [test_motionbert.py](test_motionbert.py) | DSTformer port vs MotionBERT's own module, and `MotionBertCheckpoint` loading. |
+| [test_motionbert.py](test_motionbert.py) | DSTformer port vs MotionBERT's own module, and checkpoints loaded or refused by `MotionBertParameters`. |
 | [test_lifter.py](test_lifter.py) | `MotionBertLifter` vs `infer_wild.py`: normalizations, flip, rootrel/Lite anchoring, clip batching, videos; `LifterSettings` and presets. |
 | [test_presets_and_config.py](test_presets_and_config.py) | Every preset through `DictConfigHandler` with all parameters and the default `onnx_runtime` written out, backend parameters (defaults, rejection, equality), ViTPose experts, RTMO thresholds, overrides, catalog licensing and origins, `PoseConfig` with its one `ModelDownloader`, and the visualizer configs. |
 | [tiny_checkpoints.py](tiny_checkpoints.py) | Randomly initialized ViTPose and MotionBERT checkpoints, small enough to load and export within a test. |

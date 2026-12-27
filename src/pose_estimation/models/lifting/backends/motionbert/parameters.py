@@ -104,7 +104,9 @@ class MotionBertParameters:
         RuntimeError
             If the checkpoint does not match ``architecture``.
         """
-        from .network import DSTformer, MotionBertCheckpoint
+        from model_loader import StateDictLoader
+
+        from .network import DSTformer
 
         shape: MotionBertArchitecture = self.architecture
         network: DSTformer = DSTformer(
@@ -115,7 +117,8 @@ class MotionBertParameters:
             mlp_ratio=shape.mlp_ratio,
             max_length=shape.max_length,
         )
-        network.load_state_dict(MotionBertCheckpoint.state(model.path), strict=True)
+        checkpoint: StateDictLoader = StateDictLoader(state_key="model_pos", is_state_key_required=True)
+        network.load_state_dict(checkpoint.load(model.path), strict=True)
         return network.eval()
 
     def open_graph(self, model: DownloadedModel, runtime: RuntimeSettings) -> GraphRuntime:
