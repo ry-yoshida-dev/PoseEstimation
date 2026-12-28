@@ -10,7 +10,7 @@ from array_type import FloatArray
 from array_utility import RowGroups
 from geometry.planar import Box2DFormat, Boxes2D
 from image_container import ImageBatch, ImageInput
-from inference_engine import DeviceConstant, HostUpload, TensorRowGroups, WidestFloat
+from inference_engine import DeviceConstant, HostUploader, TensorRowGroups, WidestFloat
 
 from ...coordinates import ImageCoordinateSpace
 from ...input_sampling import InputRegions, InputSampler, LoadedImages
@@ -117,12 +117,12 @@ class TopDownPoseEstimator(PoseModel):
                 raise ValueError("row_groups are needed for several images.")
             row_groups = RowGroups.from_group_indices(np.zeros(len(boxes), dtype=np.int64), 1)
         region_device: torch.device = InputSampler.region_sizes(loaded).device
-        values: torch.Tensor = HostUpload.tensor(boxes.value, WidestFloat.of(region_device), region_device)
+        values: torch.Tensor = HostUploader.tensor(boxes.value, WidestFloat.of(region_device), region_device)
         return self._estimate_boxes(
             loaded,
             Boxes2D(values, boxes.box_format),
             TensorRowGroups.from_row_groups(row_groups, region_device),
-            None if box_scores is None else HostUpload.tensor(box_scores, WidestFloat.of(self.device), self.device),
+            None if box_scores is None else HostUploader.tensor(box_scores, WidestFloat.of(self.device), self.device),
         ).to_batch()
 
     def estimate_box_tensors(
@@ -161,9 +161,9 @@ class TopDownPoseEstimator(PoseModel):
         dtype: torch.dtype = WidestFloat.of(device)
         return self._estimate_boxes(
             images.to(device),
-            Boxes2D(HostUpload.move(boxes.value, device, dtype), boxes.box_format),
+            Boxes2D(HostUploader.move(boxes.value, device, dtype), boxes.box_format),
             row_groups.to(device),
-            None if box_scores is None else HostUpload.move(box_scores, device, dtype),
+            None if box_scores is None else HostUploader.move(box_scores, device, dtype),
         )
 
     def estimate_crops(
@@ -219,7 +219,8 @@ class TopDownPoseEstimator(PoseModel):
         return InputSampler(
             input_width=self.settings.input_width,
             input_height=self.settings.input_height,
-            normalization=self.settings.pixels,
+            channel_order=self.settings.channel_order,
+            normalization=self.settings.normalization,
             alignment=self.decoder.input_alignment,
             library=self.settings.cropping.sampler,
         )
@@ -281,7 +282,7 @@ class TopDownPoseEstimator(PoseModel):
             scale=torch.where(is_visible[:, None], regions.scale, 1.0),
         )
         located: CropKeypoints = self._locate(images, regions, image_indices)
-        is_visible = HostUpload.move(is_visible, device)[:, None]
+        is_visible = HostUploader.move(is_visible, device)[:, None]
         return PoseTensors(
             layout=self.layout,
             coordinates=regions.to(device).to_image(located.fractions),
@@ -289,7 +290,7 @@ class TopDownPoseEstimator(PoseModel):
             is_valid=located.is_valid & is_visible,
             row_groups=row_groups.to(device),
             spaces=ImageCoordinateSpace.of_sizes(InputSampler.host_sizes(images)),
-            boxes=Boxes2D(HostUpload.move(boxes.value, device, WidestFloat.of(device)), boxes.box_format),
+            boxes=Boxes2D(HostUploader.move(boxes.value, device, WidestFloat.of(device)), boxes.box_format),
             person_scores=box_scores,
         )
 

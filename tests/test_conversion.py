@@ -29,7 +29,7 @@ from pose_estimation import (
     Human36mKeypoint,
     ImageCoordinateSpace,
     KeypointLayout,
-    LayoutConversion,
+    LayoutConverter,
     PoseBatch,
     PoseResult,
     SpatialCoordinateSpace,
@@ -59,7 +59,7 @@ def mean(coordinates: FloatArray, *indices: int) -> FloatArray:
 
 def test_coco_to_human36m_derives_midpoints() -> None:
     coco = poses_of(COCO_17)
-    human = COCO_TO_HUMAN36M.apply(coco)
+    human = COCO_TO_HUMAN36M.convert(coco)
     c, h = coco.coordinates, human.coordinates
     np.testing.assert_allclose(h[:, Human36mKeypoint.ROOT], mean(c, CocoKeypoint.LEFT_HIP, CocoKeypoint.RIGHT_HIP))
     np.testing.assert_allclose(
@@ -79,13 +79,13 @@ def test_coco_to_human36m_derives_midpoints() -> None:
 
 def test_approximate_rules_apply_only_on_request() -> None:
     coco = poses_of(COCO_17)
-    strict = COCO_TO_HUMAN36M.apply(coco)
+    strict = COCO_TO_HUMAN36M.convert(coco)
     for keypoint in (Human36mKeypoint.NECK_BASE, Human36mKeypoint.HEAD):
         assert not strict.is_valid[:, keypoint].any()
         assert np.all(np.isnan(strict.coordinates[:, keypoint]))
         np.testing.assert_array_equal(strict.scores[:, keypoint], 0.0)
     assert COCO_TO_HUMAN36M.approximate_keypoints == (Human36mKeypoint.NECK_BASE, Human36mKeypoint.HEAD)
-    approximated = COCO_TO_HUMAN36M.apply(coco, is_approximation_allowed=True)
+    approximated = COCO_TO_HUMAN36M.convert(coco, is_approximation_allowed=True)
     np.testing.assert_allclose(approximated.coordinates[:, Human36mKeypoint.NECK_BASE], coco.coordinates[:, 0])
     np.testing.assert_allclose(
         approximated.coordinates[:, Human36mKeypoint.HEAD],
@@ -104,7 +104,7 @@ def test_matches_mmpose_convert_keypoint_definition() -> None:
     expected[:, [1, 2, 3, 4, 5, 6, 9, 11, 12, 13, 14, 15, 16]] = keypoints[
         :, [12, 14, 16, 11, 13, 15, 0, 5, 7, 9, 6, 8, 10]
     ]
-    converted = COCO_TO_HUMAN36M.apply(poses_of(COCO_17), is_approximation_allowed=True)
+    converted = COCO_TO_HUMAN36M.convert(poses_of(COCO_17), is_approximation_allowed=True)
     np.testing.assert_allclose(converted.coordinates, expected)
 
 
@@ -112,7 +112,7 @@ def test_derived_keypoints_score_as_their_weakest_source() -> None:
     scores = np.full((1, 17), 0.9)
     scores[0, CocoKeypoint.LEFT_HIP] = 0.2
     scores[0, CocoKeypoint.RIGHT_HIP] = 0.8
-    human = COCO_TO_HUMAN36M.apply(PoseResult.create(COCO_17, IMAGE, np.ones((1, 17, 2)), scores=scores))
+    human = COCO_TO_HUMAN36M.convert(PoseResult.create(COCO_17, IMAGE, np.ones((1, 17, 2)), scores=scores))
     np.testing.assert_allclose(human.scores[0, Human36mKeypoint.ROOT], 0.2)
     np.testing.assert_allclose(human.scores[0, Human36mKeypoint.RIGHT_HIP], 0.8)
 
@@ -123,7 +123,7 @@ def test_invalid_sources_propagate() -> None:
     is_valid[0, CocoKeypoint.LEFT_HIP] = False
     coordinates[0, CocoKeypoint.LEFT_HIP] = np.nan
     coco = PoseResult.create(COCO_17, IMAGE, coordinates, is_valid=is_valid)
-    human = COCO_TO_HUMAN36M.apply(coco)
+    human = COCO_TO_HUMAN36M.convert(coco)
     assert not human.is_valid[0, Human36mKeypoint.ROOT]
     assert not human.is_valid[0, Human36mKeypoint.SPINE]
     assert not human.is_valid[0, Human36mKeypoint.LEFT_HIP]
@@ -134,7 +134,7 @@ def test_invalid_sources_propagate() -> None:
 
 def test_coco_to_body25_marks_feet_missing() -> None:
     coco = poses_of(COCO_17)
-    body = COCO_TO_BODY25.apply(coco)
+    body = COCO_TO_BODY25.convert(coco)
     np.testing.assert_allclose(
         body.coordinates[:, Body25Keypoint.NECK], mean(coco.coordinates, CocoKeypoint.LEFT_SHOULDER, 6)
     )
@@ -150,29 +150,29 @@ def test_coco_to_body25_marks_feet_missing() -> None:
 
 def test_round_trip_through_body25() -> None:
     coco = poses_of(COCO_17)
-    back = BODY25_TO_COCO.apply(COCO_TO_BODY25.apply(coco))
+    back = BODY25_TO_COCO.convert(COCO_TO_BODY25.convert(coco))
     np.testing.assert_allclose(back.coordinates, coco.coordinates)
     np.testing.assert_allclose(back.scores, coco.scores)
 
 
-@pytest.mark.parametrize("conversion", [HALPE_TO_COCO, WHOLEBODY_TO_COCO], ids=["halpe", "wholebody"])
-def test_supersets_of_coco_copy_the_body(conversion: LayoutConversion) -> None:
-    source = poses_of(conversion.source)
-    coco = conversion.apply(source)
+@pytest.mark.parametrize("converter", [HALPE_TO_COCO, WHOLEBODY_TO_COCO], ids=["halpe", "wholebody"])
+def test_supersets_of_coco_copy_the_body(converter: LayoutConverter) -> None:
+    source = poses_of(converter.source)
+    coco = converter.convert(source)
     np.testing.assert_array_equal(coco.coordinates, source.coordinates[:, :17])
-    assert conversion.missing_keypoints == ()
+    assert converter.missing_keypoints == ()
 
 
 def test_feet_reach_body25_from_halpe_and_wholebody() -> None:
     halpe = poses_of(HALPE_26)
-    body = HALPE_TO_BODY25.apply(halpe)
+    body = HALPE_TO_BODY25.convert(halpe)
     assert HALPE_TO_BODY25.missing_keypoints == ()
     np.testing.assert_array_equal(body.coordinates[:, Body25Keypoint.MID_HIP], halpe.coordinates[:, HalpeKeypoint.HIP])
     np.testing.assert_array_equal(
         body.coordinates[:, Body25Keypoint.RIGHT_SMALL_TOE], halpe.coordinates[:, HalpeKeypoint.RIGHT_SMALL_TOE]
     )
     whole = poses_of(COCO_WHOLEBODY_133)
-    body = WHOLEBODY_TO_BODY25.apply(whole)
+    body = WHOLEBODY_TO_BODY25.convert(whole)
     assert WHOLEBODY_TO_BODY25.missing_keypoints == ()
     np.testing.assert_array_equal(
         body.coordinates[:, Body25Keypoint.LEFT_HEEL], whole.coordinates[:, WholeBodyKeypoint.LEFT_HEEL]
@@ -181,39 +181,39 @@ def test_feet_reach_body25_from_halpe_and_wholebody() -> None:
 
 def test_whole_body_parts_extract_hands_and_face() -> None:
     whole = poses_of(COCO_WHOLEBODY_133)
-    np.testing.assert_array_equal(WHOLEBODY_TO_LEFT_HAND.apply(whole).coordinates, whole.coordinates[:, 91:112])
-    np.testing.assert_array_equal(WHOLEBODY_TO_RIGHT_HAND.apply(whole).coordinates, whole.coordinates[:, 112:133])
-    np.testing.assert_array_equal(WHOLEBODY_TO_FACE.apply(whole).coordinates, whole.coordinates[:, 23:91])
+    np.testing.assert_array_equal(WHOLEBODY_TO_LEFT_HAND.convert(whole).coordinates, whole.coordinates[:, 91:112])
+    np.testing.assert_array_equal(WHOLEBODY_TO_RIGHT_HAND.convert(whole).coordinates, whole.coordinates[:, 112:133])
+    np.testing.assert_array_equal(WHOLEBODY_TO_FACE.convert(whole).coordinates, whole.coordinates[:, 23:91])
     assert WHOLEBODY_TO_LEFT_HAND.target is HAND_21
 
 
 def test_conversion_keeps_dtype_and_handles_empty_batches() -> None:
     coco = PoseResult.create(COCO_17, IMAGE, np.ones((2, 17, 2), dtype=np.float32))
-    assert COCO_TO_HUMAN36M.apply(coco).coordinates.dtype == np.float32
-    assert len(COCO_TO_HUMAN36M.apply(PoseResult.empty(COCO_17, IMAGE))) == 0
+    assert COCO_TO_HUMAN36M.convert(coco).coordinates.dtype == np.float32
+    assert len(COCO_TO_HUMAN36M.convert(PoseResult.empty(COCO_17, IMAGE))) == 0
 
 
 def test_conversion_rejects_other_layouts() -> None:
     with pytest.raises(ValueError, match="expects layout"):
-        COCO_TO_HUMAN36M.apply(poses_of(HALPE_26))
+        COCO_TO_HUMAN36M.convert(poses_of(HALPE_26))
 
 
 def test_a_root_the_target_lacks_is_rejected() -> None:
     root_relative = SpatialCoordinateSpace(reference=SpatialReference.ROOT_RELATIVE, root=Human36mKeypoint.ROOT)
     human = PoseResult.create(HUMAN36M_17, root_relative, np.ones((1, 17, 3)))
-    to_coco = LayoutConversion.by_name(HUMAN36M_17, COCO_17)
+    to_coco = LayoutConverter.by_name(HUMAN36M_17, COCO_17)
     with pytest.raises(ValueError, match="not in layout"):
-        to_coco.apply(human)
+        to_coco.convert(human)
     unnamed = replace(human, space=SpatialCoordinateSpace(reference=SpatialReference.ROOT_RELATIVE))
-    assert to_coco.apply(unnamed).space is unnamed.space
+    assert to_coco.convert(unnamed).space is unnamed.space
 
 
 def test_a_batch_converts_as_its_images_do() -> None:
     images = [poses_of(COCO_17, count, seed=count) for count in (2, 0, 3)]
-    converted = COCO_TO_BODY25.apply(PoseBatch.from_results(images))
+    converted = COCO_TO_BODY25.convert(PoseBatch.from_results(images))
     assert len(converted) == 3
     for image, expected in zip(converted, images, strict=True):
-        np.testing.assert_array_equal(image.coordinates, COCO_TO_BODY25.apply(expected).coordinates)
+        np.testing.assert_array_equal(image.coordinates, COCO_TO_BODY25.convert(expected).coordinates)
 
 
 def test_rules_are_validated() -> None:
@@ -223,15 +223,15 @@ def test_rules_are_validated() -> None:
         DerivedKeypoint(Human36mKeypoint.ROOT, (CocoKeypoint.LEFT_HIP, CocoKeypoint.LEFT_HIP))
     rule = DerivedKeypoint(Human36mKeypoint.ROOT, (CocoKeypoint.LEFT_HIP, CocoKeypoint.RIGHT_HIP))
     with pytest.raises(ValueError, match="two rules"):
-        LayoutConversion(COCO_17, HUMAN36M_17, (rule, rule))
+        LayoutConverter(COCO_17, HUMAN36M_17, (rule, rule))
     with pytest.raises(TypeError, match="not a member"):
-        LayoutConversion(HUMAN36M_17, COCO_17, (rule,))
+        LayoutConverter(HUMAN36M_17, COCO_17, (rule,))
 
 
 def test_compiled_weights_average_the_sources() -> None:
     rule = DerivedKeypoint(Human36mKeypoint.ROOT, (CocoKeypoint.LEFT_HIP, CocoKeypoint.RIGHT_HIP))
-    conversion = LayoutConversion(COCO_17, HUMAN36M_17, (rule,))
-    assert conversion.weights.shape == (17, 17)
-    np.testing.assert_array_equal(conversion.weights[0, [11, 12]], 0.5)
-    assert np.count_nonzero(conversion.weights) == 2
-    assert len(conversion.missing_keypoints) == 16
+    converter = LayoutConverter(COCO_17, HUMAN36M_17, (rule,))
+    assert converter.weights.shape == (17, 17)
+    np.testing.assert_array_equal(converter.weights[0, [11, 12]], 0.5)
+    assert np.count_nonzero(converter.weights) == 2
+    assert len(converter.missing_keypoints) == 16

@@ -3,7 +3,7 @@ from __future__ import annotations
 from .side import Side
 
 
-class LateralName:
+class LateralNameParser:
     """
     Derives the side and the mirror image of a keypoint from its name, for layouts and the flip test.
 

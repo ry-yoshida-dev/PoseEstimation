@@ -9,7 +9,14 @@ from array_type import FloatArray, IndexArray, UInt8Array
 from dictconfig_handler import DictConfigHandler
 from geometry import Box2DFormat, Boxes2D
 from image_container import ImageBatch
-from inference_engine import Device, Precision, RuntimeSettings, TensorRowGroups, TorchModelRuntime, TorchRuntime
+from inference_engine import (
+    Device,
+    Precision,
+    RuntimeSettings,
+    TensorRowGroups,
+    TorchDevicePlacement,
+    TorchModelRuntime,
+)
 from license_kit import UNDECLARED_LICENSE
 from model_downloader import WeightsSettings
 from omegaconf import DictConfig, OmegaConf
@@ -26,8 +33,8 @@ from pose_estimation import (
     KeypointLayout,
     PoseBatch,
     PoseResult,
-    PoseSelection,
     RtmPoseParameters,
+    SelectedKeypoints,
     Side,
     StandardLayout,
     TopDownBackend,
@@ -96,10 +103,10 @@ def _top_down(body_parts: tuple[str, ...], device: Device, is_flip_test: bool) -
         is_flip_test=is_flip_test,
         execution=RuntimeSettings(batch_size=64),
     )
-    runtime: TorchRuntime = TorchRuntime(device, Precision.FLOAT32)
+    placement: TorchDevicePlacement = TorchDevicePlacement(device, Precision.FLOAT32)
     return TopDownPoseEstimator(
         settings=settings,
-        model=TorchModelRuntime(DistinctSimcc(), runtime, ("input",), ("simcc_x", "simcc_y")),
+        model=TorchModelRuntime(DistinctSimcc(), placement, ("input",), ("simcc_x", "simcc_y")),
         decoder=RtmPoseKeypointDecoder(_WIDTH, _HEIGHT, RtmPoseParameters()),
         license=UNDECLARED_LICENSE,
     )
@@ -215,7 +222,7 @@ def test_bottom_up_results_are_the_parts_of_the_whole_result(device: Device) -> 
                 weights=WeightsSettings(name="stand-in"), body_parts=body_parts, input_width=160, input_height=160
             ),
             model=TorchModelRuntime(
-                _SpreadRtmo(), TorchRuntime(device, Precision.FLOAT32), ("input",), ("dets", "keypoints")
+                _SpreadRtmo(), TorchDevicePlacement(device, Precision.FLOAT32), ("input",), ("dets", "keypoints")
             ),
             license=UNDECLARED_LICENSE,
         )
@@ -249,7 +256,7 @@ def _lifter(*body_parts: str) -> MotionBertLifter:
             parameters=MotionBertParameters(clip_length=4),
         ),
         model=TorchModelRuntime(
-            _DistinctLifter(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("motion",), ("pose3d",)
+            _DistinctLifter(), TorchDevicePlacement(Device.CPU, Precision.FLOAT32), ("motion",), ("pose3d",)
         ),
         license=UNDECLARED_LICENSE,
     )
@@ -258,7 +265,7 @@ def _lifter(*body_parts: str) -> MotionBertLifter:
 def test_the_lifter_takes_every_keypoint_and_returns_the_parts() -> None:
     space: ImageCoordinateSpace = ImageCoordinateSpace(width=200, height=100)
     coordinates: FloatArray = np.random.default_rng(2).uniform(10.0, 90.0, (6, 1, 17, 2))
-    frames: ImagePoses = COCO_TO_HUMAN36M.apply(
+    frames: ImagePoses = COCO_TO_HUMAN36M.convert(
         PoseBatch.from_results(
             [
                 PoseResult.create(COCO_17, space, frame, track_ids=np.asarray([4], dtype=np.int64))
@@ -274,7 +281,7 @@ def test_the_lifter_takes_every_keypoint_and_returns_the_parts() -> None:
     assert narrowed.layout is layout
     np.testing.assert_array_equal(narrowed.coordinates, whole.select_keypoints(BodyPart.LEGS).coordinates)
     np.testing.assert_array_equal(narrowed.scores, whole.select_keypoints(BodyPart.LEGS).scores)
-    legs: PoseSelection = frames.select_keypoints(BodyPart.LEGS)
+    legs: SelectedKeypoints = frames.select_keypoints(BodyPart.LEGS)
     input_legs: ImagePoses = replace(
         frames, layout=layout, coordinates=legs.coordinates, scores=legs.scores, is_valid=legs.is_valid
     )

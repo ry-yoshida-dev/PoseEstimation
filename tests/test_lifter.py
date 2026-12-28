@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 from array_type import FloatArray, IntegerArray
-from inference_engine import Device, Precision, RuntimeSettings, TorchModelRuntime, TorchRuntime
+from inference_engine import Device, Precision, RuntimeSettings, TorchDevicePlacement, TorchModelRuntime
 from license_kit import UNDECLARED_LICENSE
 from model_downloader import WeightsSettings
 from motionbert_reference import MotionBertReference
@@ -63,10 +63,10 @@ def _lifter(
         ),
         execution=RuntimeSettings(batch_size=batch_size),
     )
-    runtime: TorchRuntime = TorchRuntime(Device.CPU, Precision.FLOAT32)
+    placement: TorchDevicePlacement = TorchDevicePlacement(Device.CPU, Precision.FLOAT32)
     return MotionBertLifter(
         settings=settings,
-        model=TorchModelRuntime(_port(), runtime, ("motion",), ("pose3d",)),
+        model=TorchModelRuntime(_port(), placement, ("motion",), ("pose3d",)),
         license=UNDECLARED_LICENSE,
     )
 

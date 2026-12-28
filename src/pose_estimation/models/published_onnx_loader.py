@@ -8,20 +8,20 @@ from model_downloader import DownloadedModel, ModelDownloader, WeightsSettings
 from ..weights import POSE_WEIGHTS
 
 
-class PublishedOnnxModel:
+class PublishedOnnxModelLoader:
     """
-    Opens the models OpenMMLab publishes as ONNX files: RTMPose, RTMW, DWPose and RTMO.
+    Loads the models OpenMMLab publishes as ONNX files: RTMPose, RTMW, DWPose and RTMO.
     """
 
     @staticmethod
-    def open(
+    def load(
         weights: WeightsSettings,
         triton_model_name: str | None,
         execution: RuntimeSettings,
         model_downloader: ModelDownloader,
     ) -> ModelRuntime:
         """
-        Open a model in ONNX Runtime or on a Triton server, once the caller has checked the use of its weights.
+        Load a model in ONNX Runtime or on a Triton server, once the caller has checked the use of its weights.
 
         Parameters
         ----------

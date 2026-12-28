@@ -8,7 +8,7 @@ import torch.nn.functional as functional
 from inference_engine import DeviceConstant, WidestFloat
 
 
-class VitPoseDarkRefinement:
+class VitPoseDarkRefiner:
     """
     Moves ViTPose keypoints from the highest heatmap pixel to the peak between the pixels (DARK).
 

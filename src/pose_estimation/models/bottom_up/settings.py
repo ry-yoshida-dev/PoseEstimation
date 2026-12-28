@@ -4,14 +4,9 @@ from image_container import ChannelOrder
 from inference_engine import RuntimeSettings
 from model_downloader import WeightsSettings
 
-from ...input_sampling import PixelNormalization, SamplingLibrary
+from ...input_sampling import InputSampler, SamplingLibrary
 from ...keypoints import BodyPart, KeypointLayout, StandardLayout
 from .parameters import RtmoParameters
-
-
-def _rtmo_pixels() -> PixelNormalization:
-    # RTMO's mmdeploy pipeline feeds raw BGR pixels: no normalization and ``to_rgb: false``.
-    return PixelNormalization(mean=(0.0, 0.0, 0.0), std=(1.0, 1.0, 1.0), channel_order=ChannelOrder.BGR)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -38,8 +33,9 @@ class BottomUpSettings:
         Model input width in pixels, a multiple of 32.
     input_height : int
         Model input height in pixels, a multiple of 32.
-    pixels : PixelNormalization
-        Mean, standard deviation and channel order of the inputs: raw BGR pixels for RTMO.
+    channel_order : ChannelOrder
+        Channel order the model takes, ``rgb`` or ``bgr``. RTMO's mmdeploy pipeline feeds it BGR pixels as they are,
+        with ``to_rgb: false`` and no normalization.
     sampler : SamplingLibrary
         Which implementation letterboxes images given to the NumPy API.
     triton_model_name : str | None
@@ -52,7 +48,7 @@ class BottomUpSettings:
     ------
     ValueError
         If the parameters are invalid, ``body_parts`` holds an unknown name or a part ``layout`` does not define, a size
-        is not positive or not a multiple of 32.
+        is not positive or not a multiple of 32, or ``channel_order`` is not RGB or BGR.
     """
 
     parameters: RtmoParameters = field(default_factory=RtmoParameters)
@@ -61,7 +57,7 @@ class BottomUpSettings:
     body_parts: tuple[str, ...] = ()
     input_width: int = 640
     input_height: int = 640
-    pixels: PixelNormalization = field(default_factory=_rtmo_pixels)
+    channel_order: ChannelOrder = ChannelOrder.BGR
     sampler: SamplingLibrary = SamplingLibrary.TORCH
     triton_model_name: str | None = None
     execution: RuntimeSettings = field(default_factory=RuntimeSettings)
@@ -72,6 +68,7 @@ class BottomUpSettings:
             raise ValueError(
                 f"the input size must be a positive multiple of 32. got {self.input_width}x{self.input_height}"
             )
+        InputSampler.check_channel_order(self.channel_order)
 
     @property
     def output_layout(self) -> KeypointLayout:

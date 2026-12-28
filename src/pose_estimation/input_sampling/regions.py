@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import torch
 from geometry.planar import Box2DFormat, Boxes2D
-from inference_engine import HostUpload, WidestFloat
+from inference_engine import HostUploader, WidestFloat
 
 from .alignment import InputAlignment
 
@@ -156,7 +156,7 @@ class InputRegions:
         """
         dtype: torch.dtype = WidestFloat.of(device)
         return InputRegions(
-            center=HostUpload.move(self.center, device, dtype), scale=HostUpload.move(self.scale, device, dtype)
+            center=HostUploader.move(self.center, device, dtype), scale=HostUploader.move(self.scale, device, dtype)
         )
 
     def input_to_image(self, input_width: int, input_height: int, alignment: InputAlignment) -> torch.Tensor:

@@ -12,7 +12,7 @@ from geometry.planar import Boxes2D
 
 from ..coordinates import CoordinateSpace
 from ..keypoints import KeypointLayout, KeypointSelector
-from .selection import PoseSelection
+from .selected_keypoints import SelectedKeypoints
 
 # Declared covariant: poses never take a space in, so PoseResult[ImageCoordinateSpace] is a
 # PoseResult[CoordinateSpace[Points2D]], which lets ``points`` infer its return type from the space. PEP 695 syntax
@@ -163,7 +163,7 @@ class PoseRows(ABC, Generic[SpaceT]):  # noqa: UP046
             image_indices=self.image_indices[rows],
         )
 
-    def select_keypoints(self, selector: KeypointSelector) -> PoseSelection:
+    def select_keypoints(self, selector: KeypointSelector) -> SelectedKeypoints:
         """
         Arrays of the selected keypoints, such as a body part, for every person.
 
@@ -174,11 +174,11 @@ class PoseRows(ABC, Generic[SpaceT]):  # noqa: UP046
 
         Returns
         -------
-        PoseSelection
+        SelectedKeypoints
             Read-only sub-arrays.
         """
         indices: IndexArray = self.layout.indices_of(selector)
-        return PoseSelection(
+        return SelectedKeypoints(
             keypoints=self.layout.keypoints_at(indices),
             indices=indices,
             coordinates=ReadOnlyArray.of(self.coordinates[:, indices]),

@@ -7,7 +7,8 @@ the API.
 
 ## [Unreleased]
 
-InferenceEngine 0.4.0 and the ModelDownloader release with `WeightsSettings` are needed. Export directories written by 0.3.0 still load, and results are the same.
+InferenceEngine 0.4.0 and the ModelDownloader release with `WeightsSettings` are needed. Export directories written by 0.3.0 still load, and results are the same, up to
+floating-point rounding for the top-down estimators.
 
 ### Added
 
@@ -29,9 +30,25 @@ InferenceEngine 0.4.0 and the ModelDownloader release with `WeightsSettings` are
   longer when the settings are made: a runtime the model does not have, a missing `triton_model_name`, one given for
   ViTPose, now refused with every runtime, a ViTPose expert of another layout, and a license for catalog weights.
   Local ViTPose weights without `config_path` are refused before the weights are looked for.
+- **Breaking:** the channel order and the normalization of model inputs are separate settings, and `PixelNormalization` is
+  gone. `TopDownSettings` has `channel_order` and `normalization`, a `data_scaler.FixedStandardizer`;
+  `BottomUpSettings` has only `channel_order`, as RTMO takes pixels that are not normalized. `InputSampler` takes both.
+- The `estimation` extra installs `data-scaler`, and needs its release with `FixedStandardizer`.
 - `import pose_estimation.models` and a ViTPose export run without importing transformers.
 - MotionBERT checkpoints are read by `model_loader.StateDictLoader`, so the `estimation` extra installs `model-loader`.
-- The `estimation` extra needs `model-downloader` 0.4.0, whose `TransformersPublisher` declares the ViTPose weights.
+- The `estimation` extra needs `model-downloader` 0.4.0, whose `TransformersWeightsFactory` declares the ViTPose weights.
+- **Breaking:** the classes below are named after what they do or hold; results are the same.
+
+  | Before | Now |
+  | --- | --- |
+  | `LayoutConversion`, `LayoutConversion.apply(poses)` | `LayoutConverter`, `LayoutConverter.convert(poses)` |
+  | `LateralName` of `keypoints.lateral_name` | `LateralNameParser` of `keypoints.lateral_name_parser` |
+  | `PoseSelection` | `SelectedKeypoints` of `results.selected_keypoints` |
+  | `VitPoseDarkRefinement` of `models.top_down.backends.vitpose.dark_refinement` | `VitPoseDarkRefiner` of `models.top_down.backends.vitpose.dark_refiner` |
+  | `PublishedOnnxModel.open(...)` of `models.published_model` | `PublishedOnnxModelLoader.load(...)` of `models.published_onnx_loader` |
+  | `BoxFiles` of `cli.box_files` | `BoxFileReader` of `cli.box_file_reader` |
+
+- `visualizer.style.readable_text_color` keeps its key and is a `color.TextColorChooser`, named `ReadableTextColor` before.
 
 ### Removed
 
@@ -47,6 +64,9 @@ InferenceEngine 0.4.0 and the ModelDownloader release with `WeightsSettings` are
 | `weights="name"`, `weights: name` | `weights=WeightsSettings(name="name")` of `model_downloader`, `weights: {name: name}` |
 | `weights_license` | `weights.license` |
 | `estimator.use_assessment` | `estimator.license`, always set; `license_kit.UseAssessment.of(estimator.license, use)` gives the requirements of a use |
+| `pixels: {mean: ..., std: ..., channel_order: rgb}` of `top_down` | `channel_order: rgb`, `normalization: {mean: ..., standard_deviation: ...}` |
+| `pixels: {mean: ..., std: ..., channel_order: bgr}` of `bottom_up` | `channel_order: bgr` |
+| `PixelNormalization(mean, std, channel_order)` | `data_scaler.FixedStandardizer(mean=mean, standard_deviation=std)` and the setting `channel_order` |
 | `heatmap_refinement: none`, `VitPoseHeatmapRefinement` | `dark_kernel_size: null` |
 | `heatmap_refinement: dark` | None: leave the key out |
 | `pose-estimate --max-batch-size` | `pose-estimate --batch-size` |

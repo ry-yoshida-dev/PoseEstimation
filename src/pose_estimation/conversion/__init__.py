@@ -1,5 +1,5 @@
 from .derived_keypoint import DerivedKeypoint
-from .layout import LayoutConversion
+from .layout import LayoutConverter
 from .presets import (
     BODY25_TO_COCO,
     COCO_TO_BODY25,
@@ -25,5 +25,5 @@ __all__ = [
     "WHOLEBODY_TO_LEFT_HAND",
     "WHOLEBODY_TO_RIGHT_HAND",
     "DerivedKeypoint",
-    "LayoutConversion",
+    "LayoutConverter",
 ]

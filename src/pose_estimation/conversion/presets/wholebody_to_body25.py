@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from ...keypoints import COCO_WHOLEBODY_133, OPENPOSE_BODY_25, Body25Keypoint, WholeBodyKeypoint
 from ..derived_keypoint import DerivedKeypoint
-from ..layout import LayoutConversion
+from ..layout import LayoutConverter
 
-WHOLEBODY_TO_BODY25: LayoutConversion = LayoutConversion.by_name(
+WHOLEBODY_TO_BODY25: LayoutConverter = LayoutConverter.by_name(
     COCO_WHOLEBODY_133,
     OPENPOSE_BODY_25,
     derived=(

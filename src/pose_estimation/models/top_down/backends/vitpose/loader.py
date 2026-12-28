@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from inference_engine import ModelRuntime, RuntimeKind, TorchModelRuntime, TorchRuntime
+from inference_engine import ModelRuntime, RuntimeKind, TorchDevicePlacement, TorchModelRuntime
 from license_kit import LicenseExpression
 from model_downloader import DownloadedModel, ModelDownloader
 
@@ -56,9 +56,11 @@ class VitPoseLoader:
             raise ValueError("ViTPose exports record their Triton model name; triton_model_name must be null.")
         if settings.execution.runtime is RuntimeKind.PYTORCH:
             network: VitPoseNetwork = cls.load_network(settings, parameters, model_downloader)
-            runtime: TorchRuntime = TorchRuntime(settings.execution.device, settings.execution.precision)
+            placement: TorchDevicePlacement = TorchDevicePlacement(
+                settings.execution.device, settings.execution.precision
+            )
             return (
-                TorchModelRuntime(network, runtime, (network.INPUT_NAME,), (VitPoseKeypointDecoder.OUTPUT_NAME,)),
+                TorchModelRuntime(network, placement, (network.INPUT_NAME,), (VitPoseKeypointDecoder.OUTPUT_NAME,)),
                 model_downloader.check_use(POSE_WEIGHTS, settings.weights),
             )
         cls._check_layout(settings, parameters)

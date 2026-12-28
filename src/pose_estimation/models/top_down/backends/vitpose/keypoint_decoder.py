@@ -7,7 +7,7 @@ import torch
 
 from ...crop_keypoints import CropKeypoints
 from ..keypoint_decoder import KeypointDecoder
-from .dark_refinement import VitPoseDarkRefinement
+from .dark_refiner import VitPoseDarkRefiner
 from .parameters import VitPoseParameters
 
 
@@ -16,7 +16,7 @@ class VitPoseKeypointDecoder(KeypointDecoder):
     Turns ViTPose's heatmaps, one per keypoint, into keypoint coordinates and confidences.
 
     The maximum of each heatmap (mmpose ``get_heatmap_maximum``, transformers ``get_keypoint_predictions``) is refined
-    by ``VitPoseDarkRefinement``, unless turned off, and mapped to the crop as ``x / (W_heatmap - 1)``, the unbiased
+    by ``VitPoseDarkRefiner``, unless turned off, and mapped to the crop as ``x / (W_heatmap - 1)``, the unbiased
     mapping of mmpose's ``UDPHeatmap.decode`` and transformers' ``transform_preds``.
 
     Parameters
@@ -30,8 +30,8 @@ class VitPoseKeypointDecoder(KeypointDecoder):
 
     def __init__(self, parameters: VitPoseParameters) -> None:
         super().__init__(parameters.input_alignment)
-        self._dark: VitPoseDarkRefinement | None = (
-            None if parameters.dark_kernel_size is None else VitPoseDarkRefinement(parameters.dark_kernel_size)
+        self._dark: VitPoseDarkRefiner | None = (
+            None if parameters.dark_kernel_size is None else VitPoseDarkRefiner(parameters.dark_kernel_size)
         )
 
     @property

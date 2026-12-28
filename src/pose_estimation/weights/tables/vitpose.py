@@ -12,13 +12,13 @@ Apache-2.0 of the checkpoints.
 """
 
 from license_kit import DatasetTerms, License, LicenseCombination, WorkOrigin
-from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersPublisher
+from model_downloader import ModelWeights, SnapshotFile, TransformersFile, TransformersWeightsFactory
 
 _OWNER: str = "usyd-community"
 _AUTHORS: str = "Yufei Xu, Jing Zhang, Qiming Zhang and Dacheng Tao"
 _PROJECT_URL: str = "https://github.com/ViTAE-Transformer/ViTPose"
 _WEIGHTS_LICENSE: LicenseCombination = LicenseCombination(parts=(License.APACHE_2_0, License.CC_BY_NC_4_0))
-_VITPOSE: TransformersPublisher = TransformersPublisher(
+_VITPOSE: TransformersWeightsFactory = TransformersWeightsFactory(
     owner=_OWNER,
     origin=WorkOrigin(
         authors=_AUTHORS,
@@ -27,7 +27,7 @@ _VITPOSE: TransformersPublisher = TransformersPublisher(
     ),
     weights_license=_WEIGHTS_LICENSE,
 )
-_VITPOSE_PLUS: TransformersPublisher = TransformersPublisher(
+_VITPOSE_PLUS: TransformersWeightsFactory = TransformersWeightsFactory(
     owner=_OWNER,
     origin=WorkOrigin(
         authors=_AUTHORS,

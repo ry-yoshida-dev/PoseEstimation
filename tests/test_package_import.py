@@ -14,6 +14,8 @@ HEAVY_MODULES: tuple[str, ...] = (
     "inference_engine",
     "model_downloader",
     "model_loader",
+    "data_scaler",
+    "sklearn",
     "omegaconf",
     "dictconfig_handler",
 )

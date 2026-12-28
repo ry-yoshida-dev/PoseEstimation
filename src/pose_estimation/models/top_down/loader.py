@@ -5,7 +5,7 @@ from license_kit import LicenseExpression
 from model_downloader import ModelDownloader
 
 from ...weights import POSE_WEIGHTS
-from ..published_model import PublishedOnnxModel
+from ..published_onnx_loader import PublishedOnnxModelLoader
 from .backends.keypoint_decoder import KeypointDecoder
 from .backends.rtmpose import RtmPoseParameters
 from .backends.rtmpose.keypoint_decoder import RtmPoseKeypointDecoder
@@ -62,7 +62,7 @@ class TopDownLoader:
                 decoder = VitPoseKeypointDecoder(parameters)
             case RtmPoseParameters() as parameters:
                 license = downloader.check_use(POSE_WEIGHTS, settings.weights)
-                model = PublishedOnnxModel.open(
+                model = PublishedOnnxModelLoader.load(
                     settings.weights, settings.triton_model_name, settings.execution, downloader
                 )
                 decoder = RtmPoseKeypointDecoder(settings.input_width, settings.input_height, parameters)

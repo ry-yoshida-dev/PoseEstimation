@@ -6,7 +6,7 @@ import torch
 from array_type import FloatArray, UInt8Array
 from geometry import Box2DFormat
 from image_container import ImageBatch
-from inference_engine import Device, ModelRuntime, Precision, RuntimeSettings, TorchModelRuntime, TorchRuntime
+from inference_engine import Device, ModelRuntime, Precision, RuntimeSettings, TorchDevicePlacement, TorchModelRuntime
 from license_kit import UNDECLARED_LICENSE
 from model_downloader import WeightsSettings
 from PIL import Image
@@ -68,7 +68,7 @@ def _devices() -> list[Device]:
 def _model(
     module: torch.nn.Module, device: Device = Device.CPU, outputs: tuple[str, ...] = ("dets", "keypoints")
 ) -> ModelRuntime:
-    return TorchModelRuntime(module, TorchRuntime(device, Precision.FLOAT32), ("input",), outputs)
+    return TorchModelRuntime(module, TorchDevicePlacement(device, Precision.FLOAT32), ("input",), outputs)
 
 
 def make_estimator(

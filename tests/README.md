@@ -12,7 +12,7 @@ with `pytest --run-pretrained`; tests on CUDA or MPS run only where the device e
 | [mmpose_reference.py](mmpose_reference.py) | Names, links and swap pairs copied from mmpose's dataset configs. |
 | [test_layouts.py](test_layouts.py) | Every standard layout: sizes, names, edges, connectivity, flips, sides, body parts and agreement with mmpose and OpenPose. |
 | [test_keypoint_layout.py](test_keypoint_layout.py) | `KeypointLayout` validation and lookups on toy layouts. |
-| [test_naming.py](test_naming.py) | `Side`, `LateralName`, `BodyPart` mirrors and `EdgeSidePolicy`. |
+| [test_naming.py](test_naming.py) | `Side`, `LateralNameParser`, `BodyPart` mirrors and `EdgeSidePolicy`. |
 | [test_coordinates.py](test_coordinates.py) | Image and 3D spaces: point types, pixel origins, units, roots and boxes. |
 | [test_batch.py](test_batch.py) | `PoseBatch`: images as views, slices, `select(rows)`, packing of single results and validation. |
 | [test_conversion.py](test_conversion.py) | Every preset conversion, derived and missing keypoints, their scores and rule validation. |

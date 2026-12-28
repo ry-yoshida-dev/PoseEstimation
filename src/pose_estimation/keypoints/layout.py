@@ -13,7 +13,7 @@ from .body_part import BodyPart
 from .edge import Edge
 from .edge_side_policy import EdgeSidePolicy
 from .group import KeypointGroup
-from .lateral_name import LateralName
+from .lateral_name_parser import LateralNameParser
 from .layout_restriction import LayoutRestriction
 from .selector import KeypointSelector
 from .side import Side
@@ -26,7 +26,7 @@ class KeypointLayout:
 
     The order comes from an ``IntEnum`` whose member values are the keypoint indices (``CocoKeypoint.RIGHT_ELBOW
     == 8``), so code that knows the format indexes arrays type-safely, while generic code, conversions and
-    visualizers work through this object. Names are the lowercase member names and follow :class:`LateralName`:
+    visualizers work through this object. Names are the lowercase member names and follow :class:`LateralNameParser`:
     sides and left-right flip pairs are derived from them, never written as separate tables. Everything is
     validated at construction, so a new format is added as data alone.
 
@@ -88,7 +88,7 @@ class KeypointLayout:
         object.__setattr__(self, "groups", MappingProxyType(dict(self.groups)))
         object.__setattr__(self, "_keypoints", keypoints)
         object.__setattr__(self, "_index_by_name", MappingProxyType(index_by_name))
-        object.__setattr__(self, "_sides", tuple(LateralName.side_of(name) for name in names))
+        object.__setattr__(self, "_sides", tuple(LateralNameParser.side_of(name) for name in names))
         object.__setattr__(
             self, "_flip_permutation", None if flip_permutation is None else ReadOnlyArray.of(flip_permutation)
         )
@@ -110,12 +110,12 @@ class KeypointLayout:
     def _derive_flip_permutation(self, names: tuple[str, ...], index_by_name: Mapping[str, int]) -> IndexArray | None:
         mirrored: list[int] = []
         for name in names:
-            mirror_index: int | None = index_by_name.get(LateralName.mirror(name))
+            mirror_index: int | None = index_by_name.get(LateralNameParser.mirror(name))
             if mirror_index is None:
                 if self.restriction is not None:
                     return None
                 raise ValueError(
-                    f"Keypoint {name!r} of layout {self.name!r} has no mirror {LateralName.mirror(name)!r}."
+                    f"Keypoint {name!r} of layout {self.name!r} has no mirror {LateralNameParser.mirror(name)!r}."
                 )
             mirrored.append(mirror_index)
         return np.asarray(mirrored, dtype=np.intp)
@@ -259,9 +259,9 @@ class KeypointLayout:
             One pair per left keypoint; a restricted layout leaves out keypoints without their mirror image.
         """
         return tuple(
-            (index, self._index_by_name[LateralName.mirror(name)])
+            (index, self._index_by_name[LateralNameParser.mirror(name)])
             for name, index in self._index_by_name.items()
-            if self._sides[index] is Side.LEFT and LateralName.mirror(name) in self._index_by_name
+            if self._sides[index] is Side.LEFT and LateralNameParser.mirror(name) in self._index_by_name
         )
 
     @property

@@ -11,10 +11,7 @@ bottom_up:
   body_parts: []
   input_width: 640
   input_height: 640
-  pixels:
-    mean: [0.0, 0.0, 0.0]
-    std: [1.0, 1.0, 1.0]
-    channel_order: bgr
+  channel_order: bgr
   sampler: torch
   triton_model_name: null
   execution:

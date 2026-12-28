@@ -16,8 +16,8 @@ from hugging_face_account import HubSettings
 from image_container import (
     ArrayImageContainer,
     ChannelOrder,
-    Extention,
     HighBitDepth,
+    ImageExtension,
     ImageFormat,
     ImageIterator,
 )
@@ -32,7 +32,7 @@ from ..models.bottom_up import BottomUpLoader, BottomUpSettings, RtmoPoseEstimat
 from ..models.top_down import TopDownLoader, TopDownPoseEstimator, TopDownSettings
 from ..presets import BOTTOM_UP_PRESETS, TOP_DOWN_PRESETS
 from ..results import PoseBatch, PoseResult
-from .box_files import BoxFiles
+from .box_file_reader import BoxFileReader
 
 if TYPE_CHECKING:
     from ..visualization import PoseVisualizer
@@ -56,14 +56,14 @@ class EstimateCommand:
     Installed as the ``pose-estimate`` script.
     """
 
-    DIRECTORY_EXTENSIONS: ClassVar[tuple[Extention, ...]] = (
-        Extention.JPG,
-        Extention.JPEG,
-        Extention.PNG,
-        Extention.BMP,
-        Extention.WEBP,
-        Extention.GIF,
-        Extention.TIFF,
+    DIRECTORY_EXTENSIONS: ClassVar[tuple[ImageExtension, ...]] = (
+        ImageExtension.JPG,
+        ImageExtension.JPEG,
+        ImageExtension.PNG,
+        ImageExtension.BMP,
+        ImageExtension.WEBP,
+        ImageExtension.GIF,
+        ImageExtension.TIFF,
     )
 
     @classmethod
@@ -281,7 +281,7 @@ class EstimateCommand:
             return estimator.estimate_images(images)
         # Every image's boxes are converted to XYXY and packed, so all persons of the mini-batch share one call.
         files: list[tuple[Boxes2D[FloatArray], FloatArray]] = [
-            BoxFiles.read(
+            BoxFileReader.read(
                 namespace.boxes_directory / f"{path.stem}.json", namespace.box_classes, namespace.min_box_score
             )
             for path in paths

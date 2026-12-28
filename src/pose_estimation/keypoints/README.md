@@ -24,5 +24,5 @@ must have its mirror in the layout.
 | [edge.py](edge.py) | `Edge`: Line of a skeleton between two keypoints of a layout, which the visualizer draws. |
 | [edge_side_policy.py](edge_side_policy.py) | `EdgeSidePolicy`: Whether the visualizer colors edges between the midline and a side, like neck to shoulder, as that side. |
 | [side.py](side.py) | `Side`: Body side of a keypoint, body part or skeleton edge, from the subject's own perspective. |
-| [lateral_name.py](lateral_name.py) | `LateralName`: Derives the side and the mirror image of a keypoint from its name, for layouts and the flip test. |
+| [lateral_name_parser.py](lateral_name_parser.py) | `LateralNameParser`: Derives the side and the mirror image of a keypoint from its name, for layouts and the flip test. |
 | [layouts/](layouts/README.md) | The eight keypoint formats and their keypoint enums. |

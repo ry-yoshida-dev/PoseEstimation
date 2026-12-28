@@ -6,7 +6,7 @@ from functools import cached_property
 import numpy as np
 import torch
 from array_type import BoolArray, FloatArray, IndexArray
-from inference_engine import DeviceConstant, HostUpload, WidestFloat
+from inference_engine import DeviceConstant, HostUploader, WidestFloat
 
 from ...coordinates import ImageCoordinateSpace, SpatialCoordinateSpace, SpatialReference
 from ...keypoints import Human36mKeypoint, LayoutRestriction
@@ -181,7 +181,7 @@ class MotionBertLifter(PoseModel):
         device: torch.device = self.device
         dtype: torch.dtype = WidestFloat.of(device)
         motion: torch.Tensor = self._normalize(
-            HostUpload.move(keypoints, device, dtype), HostUpload.move(scores, device, dtype), image_size
+            HostUploader.move(keypoints, device, dtype), HostUploader.move(scores, device, dtype), image_size
         )
         tracks, frames = int(motion.shape[0]), int(motion.shape[1])
         clip_length: int = self.settings.parameters.clip_length

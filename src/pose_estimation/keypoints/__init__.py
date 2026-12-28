@@ -2,7 +2,7 @@ from .body_part import BodyPart
 from .edge import Edge
 from .edge_side_policy import EdgeSidePolicy
 from .group import KeypointGroup
-from .lateral_name import LateralName
+from .lateral_name_parser import LateralNameParser
 from .layout import KeypointLayout
 from .layout_restriction import LayoutRestriction
 from .layouts import (
@@ -48,7 +48,7 @@ __all__ = [
     "KeypointGroup",
     "KeypointLayout",
     "KeypointSelector",
-    "LateralName",
+    "LateralNameParser",
     "LayoutRestriction",
     "MpiiKeypoint",
     "Side",

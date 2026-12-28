@@ -10,7 +10,7 @@ from array_type import BoolArray, FloatArray
 
 from pose_estimation import RtmPoseParameters, RtmPoseScoreRule, VitPoseParameters
 from pose_estimation.models.top_down.backends.rtmpose.keypoint_decoder import RtmPoseKeypointDecoder
-from pose_estimation.models.top_down.backends.vitpose.dark_refinement import VitPoseDarkRefinement
+from pose_estimation.models.top_down.backends.vitpose.dark_refiner import VitPoseDarkRefiner
 from pose_estimation.models.top_down.backends.vitpose.keypoint_decoder import VitPoseKeypointDecoder
 from pose_estimation.models.top_down.crop_keypoints import CropKeypoints
 
@@ -205,7 +205,7 @@ def test_dark_leaves_singular_hessians_unrefined() -> None:
     assert logs[2, 1] - 2.0 * logs[2, 2] + logs[2, 3] + epsilon == 0.0
     locations: torch.Tensor = torch.tensor([[[2.0, 2.0]]])
     # A kernel of size 1 leaves the heatmap as it is.
-    refined: torch.Tensor = VitPoseDarkRefinement(kernel_size=1).refine(locations, heatmaps, torch.tensor([[True]]))
+    refined: torch.Tensor = VitPoseDarkRefiner(kernel_size=1).refine(locations, heatmaps, torch.tensor([[True]]))
     torch.testing.assert_close(refined, locations)
 
 
@@ -213,9 +213,7 @@ def test_dark_keeps_invalid_locations_and_dtype() -> None:
     heatmaps, _ = gaussian_heatmaps(7)
     locations: torch.Tensor = torch.full((3, 5, 2), -1.0)
     is_valid: torch.Tensor = torch.zeros((3, 5), dtype=torch.bool)
-    refined: torch.Tensor = VitPoseDarkRefinement(kernel_size=11).refine(
-        locations, torch.from_numpy(heatmaps), is_valid
-    )
+    refined: torch.Tensor = VitPoseDarkRefiner(kernel_size=11).refine(locations, torch.from_numpy(heatmaps), is_valid)
     assert refined.dtype == torch.float32
     torch.testing.assert_close(refined, locations)
 
@@ -231,7 +229,7 @@ def test_dark_smooths_like_cv2_gaussian_blur(kernel_size: int, monkeypatch: pyte
         return original(values)
 
     monkeypatch.setattr(torch, "log", recording)
-    VitPoseDarkRefinement(kernel_size).refine(
+    VitPoseDarkRefiner(kernel_size).refine(
         torch.zeros((1, 3, 2)), torch.from_numpy(heatmaps), torch.ones((1, 3), dtype=torch.bool)
     )
     expected: FloatArray = np.empty((3, 64, 48), dtype=np.float32)

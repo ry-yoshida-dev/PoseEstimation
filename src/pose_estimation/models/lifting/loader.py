@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from inference_engine import ModelRuntime, RuntimeKind, TorchModelRuntime, TorchRuntime
+from inference_engine import ModelRuntime, RuntimeKind, TorchDevicePlacement, TorchModelRuntime
 from license_kit import LicenseExpression
 from model_downloader import DownloadedModel, ModelDownloader
 from model_loader import StateDictLoader
@@ -54,8 +54,10 @@ class LifterLoader:
         downloader: ModelDownloader = ModelDownloader() if model_downloader is None else model_downloader
         if settings.execution.runtime is RuntimeKind.PYTORCH:
             network: DSTformer = cls.load_network(settings, downloader)
-            runtime: TorchRuntime = TorchRuntime(settings.execution.device, settings.execution.precision)
-            model: ModelRuntime = TorchModelRuntime(network, runtime, (network.INPUT_NAME,), (network.OUTPUT_NAME,))
+            placement: TorchDevicePlacement = TorchDevicePlacement(
+                settings.execution.device, settings.execution.precision
+            )
+            model: ModelRuntime = TorchModelRuntime(network, placement, (network.INPUT_NAME,), (network.OUTPUT_NAME,))
             license: LicenseExpression = downloader.check_use(POSE_WEIGHTS, settings.weights)
             return MotionBertLifter(settings=settings, model=model, license=license)
         directory: Path = Path(settings.weights.name).expanduser()

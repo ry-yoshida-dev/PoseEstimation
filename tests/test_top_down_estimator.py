@@ -14,8 +14,8 @@ from inference_engine import (
     Precision,
     RuntimeSettings,
     TensorRowGroups,
+    TorchDevicePlacement,
     TorchModelRuntime,
-    TorchRuntime,
 )
 from license_kit import UNDECLARED_LICENSE
 from model_downloader import WeightsSettings
@@ -129,9 +129,12 @@ def make_estimator(
         VitPoseKeypointDecoder(VitPoseParameters(dark_kernel_size=None)) if is_heatmap else _rtmpose_decoder()
     )
     settings: TopDownSettings = _settings(batch_size, is_flip_test, sampler, body_parts)
-    runtime: TorchRuntime = TorchRuntime(device, Precision.FLOAT32)
+    placement: TorchDevicePlacement = TorchDevicePlacement(device, Precision.FLOAT32)
     return TopDownPoseEstimator(
-        settings=settings, model=TorchModelRuntime(module, runtime, *names), decoder=decoder, license=UNDECLARED_LICENSE
+        settings=settings,
+        model=TorchModelRuntime(module, placement, *names),
+        decoder=decoder,
+        license=UNDECLARED_LICENSE,
     )
 
 
@@ -334,7 +337,7 @@ def test_invalid_arguments_are_rejected() -> None:
         TopDownPoseEstimator(
             settings=_settings(),
             model=TorchModelRuntime(
-                BrightestPixelSimcc(), TorchRuntime(Device.CPU, Precision.FLOAT32), ("input",), ("a", "b")
+                BrightestPixelSimcc(), TorchDevicePlacement(Device.CPU, Precision.FLOAT32), ("input",), ("a", "b")
             ),
             decoder=_rtmpose_decoder(),
             license=UNDECLARED_LICENSE,

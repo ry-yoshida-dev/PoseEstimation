@@ -4,7 +4,7 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from color import CategoricalPalette, PalettePreset, ReadableTextColor
+from color import CategoricalPalette, PalettePreset, TextColorChooser
 from color.container import Hex
 from image_drawing import BoxLabelPlacement, BoxShape
 
@@ -80,7 +80,7 @@ class PoseStyle:
         Font size of the labels.
     label_font_path : str | None
         Font file for the labels, or None for Pillow's bundled font, which has no CJK glyphs.
-    readable_text_color : color.ReadableTextColor
+    readable_text_color : color.TextColorChooser
         Dark and light label text, chosen per plate by WCAG contrast; the same color twice fixes it.
     label_placement : image_drawing.BoxLabelPlacement
         Positions around each box a label may take, and how labels avoid each other; by default greedily, the most
@@ -121,7 +121,7 @@ class PoseStyle:
     label_size: SizeRule = SizeRule(ratio=0.035, minimum=11.0, maximum=72.0)
     label_font_path: str | None = None
     label_plate_opacity: float = 0.85
-    readable_text_color: ReadableTextColor = ReadableTextColor()
+    readable_text_color: TextColorChooser = TextColorChooser()
     label_placement: BoxLabelPlacement = BoxLabelPlacement()
 
     def __post_init__(self) -> None:

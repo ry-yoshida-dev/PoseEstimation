@@ -33,7 +33,8 @@ top_down:
   input_width: 192
   input_height: 256
   cropping: {padding: 1.25, sampler: torch}
-  pixels: {mean: [123.675, 116.28, 103.53], std: [58.395, 57.12, 57.375], channel_order: rgb}
+  channel_order: rgb
+  normalization: {mean: [123.675, 116.28, 103.53], standard_deviation: [58.395, 57.12, 57.375]}
   is_flip_test: true
   triton_model_name: null
   execution:

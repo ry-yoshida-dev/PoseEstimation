@@ -14,7 +14,7 @@ Estimates the keypoints of persons in images, lifts them to 3D, converts them be
 | [conversion/](conversion/README.md) | Turns poses of one keypoint format into another, such as COCO into the Human3.6M input of the lifter. |
 | [visualization/](visualization/README.md) | Draws poses on images; needs the `visualization` extra. |
 | [models/](models/README.md) | The pose models: top-down (ViTPose, RTMPose, RTMW, DWPose), bottom-up (RTMO) and 2D-to-3D lifting (MotionBERT). |
-| [input_sampling/](input_sampling/README.md) | Turns images into normalized model inputs, person crops or whole letterboxed images, and maps keypoints back; for the top-down and bottom-up estimators. |
+| [input_sampling/](input_sampling/README.md) | Turns images into model inputs, person crops or whole letterboxed images, and maps keypoints back; for the top-down and bottom-up estimators. |
 | [weights/](weights/README.md) | Where the weights of every pose model are downloaded from, with digests and licenses. |
 | [config/](config/README.md) | One YAML preset per checkpoint, for Hydra and the command line. |
 | [cli/](cli/README.md) | The `pose-estimate` command. |

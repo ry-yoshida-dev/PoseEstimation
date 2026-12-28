@@ -10,7 +10,7 @@ ViTPose and ViTPose++ checkpoints are loaded with transformers from safetensors 
 
 | Component | Description |
 | --------- | ----------- |
-| [dark_refinement.py](dark_refinement.py) | `VitPoseDarkRefinement`: Moves ViTPose keypoints from the highest heatmap pixel to the peak between the pixels (DARK). |
+| [dark_refiner.py](dark_refiner.py) | `VitPoseDarkRefiner`: Moves ViTPose keypoints from the highest heatmap pixel to the peak between the pixels (DARK). |
 | [expert.py](expert.py) | `VitPoseExpert`: Which dataset's keypoints a ViTPose++ checkpoint predicts. |
 | [loader.py](loader.py) | `VitPoseLoader`: Opens ViTPose for `TopDownLoader`: a checkpoint run by PyTorch, or its export run by ONNX Runtime or Triton. |
 | [network.py](network.py) | `VitPoseNetwork`: Runs ViTPose with transformers, from normalized person crops to one heatmap per keypoint. |

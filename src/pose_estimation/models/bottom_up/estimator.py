@@ -116,7 +116,8 @@ class RtmoPoseEstimator(PoseModel):
         return InputSampler(
             input_width=self.settings.input_width,
             input_height=self.settings.input_height,
-            normalization=self.settings.pixels,
+            channel_order=self.settings.channel_order,
+            normalization=None,
             alignment=InputAlignment.STANDARD,
             library=self.settings.sampler,
             fill_value=self.settings.parameters.fill_value,

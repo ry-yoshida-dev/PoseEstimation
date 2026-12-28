@@ -88,7 +88,7 @@ lifter's approximations are requested:
 ```python
 from pose_estimation import COCO_TO_HUMAN36M
 
-lifter_input = COCO_TO_HUMAN36M.apply(poses, is_approximation_allowed=True)
+lifter_input = COCO_TO_HUMAN36M.convert(poses, is_approximation_allowed=True)
 ```
 
 Describe 3D coordinates explicitly:

@@ -1,14 +1,21 @@
 from dataclasses import dataclass, field
 
+from data_scaler import FixedStandardizer
+from image_container import ChannelOrder
 from inference_engine import RuntimeSettings
 from model_downloader import WeightsSettings
 
-from ...input_sampling import PixelNormalization
+from ...input_sampling import InputSampler
 from ...keypoints import BodyPart, KeypointLayout, StandardLayout
 from .backends.backend import TopDownBackend
 from .backends.rtmpose import RtmPoseParameters
 from .backends.vitpose import VitPoseParameters
 from .crop_settings import CropSettings
+
+
+def _imagenet() -> FixedStandardizer:
+    # On the 0-255 scale, as mmpose writes them: (0.485, 0.456, 0.406) and (0.229, 0.224, 0.225) of transformers.
+    return FixedStandardizer(mean=(123.675, 116.28, 103.53), standard_deviation=(58.395, 57.12, 57.375))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -44,8 +51,11 @@ class TopDownSettings:
         Model input height in pixels.
     cropping : CropSettings
         Padding of the person boxes and library cutting the crops.
-    pixels : PixelNormalization
-        Mean, standard deviation and channel order of the model inputs.
+    channel_order : ChannelOrder
+        Channel order the model takes, ``rgb`` or ``bgr``.
+    normalization : FixedStandardizer
+        Mean and standard deviation of each channel the model was trained with, in ``channel_order`` and on the 0-255
+        scale of 8-bit pixels; those of ImageNet by default.
     is_flip_test : bool
         Whether every crop also runs mirrored and the outputs are averaged, mmpose's flip test: about +1 AP for twice
         the model work. The evaluation configs of mmpose and ViTPose enable it; mmdeploy's SDK pipelines do not.
@@ -62,8 +72,8 @@ class TopDownSettings:
     ------
     ValueError
         If the parameters are invalid for the backend, ``body_parts`` holds an unknown name or a part ``layout`` does
-        not define, a size is not positive, or ``execution.batch_size`` is below 2 with the flip
-        test.
+        not define, a size is not positive, ``channel_order`` is not RGB or BGR, ``normalization`` does not have
+        three channels, or ``execution.batch_size`` is below 2 with the flip test.
     TypeError
         If a parameter has a value of another type.
     """
@@ -76,7 +86,8 @@ class TopDownSettings:
     input_width: int
     input_height: int
     cropping: CropSettings = field(default_factory=CropSettings)
-    pixels: PixelNormalization = field(default_factory=PixelNormalization)
+    channel_order: ChannelOrder = ChannelOrder.RGB
+    normalization: FixedStandardizer = field(default_factory=_imagenet)
     is_flip_test: bool = False
     triton_model_name: str | None = None
     execution: RuntimeSettings = field(default_factory=RuntimeSettings)
@@ -86,6 +97,9 @@ class TopDownSettings:
         _ = self.output_layout  # Reports unknown or unsupported body parts.
         if self.input_width <= 0 or self.input_height <= 0:
             raise ValueError(f"the input size must be positive. got {self.input_width}x{self.input_height}")
+        InputSampler.check_channel_order(self.channel_order)
+        if len(self.normalization.mean) != 3:
+            raise ValueError(f"normalization needs three channels. got {len(self.normalization.mean)}")
         if self.is_flip_test and self.execution.batch_size < 2:
             raise ValueError("the flip test needs a batch_size of at least 2, for a crop and its mirror image.")
         object.__setattr__(self, "backend_parameters", self.backend.build_parameters(self.parameters))

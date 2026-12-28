@@ -7,6 +7,7 @@ import pytest
 import torch
 from array_type import BoolArray, FloatArray, IndexArray, UInt8Array
 from array_utility import RowGroups
+from data_scaler import FixedStandardizer
 from geometry.planar import Box2DFormat, Boxes2D
 from image_container import ArrayImageContainer, ChannelOrder, ImageBatch, ImageInput
 from PIL import Image
@@ -18,7 +19,6 @@ from pose_estimation.input_sampling import (
     InputSampler,
     LoadedImages,
     OpenCvSampler,
-    PixelNormalization,
     SamplingLibrary,
     TorchSampler,
 )
@@ -231,7 +231,8 @@ def test_images_of_every_kind_load_as_the_same_rgb_pixels(library: SamplingLibra
     sampler: InputSampler = InputSampler(
         input_width=INPUT_WIDTH,
         input_height=INPUT_HEIGHT,
-        normalization=PixelNormalization(),
+        channel_order=ChannelOrder.RGB,
+        normalization=None,
         alignment=InputAlignment.STANDARD,
         library=library,
     )
@@ -251,6 +252,52 @@ def test_images_of_every_kind_load_as_the_same_rgb_pixels(library: SamplingLibra
     np.testing.assert_array_equal(InputSampler.host_sizes(loaded), [(120, 90)] * 3)
     with pytest.raises(ValueError):
         sampler.load([Image.fromarray(np.zeros((8, 8), dtype=np.uint16))], torch.device("cpu"))
+
+
+def channel_inputs(
+    library: SamplingLibrary,
+    model_order: ChannelOrder,
+    normalization: FixedStandardizer | None,
+    images: LoadedImages,
+) -> list[float]:
+    """Sample the center of single-colored images, one value per channel."""
+    sampler: InputSampler = InputSampler(
+        input_width=4,
+        input_height=4,
+        channel_order=model_order,
+        normalization=normalization,
+        alignment=InputAlignment.STANDARD,
+        library=library,
+    )
+    regions: InputRegions = InputRegions(center=torch.tensor([[8.0, 8.0]]), scale=torch.tensor([[4.0, 4.0]]))
+    inputs: torch.Tensor = sampler.sample(images, regions, torch.tensor([0]), torch.device("cpu"))
+    assert inputs.dtype == torch.float32 and inputs.shape == (1, 3, 4, 4)
+    return [float(channel[2, 2]) for channel in inputs[0]]
+
+
+@pytest.mark.parametrize("library", list(SamplingLibrary))
+def test_channels_are_ordered_before_they_are_normalized(library: SamplingLibrary) -> None:
+    rgb: UInt8Array = np.full((16, 16, 3), (10, 20, 30), dtype=np.uint8)
+    loaded: LoadedImages = (
+        [rgb] if library is SamplingLibrary.OPENCV else ImageBatch.from_inputs([Image.fromarray(rgb)])
+    )
+    statistics: FixedStandardizer = FixedStandardizer(mean=(1.0, 2.0, 3.0), standard_deviation=(2.0, 4.0, 8.0))
+    assert channel_inputs(library, ChannelOrder.RGB, None, loaded) == [10.0, 20.0, 30.0]
+    assert channel_inputs(library, ChannelOrder.BGR, None, loaded) == [30.0, 20.0, 10.0]
+    assert channel_inputs(library, ChannelOrder.BGR, statistics, loaded) == [14.5, 4.5, 0.875]
+
+
+def test_channels_of_bgr_images_are_not_reversed_twice() -> None:
+    bgr: ImageBatch = ImageBatch.from_tensors(
+        [torch.tensor([30, 20, 10], dtype=torch.uint8)[:, None, None].expand(3, 16, 16)], channel_order=ChannelOrder.BGR
+    )
+    assert channel_inputs(SamplingLibrary.TORCH, ChannelOrder.BGR, None, bgr) == [30.0, 20.0, 10.0]
+    assert channel_inputs(SamplingLibrary.TORCH, ChannelOrder.RGB, None, bgr) == [10.0, 20.0, 30.0]
+
+
+def test_only_rgb_and_bgr_are_channel_orders_of_a_model() -> None:
+    with pytest.raises(ValueError, match="rgb or bgr"):
+        InputSampler.check_channel_order(ChannelOrder.HSV)
 
 
 def test_crop_placement_maps_sliced_and_resized_crops() -> None:

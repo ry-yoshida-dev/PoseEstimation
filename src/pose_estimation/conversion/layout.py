@@ -15,7 +15,7 @@ from .derived_keypoint import DerivedKeypoint
 
 
 @dataclass(frozen=True, eq=False)
-class LayoutConversion:
+class LayoutConverter:
     """
     Converts poses between keypoint formats, such as COCO poses to the Human3.6M poses the lifter takes.
 
@@ -65,9 +65,9 @@ class LayoutConversion:
     @classmethod
     def by_name(
         cls, source: KeypointLayout, target: KeypointLayout, derived: Sequence[DerivedKeypoint] = ()
-    ) -> LayoutConversion:
+    ) -> LayoutConverter:
         """
-        Build a conversion that copies keypoints of the same name and applies explicit rules for the rest.
+        Build a converter that copies keypoints of the same name and applies explicit rules for the rest.
 
         Parameters
         ----------
@@ -80,8 +80,8 @@ class LayoutConversion:
 
         Returns
         -------
-        LayoutConversion
-            The conversion.
+        LayoutConverter
+            The converter.
         """
         derived_targets: set[IntEnum] = {rule.target for rule in derived}
         by_name: dict[str, IntEnum] = {keypoint.name: keypoint for keypoint in source.keypoints}
@@ -135,7 +135,7 @@ class LayoutConversion:
             if approximate
         )
 
-    def apply[PosesT: PoseRows[CoordinateSpace[object]]](
+    def convert[PosesT: PoseRows[CoordinateSpace[object]]](
         self, poses: PosesT, is_approximation_allowed: bool = False
     ) -> PosesT:
         """

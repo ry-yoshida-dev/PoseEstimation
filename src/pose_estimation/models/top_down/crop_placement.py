@@ -7,7 +7,7 @@ import torch
 from array_type import FloatArray
 from array_utility import ReadOnlyArray, RowGroups
 from geometry.planar import Box2DFormat, Boxes2D
-from inference_engine import HostUpload, TensorRowGroups
+from inference_engine import HostUploader, TensorRowGroups
 
 from ...coordinates import ImageCoordinateSpace
 from ...results.tensors import PoseTensors
@@ -127,7 +127,7 @@ class CropPlacement:
         """
         device: torch.device = poses.device
         dtype: torch.dtype = poses.coordinates.dtype
-        matrices: torch.Tensor = HostUpload.tensor(self.crop_to_image, dtype, device)
+        matrices: torch.Tensor = HostUploader.tensor(self.crop_to_image, dtype, device)
         linear: torch.Tensor = matrices[:, :, :2]
         boxes: Boxes2D[torch.Tensor] | None = None
         if poses.boxes is not None:

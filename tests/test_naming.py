@@ -1,6 +1,6 @@
 import pytest
 
-from pose_estimation import BodyPart, EdgeSidePolicy, LateralName, Side
+from pose_estimation import BodyPart, EdgeSidePolicy, LateralNameParser, Side
 
 
 @pytest.mark.parametrize(
@@ -22,9 +22,9 @@ def test_side_mirror_and_laterality(side: Side, mirrored: Side, is_lateral: bool
     ],
 )
 def test_lateral_name(name: str, side: Side, mirror: str) -> None:
-    assert LateralName.side_of(name) is side
-    assert LateralName.mirror(name) == mirror
-    assert LateralName.mirror(LateralName.mirror(name)) == name
+    assert LateralNameParser.side_of(name) is side
+    assert LateralNameParser.mirror(name) == mirror
+    assert LateralNameParser.mirror(LateralNameParser.mirror(name)) == name
 
 
 def test_body_part_mirrors_are_involutive_and_side_consistent() -> None:

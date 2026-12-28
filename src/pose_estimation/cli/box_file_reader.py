@@ -8,7 +8,7 @@ from array_type import FloatArray
 from geometry import Box2DFormat, Boxes2D
 
 
-class BoxFiles:
+class BoxFileReader:
     """
     Reads the person boxes ``pose-estimate`` gives a top-down estimator from ``object-detect``'s JSON files.
 

@@ -7,7 +7,7 @@ from enum import IntEnum
 @dataclass(frozen=True)
 class DerivedKeypoint:
     """
-    Computes one keypoint for ``LayoutConversion`` from another format, such as the pelvis from both hips.
+    Computes one keypoint for ``LayoutConverter`` from another format, such as the pelvis from both hips.
 
     The target is the average of the sources: one source copies it, two give their midpoint (pelvis from the hips), in
     any coordinate frame.

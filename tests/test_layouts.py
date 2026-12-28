@@ -18,7 +18,7 @@ from pose_estimation import (
     FaceKeypoint,
     Human36mKeypoint,
     KeypointLayout,
-    LateralName,
+    LateralNameParser,
     Side,
     StandardLayout,
     WholeBodyKeypoint,
@@ -121,7 +121,7 @@ def test_flip_permutation_is_involutive_and_side_consistent(standard: StandardLa
     np.testing.assert_array_equal(permutation[permutation], np.arange(layout.size))
     for index, mirror in enumerate(permutation.tolist()):
         assert layout.sides[mirror] is layout.sides[index].mirrored
-        assert layout.names[mirror] == LateralName.mirror(layout.names[index])
+        assert layout.names[mirror] == LateralNameParser.mirror(layout.names[index])
     for left, right in layout.flip_pairs:
         assert layout.sides[left] is Side.LEFT
         assert layout.sides[right] is Side.RIGHT

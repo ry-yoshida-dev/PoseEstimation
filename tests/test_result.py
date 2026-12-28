@@ -135,13 +135,13 @@ def test_spatial_batches_reject_boxes_and_check_rank() -> None:
 
 def test_select_keypoints_returns_part_sub_arrays() -> None:
     poses = image_poses()
-    selection = poses.select_keypoints(BodyPart.RIGHT_ARM)
-    assert selection.keypoints == (CocoKeypoint.RIGHT_SHOULDER, CocoKeypoint.RIGHT_ELBOW, CocoKeypoint.RIGHT_WRIST)
-    np.testing.assert_array_equal(selection.indices, [6, 8, 10])
-    np.testing.assert_array_equal(selection.coordinates, poses.coordinates[:, [6, 8, 10]])
-    np.testing.assert_array_equal(selection.scores, poses.scores[:, [6, 8, 10]])
-    assert selection.is_valid.shape == (2, 3)
-    assert not selection.coordinates.flags.writeable
+    selected = poses.select_keypoints(BodyPart.RIGHT_ARM)
+    assert selected.keypoints == (CocoKeypoint.RIGHT_SHOULDER, CocoKeypoint.RIGHT_ELBOW, CocoKeypoint.RIGHT_WRIST)
+    np.testing.assert_array_equal(selected.indices, [6, 8, 10])
+    np.testing.assert_array_equal(selected.coordinates, poses.coordinates[:, [6, 8, 10]])
+    np.testing.assert_array_equal(selected.scores, poses.scores[:, [6, 8, 10]])
+    assert selected.is_valid.shape == (2, 3)
+    assert not selected.coordinates.flags.writeable
     single = poses.select_keypoints(CocoKeypoint.NOSE)
     assert single.coordinates.shape == (2, 1, 2)
 

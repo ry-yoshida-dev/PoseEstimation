@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from enum import Enum
 
-from .lateral_name import LateralName
+from .lateral_name_parser import LateralNameParser
 from .side import Side
 
 
@@ -13,7 +13,7 @@ class BodyPart(Enum):
 
     Each layout maps the parts it can express to its own keypoints and nests them (right arm within arms within the
     upper body within the body), so generic code asks any layout for ``BodyPart.RIGHT_ARM`` without knowing its
-    indices. Sides and mirrors follow :class:`LateralName`, from the subject's perspective. Face parts are the
+    indices. Sides and mirrors follow :class:`LateralNameParser`, from the subject's perspective. Face parts are the
     68-point facial landmark contours; hand parts the fingers of a standalone 21-point hand.
 
     Attributes
@@ -154,7 +154,7 @@ class BodyPart(Enum):
         Side
             ``LEFT`` or ``RIGHT`` for lateral parts, otherwise ``CENTER``.
         """
-        return LateralName.side_of(self.value)
+        return LateralNameParser.side_of(self.value)
 
     @property
     def mirrored(self) -> BodyPart:
@@ -166,4 +166,4 @@ class BodyPart(Enum):
         BodyPart
             ``RIGHT_ARM`` for ``LEFT_ARM`` and so on; midline parts are returned unchanged.
         """
-        return BodyPart(LateralName.mirror(self.value))
+        return BodyPart(LateralNameParser.mirror(self.value))

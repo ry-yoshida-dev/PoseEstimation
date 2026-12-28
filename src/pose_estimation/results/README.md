@@ -20,5 +20,5 @@ poses, embeddings = poses.select(rows), embeddings[rows]
 | [batch.py](batch.py) | `PoseBatch`: the main output, one array per field over the persons of many images, and the `Sequence` of its images' `PoseResult`s. |
 | [image.py](image.py) | `PoseResult`: poses of one image, such as `batch[i]`, as the visualizer draws them. |
 | [rows.py](rows.py) | `PoseRows`: the arrays and operations `PoseBatch` and `PoseResult` share, validated and read-only. |
-| [selection.py](selection.py) | `PoseSelection`: keypoints of one body part, or chosen ones, taken out of poses by `select_keypoints`. |
+| [selected_keypoints.py](selected_keypoints.py) | `SelectedKeypoints`: keypoints of one body part, or chosen ones, taken out of poses by `select_keypoints`. |
 | [tensors.py](tensors.py) | `PoseTensors`: `PoseBatch` left on the device, as the tensor entry points return it. It needs PyTorch, so it is not imported with the package. |

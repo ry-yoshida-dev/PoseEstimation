@@ -5,7 +5,7 @@ from license_kit import LicenseExpression
 from model_downloader import ModelDownloader
 
 from ...weights import POSE_WEIGHTS
-from ..published_model import PublishedOnnxModel
+from ..published_onnx_loader import PublishedOnnxModelLoader
 from .estimator import RtmoPoseEstimator
 from .settings import BottomUpSettings
 
@@ -45,7 +45,7 @@ class BottomUpLoader:
         """
         downloader: ModelDownloader = ModelDownloader() if model_downloader is None else model_downloader
         license: LicenseExpression = downloader.check_use(POSE_WEIGHTS, settings.weights)
-        model: ModelRuntime = PublishedOnnxModel.open(
+        model: ModelRuntime = PublishedOnnxModelLoader.load(
             settings.weights, settings.triton_model_name, settings.execution, downloader
         )
         return RtmoPoseEstimator(settings=settings, model=model, license=license)

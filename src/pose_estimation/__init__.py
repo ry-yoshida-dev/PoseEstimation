@@ -13,7 +13,7 @@ from .conversion import (
     WHOLEBODY_TO_LEFT_HAND,
     WHOLEBODY_TO_RIGHT_HAND,
     DerivedKeypoint,
-    LayoutConversion,
+    LayoutConverter,
 )
 from .coordinates import (
     CoordinateSpace,
@@ -43,17 +43,17 @@ from .keypoints import (
     KeypointGroup,
     KeypointLayout,
     KeypointSelector,
-    LateralName,
+    LateralNameParser,
     MpiiKeypoint,
     Side,
     StandardLayout,
     WholeBodyKeypoint,
 )
-from .results import PoseBatch, PoseResult, PoseRows, PoseSelection
+from .results import PoseBatch, PoseResult, PoseRows, SelectedKeypoints
 
 if TYPE_CHECKING:
     from .configuration import PoseConfig
-    from .input_sampling import InputAlignment, PixelNormalization, SamplingLibrary
+    from .input_sampling import InputAlignment, SamplingLibrary
     from .models.bottom_up import BottomUpLoader, BottomUpSettings, RtmoParameters, RtmoPoseEstimator
     from .models.lifting import (
         LifterLoader,
@@ -96,7 +96,6 @@ if TYPE_CHECKING:
 # transformers, OpenCV), so their names are imported on first access: ``import pose_estimation`` stays NumPy-only.
 _LAZY_MODULES: dict[str, str] = {
     "InputAlignment": ".input_sampling",
-    "PixelNormalization": ".input_sampling",
     "SamplingLibrary": ".input_sampling",
     "BottomUpLoader": ".models.bottom_up",
     "BottomUpSettings": ".models.bottom_up",
@@ -182,8 +181,8 @@ __all__ = [
     "KeypointLayout",
     "KeypointSelector",
     "LIFTER_PRESETS",
-    "LateralName",
-    "LayoutConversion",
+    "LateralNameParser",
+    "LayoutConverter",
     "LifterLoader",
     "LifterSettings",
     "MPII_16",
@@ -197,13 +196,12 @@ __all__ = [
     "POSE_WEIGHTS",
     "PartScales",
     "PersonLabel",
-    "PixelNormalization",
     "PixelOrigin",
     "PoseBatch",
     "PoseConfig",
     "PoseResult",
     "PoseRows",
-    "PoseSelection",
+    "SelectedKeypoints",
     "PoseStyle",
     "PoseTensors",
     "PoseVisualizer",
