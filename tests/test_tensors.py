@@ -49,6 +49,19 @@ def test_the_batch_has_the_rows_of_the_tensors(device: torch.device) -> None:
     assert poses.spaces is tensors.spaces
 
 
+def test_the_batch_does_not_follow_later_changes_of_the_tensors() -> None:
+    boxes: torch.Tensor = torch.ones(_COUNT, 4, dtype=torch.float64)
+    person_scores: torch.Tensor = torch.ones(_COUNT, dtype=torch.float64)
+    tensors: PoseTensors = _tensors(boxes=Boxes2D(boxes, Box2DFormat.UVWH), person_scores=person_scores)
+    poses: PoseBatch[ImageCoordinateSpace] = tensors.to_batch()
+    is_valid: np.ndarray = poses.is_valid.copy()
+    for values in (boxes, person_scores, tensors.is_valid):
+        values.zero_()
+    assert poses.boxes is not None and (poses.boxes.value == 1.0).all()
+    assert poses.person_scores is not None and (poses.person_scores == 1.0).all()
+    np.testing.assert_array_equal(poses.is_valid, is_valid)
+
+
 @pytest.mark.parametrize("device", _DEVICES, ids=str)
 def test_select_does_what_the_batch_does(device: torch.device) -> None:
     tensors: PoseTensors = _tensors(device)

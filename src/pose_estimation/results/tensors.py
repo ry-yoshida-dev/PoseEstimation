@@ -159,9 +159,10 @@ class PoseTensors:
         Returns
         -------
         PoseBatch[ImageCoordinateSpace]
-            The same rows as ``float64`` arrays, with NaN coordinates and zero scores where keypoints are not valid.
+            The same rows as ``float64`` arrays sharing no memory with the tensors, with NaN coordinates and zero
+            scores where keypoints are not valid.
         """
-        valid: BoolArray = self.is_valid.detach().cpu().numpy()
+        valid: BoolArray = self.is_valid.detach().to("cpu", copy=True).numpy()
         return PoseBatch(
             layout=self.layout,
             coordinates=np.where(valid[:, :, np.newaxis], self._to_host(self.coordinates), np.nan),
@@ -176,4 +177,4 @@ class PoseTensors:
     @staticmethod
     def _to_host(values: torch.Tensor) -> FloatArray:
         # Values are widened on the host: devices such as MPS have no float64.
-        return values.detach().cpu().to(torch.float64).numpy()
+        return values.detach().to("cpu", copy=True).to(torch.float64).numpy()
