@@ -7,9 +7,18 @@ the API.
 
 ## [Unreleased]
 
+### Added
+
+- `ConfidencePalette`, the colors of the keypoint scores.
+- `normalized_scores` of `PoseResult` and `PoseBatch`: the scores limited to `[0, 1]`, which `PoseVisualizer` uses.
+  `scores` stay as the model gave them.
+
 ### Changed
 
 - `PoseRows`, what `PoseBatch` and `PoseResult` share, is now `Poses`.
+- `PoseVisualizer` colors joints by their score, from purple at 0 to yellow at 1 (viridis), and draws them opaque over all edges.
+  `PoseStyle(is_joint_colored_by_confidence=False)` colors them like the edges, as before.
+- The default `SidePalette` is magenta for the left side, cyan for the right side and yellow for the midline.
 
 ## [0.5.0] - 2026-12-28
 

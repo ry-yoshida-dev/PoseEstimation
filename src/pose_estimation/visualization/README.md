@@ -4,8 +4,8 @@
 
 `PoseVisualizer` draws 2D poses of any keypoint layout through ImageDrawing, so the result does not depend on the
 image resolution: every size is a ratio of a reference length (by default each person's diagonal), clamped to pixel
-bounds. Edges are colored by body side, person or body part, laid over a dark outline, joints over edges, faded by
-keypoint score, and drawn finer for hands and face. It needs the `visualization` extra.
+bounds. Edges are colored by body side, person or body part and fade with the keypoint scores; joints lie over them
+in the color of their score. Both have a dark outline and are drawn finer for hands and face. It needs the `visualization` extra.
 
 ## Components
 

@@ -123,7 +123,7 @@ def test_unscored_persons_draw_nothing() -> None:
 
 
 def test_uncertain_keypoints_fade() -> None:
-    style = PoseStyle(outline_opacity=0.0)
+    style = PoseStyle(outline_opacity=0.0, is_joint_colored_by_confidence=False)
     image = np.zeros((120, 160, 3), dtype=np.uint8)
     certain = SyntheticScene.coco_poses(160, 120)
     scores = np.ones((2, COCO_17.size))
@@ -133,6 +133,18 @@ def test_uncertain_keypoints_fade() -> None:
     full = PoseVisualizer(style).draw(image, certain, channel_order=ChannelOrder.RGB)[y, x].astype(int)
     faded = PoseVisualizer(style).draw(image, uncertain, channel_order=ChannelOrder.RGB)[y, x].astype(int)
     np.testing.assert_allclose(faded, full * style.confidence_opacity.minimum_opacity, atol=2)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize("score", [0.3, 0.6, 1.0, 1.06])
+def test_joints_show_their_score(backend: DrawingBackend, score: float) -> None:
+    style = PoseStyle()
+    poses = SyntheticScene.coco_poses(640, 480, np.full((2, COCO_17.size), score))
+    drawn = PoseVisualizer(style, backend).draw(
+        SyntheticScene.gradient(640, 480), poses, channel_order=ChannelOrder.RGB
+    )
+    x, y = np.rint(poses.coordinates[0, CocoKeypoint.LEFT_WRIST] - 0.5).astype(int)
+    np.testing.assert_array_equal(drawn[y, x], style.confidence_palette.colors_of(np.asarray(min(score, 1.0))))
 
 
 def test_poses_are_mapped_onto_a_larger_image() -> None:

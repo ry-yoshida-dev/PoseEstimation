@@ -68,7 +68,7 @@ class PersonGeometry:
         coordinates: FloatArray = PersonGeometry._to_canvas(
             np.where(poses.is_valid[:, :, np.newaxis], poses.coordinates, np.nan), poses.space, width, height
         )
-        opacities: FloatArray = style.confidence_opacity.opacities(poses.scores, poses.is_valid)
+        opacities: FloatArray = style.confidence_opacity.opacities(poses.normalized_scores, poses.is_valid)
         source_boxes: Boxes2D[FloatArray] | None = poses.boxes if boxes is None else boxes
         is_given: BoolArray = np.zeros(count, dtype=np.bool_)
         given_boxes: FloatArray = np.full((count, 4), np.nan)

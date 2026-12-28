@@ -9,6 +9,7 @@ from pose_estimation import Side
 from pose_estimation.visualization import (
     ColorMode,
     ConfidenceOpacity,
+    ConfidencePalette,
     PartScales,
     PersonLabel,
     PoseStyle,
@@ -59,6 +60,31 @@ def test_confidence_opacity_step_when_scores_coincide() -> None:
 def test_confidence_opacity_rejects_invalid(build: Callable[[], ConfidenceOpacity]) -> None:
     with pytest.raises(ValueError):
         build()
+
+
+def test_confidence_palette_interpolates_and_clamps() -> None:
+    palette = ConfidencePalette(
+        colors=(Hex(value="#000000"), Hex(value="#646464"), Hex(value="#c80000")), low_score=0.2, high_score=0.8
+    )
+    colors = palette.colors_of(np.asarray([[0.0, 0.2, 0.35], [0.5, 0.8, 7.0], [np.nan, 0.65, 0.5]]))
+    assert colors.dtype == np.uint8
+    np.testing.assert_array_equal(colors[0], [[0, 0, 0], [0, 0, 0], [50] * 3])
+    np.testing.assert_array_equal(colors[1], [[100] * 3, [200, 0, 0], [200, 0, 0]])
+    np.testing.assert_array_equal(colors[2], [[0, 0, 0], [150, 50, 50], [100] * 3])
+
+
+@pytest.mark.parametrize(("low_score", "high_score"), [(0.5, 0.5), (0.9, 0.3), (math.nan, 0.9)])
+def test_confidence_palette_rejects_invalid(low_score: float, high_score: float) -> None:
+    with pytest.raises(ValueError, match="low_score"):
+        ConfidencePalette(low_score=low_score, high_score=high_score)
+
+
+def test_confidence_palette_needs_two_colors_and_defaults_to_viridis() -> None:
+    with pytest.raises(ValueError, match="two colors"):
+        ConfidencePalette(colors=(Hex(value="#000000"),))
+    np.testing.assert_array_equal(
+        ConfidencePalette().colors_of(np.asarray([0.0, 0.5, 1.0])), [[68, 1, 84], [33, 145, 140], [253, 231, 37]]
+    )
 
 
 def test_person_label_texts() -> None:

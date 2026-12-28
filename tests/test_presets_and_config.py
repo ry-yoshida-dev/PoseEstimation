@@ -221,6 +221,7 @@ def test_visualizer_config_builds_nested_sections() -> None:
             "style": {
                 "part_scales": {"hands": 0.5},
                 "side_palette": {"left": {"value": "#112233"}},
+                "confidence_palette": {"colors": [{"value": "#000000"}, {"value": "#ffffff"}], "high_score": 0.8},
                 "line_width": {"ratio": 0.02, "minimum": 1.0, "maximum": 30.0},
                 "outline_opacity": 0.0,
                 "is_box_color_fixed": True,
@@ -235,6 +236,8 @@ def test_visualizer_config_builds_nested_sections() -> None:
     style: PoseStyle = config.style
     assert style.part_scales == PartScales(hands=0.5)
     assert style.side_palette == SidePalette(left=Hex(value="#112233"))
+    assert len(style.confidence_palette.colors) == 2
+    assert style.confidence_palette.high_score == 0.8
     assert style.outline_opacity == 0.0
     assert style.box_color == Hex(value="#ffffff")
     assert style.image_reference_share == 0.5

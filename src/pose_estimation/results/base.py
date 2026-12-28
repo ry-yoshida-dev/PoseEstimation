@@ -48,7 +48,8 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
     coordinates : FloatArray
         Shape (N, K, D).
     scores : FloatArray
-        Per-keypoint confidence, shape (N, K); for ground truth, 1 where valid.
+        Per-keypoint confidence as the model gave it, shape (N, K); for ground truth, 1 where valid. Some models
+        exceed 1; ``normalized_scores`` do not.
     is_valid : BoolArray
         Whether each keypoint's location is known (predicted or labeled), shape (N, K).
     person_scores : FloatArray | None
@@ -103,6 +104,22 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
         IndexArray
             Non-decreasing image indices, shape (N,); zeros for the poses of one image.
         """
+
+    @property
+    def normalized_scores(self) -> FloatArray:
+        """
+        Per-keypoint confidence limited to ``[0, 1]``, for thresholds and display.
+
+        Scores within the range stay as they are, and those outside it, such as RTMPose peaks slightly above 1, take
+        the nearest bound. Models are not rescaled: nearly every score of ``rtmw-x-l-cocktail14-384x288``, which are
+        about ten times higher, becomes 1.
+
+        Returns
+        -------
+        FloatArray
+            Read-only scores, shape (N, K); NaN stays NaN.
+        """
+        return ReadOnlyArray.of(np.clip(self.scores, 0.0, 1.0))
 
     @property
     def person_count(self) -> int:

@@ -63,8 +63,9 @@ right_arm = poses.select_keypoints(BodyPart.RIGHT_ARM)  # coordinates (N, 3, 2),
 ```
 
 Draw poses on a PIL image or an array; line widths, joints and labels are ratios of each person's size, so the
-drawing looks the same at every resolution. Edges are colored by body side over a dark outline and fade with the
-keypoint scores:
+drawing looks the same at every resolution. Edges are colored by body side and fade with the keypoint scores; joints
+show their score from purple at 0 to yellow at 1 (`PoseStyle(is_joint_colored_by_confidence=False)` colors them like the
+edges):
 
 ```python
 from image_drawing import ChannelOrder

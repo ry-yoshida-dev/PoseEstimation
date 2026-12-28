@@ -191,3 +191,14 @@ def test_points_drop_invalid_keypoints() -> None:
     poses = PoseResult.create(COCO_17, IMAGE, coordinates)
     assert poses.points(0).value.shape == (12, 2)
     assert poses.points(0, is_valid_only=False).value.shape == (17, 2)
+
+
+def test_normalized_scores_are_limited_and_keep_the_raw_scores() -> None:
+    scores = np.full((1, COCO_17.size), 0.5)
+    scores[0, :4] = (-0.2, 0.0, 1.0, 1.06)
+    poses = PoseResult.create(
+        COCO_17, ImageCoordinateSpace(width=10, height=10), np.zeros((1, COCO_17.size, 2)), scores=scores
+    )
+    np.testing.assert_array_equal(poses.normalized_scores[0, :5], [0.0, 0.0, 1.0, 1.0, 0.5])
+    np.testing.assert_array_equal(poses.scores, scores)
+    assert not poses.normalized_scores.flags.writeable

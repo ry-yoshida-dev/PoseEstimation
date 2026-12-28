@@ -81,6 +81,7 @@ if TYPE_CHECKING:
     from .visualization import (
         ColorMode,
         ConfidenceOpacity,
+        ConfidencePalette,
         PartScales,
         PersonLabel,
         PoseStyle,
@@ -123,6 +124,7 @@ _LAZY_MODULES: dict[str, str] = {
     "PoseTensors": ".results.tensors",
     "ColorMode": ".visualization",
     "ConfidenceOpacity": ".visualization",
+    "ConfidencePalette": ".visualization",
     "PartScales": ".visualization",
     "PersonLabel": ".visualization",
     "PoseStyle": ".visualization",
@@ -156,6 +158,7 @@ __all__ = [
     "CocoKeypoint",
     "ColorMode",
     "ConfidenceOpacity",
+    "ConfidencePalette",
     "CoordinateSpace",
     "CropPlacement",
     "CropSettings",

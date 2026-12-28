@@ -11,6 +11,7 @@ from image_drawing import BoxLabelPlacement, BoxShape
 from ...keypoints import EdgeSidePolicy
 from .color_mode import ColorMode
 from .confidence_opacity import ConfidenceOpacity
+from .confidence_palette import ConfidencePalette
 from .part_scales import PartScales
 from .person_label import PersonLabel
 from .side_palette import SidePalette
@@ -25,13 +26,18 @@ class PoseStyle:
     Every size is a :class:`SizeRule`: a ratio of a reference length, by default each person's diagonal, clamped to
     pixel bounds, so near and far persons get proportionally thick skeletons. Edges are drawn over a darker, wider
     outline and joints over a darker, larger disc, so skeletons stand out on bright and dark backgrounds alike.
-    Keypoints fade with their score as ``confidence_opacity`` describes. Every field maps one-to-one onto a key of a
-    configuration section, with colors written as ``{value: '#rrggbb'}``.
+    Joints tell their score by color, and edges fade with it as ``confidence_opacity`` describes. Every field maps
+    one-to-one onto a key of a configuration section, with colors written as ``{value: '#rrggbb'}``.
 
     Attributes
     ----------
     color_mode : ColorMode
-        What decides the color of edges and joints.
+        What decides the color of edges, and of joints unless ``is_joint_colored_by_confidence``.
+    is_joint_colored_by_confidence : bool
+        Whether joints take the ``confidence_palette`` color of their score, opaque and over all edges, instead of
+        the ``color_mode`` color, fading like the edges.
+    confidence_palette : ConfidencePalette
+        Colors of the scores for ``is_joint_colored_by_confidence``.
     side_palette : SidePalette
         Colors of the left side, right side and midline for ``ColorMode.BY_SIDE``.
     palette : color.CategoricalPalette
@@ -56,7 +62,7 @@ class PoseStyle:
     part_scales : PartScales
         Size factors of head, hands, feet and face, thinner than the body in whole-body layouts.
     confidence_opacity : ConfidenceOpacity
-        Which keypoints are drawn and how opaque.
+        Which keypoints are drawn, and how opaque edges and joints not colored by confidence are.
     is_box_drawn : bool
         Whether each person's box is drawn; persons without a box get the box of their drawn keypoints, widened by
         ``box_padding``.
@@ -98,6 +104,8 @@ class PoseStyle:
     """
 
     color_mode: ColorMode = ColorMode.BY_SIDE
+    is_joint_colored_by_confidence: bool = True
+    confidence_palette: ConfidencePalette = ConfidencePalette()
     side_palette: SidePalette = SidePalette()
     palette: CategoricalPalette = field(default_factory=lambda: CategoricalPalette.from_preset(PalettePreset.BRIGHT))
     edge_side_policy: EdgeSidePolicy = EdgeSidePolicy.LATERAL_PRIORITY

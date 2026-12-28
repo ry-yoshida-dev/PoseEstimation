@@ -1,10 +1,20 @@
 from .config import PoseVisualizerConfig
-from .style import ColorMode, ConfidenceOpacity, PartScales, PersonLabel, PoseStyle, SidePalette, SizeRule
+from .style import (
+    ColorMode,
+    ConfidenceOpacity,
+    ConfidencePalette,
+    PartScales,
+    PersonLabel,
+    PoseStyle,
+    SidePalette,
+    SizeRule,
+)
 from .visualizer import PoseVisualizer
 
 __all__ = [
     "ColorMode",
     "ConfidenceOpacity",
+    "ConfidencePalette",
     "PartScales",
     "PersonLabel",
     "PoseStyle",

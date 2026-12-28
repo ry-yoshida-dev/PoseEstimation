@@ -12,7 +12,7 @@ class SidePalette:
     """
     Colors of the subject's left side, right side and midline.
 
-    The defaults are a cool cyan for the left, a warm coral for the right and a soft gold for the midline: the
+    The defaults are magenta for the left, cyan for the right and yellow for the midline: the
     two sides contrast in hue as well as in lightness, so they stay apart for color-blind viewers too.
 
     Attributes
@@ -25,9 +25,9 @@ class SidePalette:
         Color of the midline.
     """
 
-    left: Hex = Hex(value="#33d1ff")
-    right: Hex = Hex(value="#ff6b5b")
-    center: Hex = Hex(value="#ffd166")
+    left: Hex = Hex(value="#ff00ff")
+    right: Hex = Hex(value="#00ffff")
+    center: Hex = Hex(value="#ffff00")
 
     def color_of(self, side: Side) -> Hex:
         """

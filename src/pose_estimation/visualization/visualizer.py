@@ -37,10 +37,11 @@ class PoseVisualizer:
     Draws 2D poses of any keypoint layout on images, looking the same at every resolution.
 
     Line widths, joint radii, outlines, boxes and labels are ratios of a reference length (by default each
-    person's diagonal), so a scene rendered at 640 x 480 and at 2560 x 1920 differs only in scale. Edges and joints
-    are colored by body side, person or body part, drawn over a dark outline for contrast, joints over edges, and
-    faded by keypoint score; keypoints below the visibility threshold are left out with their edges. Hands and face
-    of whole-body layouts are drawn finer. Everything comes from the layout's data, so every layout works.
+    person's diagonal), so a scene rendered at 640 x 480 and at 2560 x 1920 differs only in scale. Edges are colored
+    by body side, person or body part and fade with the keypoint scores; joints are drawn over them in the color of
+    their score, unless the style colors them like the edges. Both have a dark outline for contrast; keypoints below
+    the visibility threshold are left out with their edges. Hands and face of whole-body layouts are drawn finer.
+    Everything comes from the layout's data, so every layout works.
 
     Poses are mapped from their space's image size onto the image drawn on, so poses estimated on a resized input
     can be drawn on the original frame.
@@ -184,7 +185,9 @@ class PoseVisualizer:
             return canvas
         geometry: PersonGeometry = PersonGeometry.measure(poses, canvas.width, canvas.height, self.style, boxes)
         instance_keys: IntegerArray = np.arange(count) if poses.track_ids is None else poses.track_ids
-        self._draw_skeletons(canvas, Skeleton.prepare(poses.layout, self.style), geometry, instance_keys)
+        self._draw_skeletons(
+            canvas, Skeleton.prepare(poses.layout, self.style), geometry, instance_keys, poses.normalized_scores
+        )
         is_framed: BoolArray = np.isfinite(geometry.boxes).all(axis=1)
         plate_colors: UInt8Array = self._person_colors(instance_keys)
         if self.style.is_box_drawn:
@@ -198,7 +201,12 @@ class PoseVisualizer:
         return canvas
 
     def _draw_skeletons[ImageT](
-        self, canvas: Canvas[ImageT], skeleton: Skeleton, geometry: PersonGeometry, instance_keys: IntegerArray
+        self,
+        canvas: Canvas[ImageT],
+        skeleton: Skeleton,
+        geometry: PersonGeometry,
+        instance_keys: IntegerArray,
+        scores: FloatArray,
     ) -> None:
         style: PoseStyle = self.style
         starts_index: IntegerArray = skeleton.edge_indices[:, 0]
@@ -213,13 +221,17 @@ class PoseVisualizer:
         starts: FloatArray = geometry.coordinates[:, starts_index]
         ends: FloatArray = geometry.coordinates[:, ends_index]
         edge_colors: UInt8Array = skeleton.edge_colors(instance_keys)
-        joint_colors: UInt8Array = skeleton.keypoint_colors(instance_keys)
+        joint_colors: UInt8Array = (
+            style.confidence_palette.colors_of(scores)
+            if style.is_joint_colored_by_confidence
+            else skeleton.keypoint_colors(instance_keys)
+        )
         # Each opacity level is one translucent layer, from the faintest up, so confident parts end on top and the
         # outline under a faded edge fades with it instead of showing through.
         levels: FloatArray = np.unique(geometry.opacities[geometry.opacities > 0.0])
         for level in levels.tolist():
             is_edge: BoolArray = edge_opacities == level
-            is_joint: BoolArray = geometry.opacities == level
+            is_joint: BoolArray = (geometry.opacities == level) & (not style.is_joint_colored_by_confidence)
             edges: tuple[FloatArray, FloatArray, Int64Array, Int64Array, UInt8Array] = (
                 starts[is_edge],
                 ends[is_edge],
@@ -240,6 +252,16 @@ class PoseVisualizer:
                 with canvas.layer(level) as layer:
                     self._draw_edges(layer, *edges)
                     self._draw_joints(layer, *joints)
+        if style.is_joint_colored_by_confidence:
+            # Fading would mix the background into the colors that tell the scores.
+            is_drawn: BoolArray = geometry.opacities > 0.0
+            self._draw_joints(
+                canvas,
+                geometry.coordinates[is_drawn],
+                radii[is_drawn],
+                joint_outlines[is_drawn],
+                joint_colors[is_drawn],
+            )
 
     def _draw_edges[ImageT](
         self,

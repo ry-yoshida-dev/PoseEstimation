@@ -5,7 +5,7 @@ from enum import Enum
 
 class ColorMode(Enum):
     """
-    What decides the color of skeleton edges and joints.
+    What decides the color of skeleton edges, and of joints that are not colored by confidence.
 
     Attributes
     ----------
