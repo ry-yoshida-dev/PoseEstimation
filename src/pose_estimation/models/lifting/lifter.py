@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import cached_property
+from typing import ClassVar
 
 import numpy as np
 import torch
@@ -25,9 +26,9 @@ class MotionBertLifter(PoseModel):
     ``clip_length`` frames, lifted, optionally averaged with the lift of its mirror image (``flip_data``), and made
     root-relative (``rootrel``); otherwise only the depth of the root in each clip's first frame is set to 0, as
     ``infer_wild.py`` does for MotionBERT-Lite, which leaves the depth of the other clips' roots relative to their own
-    first frames, not to the track's. Clips of equal length of all tracks run
-    in the same model calls, so batching never pads a clip and every result equals a per-track run. Output axes are
-    OpenCV's camera convention, the axes of the image: x right, y down, z away from the camera.
+    first frames, not to the track's. Tracks spanning the same number of frames share their model calls, so batching
+    never pads a clip and every result equals a per-track run. Output axes are OpenCV's camera convention, the axes of
+    the image: x right, y down, z away from the camera.
 
     ``lift_tensors`` keeps every step on the device without making the host wait: host inputs are uploaded through
     pinned memory, the mirror permutation is uploaded once per device, and image sizes enter as Python numbers.
@@ -47,6 +48,9 @@ class MotionBertLifter(PoseModel):
     ValueError
         If the model does not take and return one tensor.
     """
+
+    MINIMUM_KEYPOINTS: ClassVar[int] = 4
+    """Fewest located keypoints of a whole track that place a person; ``crop_scale`` lifts zeros instead of fewer."""
 
     settings: LifterSettings
 
@@ -92,7 +96,9 @@ class MotionBertLifter(PoseModel):
         Returns
         -------
         PoseBatch[SpatialCoordinateSpace]
-            The 3D pose of every row of ``frames``, with its track id, scored by the 2D keypoint scores.
+            The 3D pose of every row of ``frames``, with its track id, scored by the 2D keypoint scores. Every keypoint
+            is valid, also those the 2D pose lacks, which the model infers from the rest of the track; only the poses
+            of tracks with fewer than ``MINIMUM_KEYPOINTS`` located keypoints in all their frames are not.
 
         Raises
         ------
@@ -111,40 +117,51 @@ class MotionBertLifter(PoseModel):
             raise ValueError("the frames of a video must share one coordinate space, and at least one is needed.")
         if frames.track_ids is None:
             raise ValueError("lifting follows persons across frames by their track_ids, which these poses lack.")
-        track_ids, track_inverse = np.unique(frames.track_ids, return_inverse=True)
-        tracks: IndexArray = track_inverse.reshape(-1)
         times: IndexArray = frames.image_indices
-        track_count, frame_count, joints = track_ids.size, len(frames), self.model_layout.size
-        coordinates: FloatArray = np.full((track_count, frame_count, joints, 2), np.nan)
-        scores: FloatArray = np.zeros((track_count, frame_count, joints))
-        is_present: BoolArray = np.zeros((track_count, frame_count), dtype=np.bool_)
-        coordinates[tracks, times] = frames.coordinates
-        scores[tracks, times] = np.where(frames.is_valid, frames.scores, 0.0)
-        is_present[tracks, times] = True
-        first: IndexArray = np.argmax(is_present, axis=1)
-        lengths: IndexArray = frame_count - np.argmax(is_present[:, ::-1], axis=1) - first
-        lifted: FloatArray = np.full((track_count, frame_count, self.layout.size, 3), np.nan)
+        # Rows are ordered by frame, so the first row of a track is in its first frame.
+        track_ids, first_rows, inverse = np.unique(frames.track_ids, return_index=True, return_inverse=True)
+        tracks: IndexArray = inverse.reshape(-1)
+        first: IndexArray = times[first_rows]
+        last: IndexArray = np.zeros(track_ids.size, dtype=np.int64)
+        np.maximum.at(last, tracks, times)
+        lengths: IndexArray = last - first + 1
+        joints: int = self.model_layout.size
+        scores: FloatArray = np.where(frames.is_valid, frames.scores, 0.0)
+        # The model takes confidences up to 1, which some 2D models exceed.
+        confidences: FloatArray = np.where(frames.is_valid, frames.normalized_scores, 0.0)
+        located_counts: IndexArray = np.zeros(track_ids.size, dtype=np.int64)
+        np.add.at(located_counts, tracks, np.count_nonzero(confidences, axis=1))
+        is_lifted: BoolArray = located_counts[tracks] >= self.MINIMUM_KEYPOINTS
+        lifted: FloatArray = np.empty((frames.person_count, self.layout.size, 3))
         space: ImageCoordinateSpace = frames.spaces[0]
-        for length in np.unique(lengths):
-            group: IndexArray = np.flatnonzero(lengths == length)
-            spans: IndexArray = first[group, np.newaxis] + np.arange(int(length))
+        row_order: IndexArray = np.argsort(lengths[tracks], kind="stable")
+        starts: IndexArray = np.flatnonzero(np.diff(lengths[tracks][row_order], prepend=0))
+        for rows in np.split(row_order, starts[1:]) if row_order.size else ():
+            # Tracks of one length at a time, over their own spans: memory follows the tracks, not tracks x video.
+            group, slots = np.unique(tracks[rows], return_inverse=True)
+            offsets: IndexArray = times[rows] - first[tracks[rows]]
+            shape: tuple[int, int, int] = (group.size, int(lengths[group[0]]), joints)
+            group_coordinates: FloatArray = np.full((*shape, 2), np.nan)
+            group_confidences: FloatArray = np.zeros(shape)
+            group_coordinates[slots, offsets] = frames.coordinates[rows]
+            group_confidences[slots, offsets] = confidences[rows]
             result: torch.Tensor = self.lift_tensors(
-                torch.from_numpy(coordinates[group[:, np.newaxis], spans]),
-                torch.from_numpy(scores[group[:, np.newaxis], spans]),
+                torch.from_numpy(group_coordinates),
+                torch.from_numpy(group_confidences),
                 (space.width, space.height),
             )
-            lifted[group[:, np.newaxis], spans] = result.detach().cpu().to(torch.float64).numpy()
+            lifted[rows] = result.detach().cpu().to(torch.float64).numpy()[slots, offsets]
+        lifted[~is_lifted] = np.nan
         restriction: LayoutRestriction | None = self.layout.restriction
-        lifted_scores: FloatArray = scores[tracks, times]
         return PoseBatch(
             layout=self.layout,
-            coordinates=lifted[tracks, times],
-            scores=lifted_scores if restriction is None else lifted_scores[:, restriction.indices],
-            is_valid=np.ones((frames.person_count, self.layout.size), dtype=np.bool_),
+            coordinates=lifted,
+            scores=scores if restriction is None else scores[:, restriction.indices],
+            is_valid=np.repeat(is_lifted[:, np.newaxis], self.layout.size, axis=1),
             person_scores=frames.person_scores,
             track_ids=frames.track_ids,
             row_groups=frames.row_groups,
-            spaces=(self.output_space,) * frame_count,
+            spaces=(self.output_space,) * len(frames),
         )
 
     def lift_tensors(
@@ -222,7 +239,7 @@ class MotionBertLifter(PoseModel):
                 low: torch.Tensor = torch.where(is_known, keypoints, float("inf")).amin(dim=(1, 2))
                 high: torch.Tensor = torch.where(is_known, keypoints, float("-inf")).amax(dim=(1, 2))
                 scale: torch.Tensor = (high - low).amax(dim=-1)
-                is_usable: torch.Tensor = (is_known.sum(dim=(1, 2, 3)) >= 4) & (scale > 0.0)
+                is_usable: torch.Tensor = (is_known.sum(dim=(1, 2, 3)) >= self.MINIMUM_KEYPOINTS) & (scale > 0.0)
                 safe_scale: torch.Tensor = torch.where(is_usable, scale, 1.0)
                 corner: torch.Tensor = torch.where(is_usable[:, None], (low + high - safe_scale[:, None]) / 2.0, 0.0)
                 normalized = ((keypoints - corner[:, None, None]) / safe_scale[:, None, None, None] - 0.5) * 2.0

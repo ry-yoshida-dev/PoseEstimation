@@ -1,9 +1,10 @@
+import tracemalloc
 from dataclasses import replace
 
 import numpy as np
 import pytest
 import torch
-from array_type import FloatArray, IntegerArray
+from array_type import BoolArray, FloatArray, IntegerArray
 from inference_engine import Device, Precision, RuntimeSettings, TorchDevicePlacement, TorchModelRuntime
 from license_kit import UNDECLARED_LICENSE
 from model_downloader import WeightsSettings
@@ -170,6 +171,59 @@ def test_lift_lifts_each_track_over_its_span() -> None:
         )
         np.testing.assert_allclose(lifted.coordinates[lifted.track_ids == track_id], expected, atol=1e-5)
     assert _lifter(is_root_relative=False).output_space.reference is SpatialReference.CAMERA
+
+
+def test_tracks_of_different_spans_and_gaps_match_separate_runs() -> None:
+    late: IntegerArray = np.asarray([3], dtype=np.int64)
+    early: IntegerArray = np.asarray([7], dtype=np.int64)
+    nobody: IntegerArray = np.zeros(0, dtype=np.int64)
+    # Track 7 is in the frames 0, 1 and 3, track 3 in the frames 3 and 5: spans of 4 and 3 frames.
+    both: IntegerArray = np.asarray([3, 7], dtype=np.int64)
+    lifted = _lifter().lift(_video([early, early, nobody, both, nobody, late]))
+    assert lifted.track_ids is not None
+    np.testing.assert_array_equal(lifted.track_ids, [7, 7, 3, 7, 3])
+    for track_id, seen in ((7, [0, 1, 3]), (3, [3, 5])):
+        span: FloatArray = np.zeros((seen[-1] - seen[0] + 1, 17, 3))
+        span[..., :2] = np.nan
+        offsets: IntegerArray = np.asarray(seen) - seen[0]
+        span[offsets] = _track(6, seed=track_id)[seen]
+        expected: FloatArray = _lift(_lifter(), [span])[0][offsets]
+        np.testing.assert_allclose(lifted.coordinates[lifted.track_ids == track_id], expected, atol=1e-6)
+
+
+def test_lifting_short_tracks_of_a_long_video_needs_memory_for_the_tracks_only() -> None:
+    frames: PoseBatch[ImageCoordinateSpace] = replace(
+        _video([np.asarray([7], dtype=np.int64)] * 1500), track_ids=np.arange(1500, dtype=np.int64) // 3
+    )
+    lifter: MotionBertLifter = _lifter()
+    tracemalloc.start()
+    lifted = lifter.lift(frames)
+    peak: int = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert lifted.is_valid.all()
+    # 500 tracks x 1500 frames x 17 keypoints x 3 coordinates would take 306 MB.
+    assert peak < 20e6
+
+
+def test_persons_never_located_are_not_given_a_valid_pose() -> None:
+    present: IntegerArray = np.asarray([7, 3], dtype=np.int64)
+    frames: PoseBatch[ImageCoordinateSpace] = _video([present, present])
+    is_valid: BoolArray = np.asarray(frames.track_ids == 7)[:, None] & np.ones(17, dtype=np.bool_)
+    is_valid[1, :3] = True  # Three keypoints of track 3 in its first frame, too few to place a person.
+    lifted = _lifter().lift(replace(frames, is_valid=is_valid))
+    np.testing.assert_array_equal(lifted.is_valid.all(axis=1), [True, False, True, False])
+    np.testing.assert_array_equal(lifted.is_valid.any(axis=1), [True, False, True, False])
+    assert np.isnan(lifted.coordinates[1::2]).all()
+
+
+def test_confidences_above_one_enter_as_one() -> None:
+    present: IntegerArray = np.asarray([7], dtype=np.int64)
+    frames: PoseBatch[ImageCoordinateSpace] = _video([present] * 5)
+    lifter: MotionBertLifter = _lifter(MotionBertNormalization.IMAGE)
+    certain = lifter.lift(replace(frames, scores=np.ones_like(frames.scores)))
+    excessive = lifter.lift(replace(frames, scores=np.full_like(frames.scores, 9.0)))
+    np.testing.assert_array_equal(excessive.coordinates, certain.coordinates)
+    np.testing.assert_array_equal(excessive.scores, 9.0)
 
 
 def test_lift_validates_its_input() -> None:
