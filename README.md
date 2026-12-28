@@ -34,17 +34,17 @@ tables. See [keypoints/](src/pose_estimation/keypoints/README.md) for adding a l
 The package and its sibling packages are published on the `ry-yoshida-dev` package index:
 
 ```bash
-pip install pose-estimation --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/
+uv pip install pose-estimation --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/
 ```
 
 From a checkout, with the same index:
 
 ```bash
-pip install .                   # keypoints, poses and conversion
-pip install ".[visualization]"  # plus PoseVisualizer (Pillow and OpenCV through ImageDrawing)
-pip install ".[estimation]"     # plus the estimators run by PyTorch (ViTPose, MotionBERT)
-pip install ".[onnx]"           # plus ONNX Runtime, which RTMPose, RTMW, DWPose and RTMO need, and ONNX export (use onnxruntime-gpu for CUDA/TensorRT)
-pip install ".[triton]"         # plus the client of a Triton server
+uv pip install .                   # keypoints, poses and conversion
+uv pip install ".[visualization]"  # plus PoseVisualizer (Pillow and OpenCV through ImageDrawing)
+uv pip install ".[estimation]"     # plus the estimators run by PyTorch (ViTPose, MotionBERT)
+uv pip install ".[onnx]"           # plus ONNX Runtime, which RTMPose, RTMW, DWPose and RTMO need, and ONNX export (use onnxruntime-gpu for CUDA/TensorRT)
+uv pip install ".[triton]"         # plus the client of a Triton server
 ```
 
 ## Usage
