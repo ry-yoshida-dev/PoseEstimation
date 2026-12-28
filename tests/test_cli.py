@@ -438,17 +438,11 @@ def test_images_never_share_one_output_file(
     for image in images:
         image.parent.mkdir()
         Image.new("RGB", (32, 32)).save(image)
-    (tmp_path / names[0]).touch()
-    is_one_file: bool = (tmp_path / names[1]).exists()
     output: Path = tmp_path / "poses"
-    if is_one_file:
-        with pytest.raises(SystemExit):
-            EstimateCommand.run(_bottom_up_arguments(images, output), io.StringIO(), io.StringIO())
-        assert "keeps one file for the names of several images" in capsys.readouterr().err
-        assert not output.exists()
-    else:
+    with pytest.raises(SystemExit):
         EstimateCommand.run(_bottom_up_arguments(images, output), io.StringIO(), io.StringIO())
-        assert len(list(output.iterdir())) == 2
+    assert "overwrite each other" in capsys.readouterr().err
+    assert not output.exists()
 
 
 @pytest.mark.parametrize(

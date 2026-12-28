@@ -5,8 +5,6 @@ import math
 import os
 import sys
 import tempfile
-import unicodedata
-from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -316,14 +314,10 @@ class EstimateCommand:
         image_paths: Sequence[str], boxes_directory: Path | None, output_directory: Path, drawing_directory: Path | None
     ) -> None:
         """
-        Refuse directories that cannot take the files, or in which one would replace an image, a box file or another.
+        Refuse directories that cannot take the files, or in which one would replace an image or a box file.
         """
         stems: list[str] = [Path(image_path).stem for image_path in image_paths]
-        # File systems that ignore case or the composition of accents may keep one file for several of these names.
-        folded: list[str] = [unicodedata.normalize("NFKD", stem).casefold() for stem in stems]
-        folded_counts: Counter[str] = Counter(folded)
-        tried_stems: list[str] = [stem for stem, key in zip(stems, folded, strict=True) if folded_counts[key] > 1]
-        tried_stems.append(max(stems, key=lambda stem: len(os.fsencode(stem))))
+        longest_stem: str = max(stems, key=lambda stem: len(os.fsencode(stem)))
         for option, directory, suffix in (
             ("--output-directory", output_directory, ".json"),
             ("--drawing-directory", drawing_directory, ".png"),
@@ -335,13 +329,7 @@ class EstimateCommand:
                 raise NotADirectoryError(f"{option} {directory}: {existing} is not a directory.")
             try:
                 with tempfile.TemporaryDirectory(dir=existing) as trial_directory:
-                    for stem in dict.fromkeys(tried_stems):
-                        (Path(trial_directory) / f"{stem}{suffix}").touch(exist_ok=False)
-            except FileExistsError as error:
-                raise ValueError(
-                    f"{option} {directory} keeps one file for the names of several images, which differ in case or "
-                    + f"accents only: {sorted(set(tried_stems[:-1]))}"
-                ) from error
+                    (Path(trial_directory) / f"{longest_stem}{suffix}").touch()
             except OSError as error:
                 raise OSError(
                     f"{option} {directory} cannot be written to: {error.strerror}: {error.filename}"

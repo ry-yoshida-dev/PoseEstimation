@@ -11,6 +11,8 @@ Needs ImageTools 0.3.0.
 
 ### Changed
 
+- Needs DictConfigHandler 0.3.1, ImageContainer 0.5.1, InferenceEngine 0.8.0, ModelDownloader 0.6.0 and ModelLoader 0.2.0.
+- The presets list `fixed_batch_size` of the Core ML settings.
 - PyTorch crops the inputs without copying whole images to `float32`, and the same whatever the number of images. Input
   pixels, and so keypoints, change slightly.
 - `estimate_boxes`, `estimate_crops` and `estimate_images` load images as the mini-batches need them, at most
@@ -31,8 +33,8 @@ Needs ImageTools 0.3.0.
   whose box is wholly outside it, on the border around the scaled image, are dropped. Keypoints are not clipped.
 - **Breaking:** `pose-estimate` refuses an `--output-directory` or `--drawing-directory` in which a written file would
   replace a box file or an image, which it overwrote without a warning, and `--min-box-score nan`, which kept every box.
-- **Breaking:** `pose-estimate` refuses images whose names differ in case or accents only when the output directory keeps
-  one file for both; the poses of one were lost. It also refuses directories and files it cannot write to before the
+- **Breaking:** `pose-estimate` refuses images whose names differ only in case or in the Unicode form of accents; where
+  the file system keeps one file for both, the poses of one were lost. It also refuses directories and files it cannot write to before the
   model is loaded, and stops with an error message when a file cannot be written later.
 - **Breaking:** `PoseTensors.select` takes `int64` or `int32` rows only. `uint8` rows were taken for a mask.
 - **Breaking:** settings that only failed at the first image, or made every pose invalid, are refused: a `padding` or

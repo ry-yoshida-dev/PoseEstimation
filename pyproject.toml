@@ -51,26 +51,26 @@ estimation = [
     "pillow>=10.1",
     "data-scaler>=0.2.0",
     "dataclass-initializer>=0.2.0",
-    "dictconfig-handler>=0.3.0",
+    "dictconfig-handler>=0.3.1",
     "omegaconf>=2.3",
     "file-downloader>=0.3.0",
     "hugging-face-account>=0.4.0",
-    "image-container>=0.5.0",
+    "image-container>=0.5.1",
     "image-tools>=0.3.0",
-    "inference-engine>=0.6.0",
+    "inference-engine>=0.8.0",
     "license-kit>=0.5.0",
-    "model-downloader>=0.5.0",
-    "model-loader>=0.1.0",
+    "model-downloader>=0.6.0",
+    "model-loader>=0.2.0",
 ]
 # The RTMPose, RTMW, DWPose and RTMO graphs run in ONNX Runtime, and ViTPose and MotionBERT are exported to it; install onnxruntime-gpu instead for CUDA and TensorRT.
 onnx = [
     "pose-estimation[estimation]",
-    "inference-engine[onnx]>=0.6.0",
+    "inference-engine[onnx]>=0.8.0",
 ]
 # Runs exported ViTPose and MotionBERT graphs, and published ONNX graphs, on a Triton server.
 triton = [
     "pose-estimation[estimation]",
-    "inference-engine[triton]>=0.6.0",
+    "inference-engine[triton]>=0.8.0",
 ]
 dev = [
     "pose-estimation[visualization,onnx,triton]",
