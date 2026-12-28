@@ -49,7 +49,7 @@ from .keypoints import (
     StandardLayout,
     WholeBodyKeypoint,
 )
-from .results import PoseBatch, PoseResult, PoseRows, SelectedKeypoints
+from .results import PoseBatch, PoseResult, Poses, SelectedKeypoints
 
 if TYPE_CHECKING:
     from .configuration import PoseConfig
@@ -196,12 +196,12 @@ __all__ = [
     "PoseBatch",
     "PoseConfig",
     "PoseResult",
-    "PoseRows",
     "SelectedKeypoints",
     "PoseStyle",
     "PoseTensors",
     "PoseVisualizer",
     "PoseVisualizerConfig",
+    "Poses",
     "RtmPoseParameters",
     "RtmPoseScoreRule",
     "RtmoParameters",

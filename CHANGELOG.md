@@ -7,6 +7,10 @@ the API.
 
 ## [Unreleased]
 
+### Changed
+
+- `PoseRows`, what `PoseBatch` and `PoseResult` share, is now `Poses`.
+
 ## [0.5.0] - 2026-12-28
 
 ### Changed

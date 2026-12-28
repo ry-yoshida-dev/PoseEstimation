@@ -37,5 +37,5 @@ with `pytest --run-pretrained`; tests on CUDA or MPS run only where the device e
 | [test_weights_loading.py](test_weights_loading.py) | Weights through `ModelDownloader`: use checks before Triton and local loading, local weights with a `weights.license` from YAML or undeclared, no license for catalog weights, refused companions of catalog weights, refused runtimes, Hub repository lookup. |
 | [test_cli.py](test_cli.py) | `pose-estimate` with stand-in estimators: boxes files, outputs, drawings, unreadable files, configs, Hub options reaching the downloader and argument errors. |
 | [test_pretrained.py](test_pretrained.py) | Opt-in (`--run-pretrained`) load-and-run checks of real ViTPose, RTMPose, RTMO and MotionBERT weights. |
-| [test_result.py](test_result.py) | `PoseResult` and the shared `PoseRows`: validation, defaults, boxes, selections, bounds and Geometry points. |
+| [test_result.py](test_result.py) | `PoseResult` and the shared `Poses`: validation, defaults, boxes, selections, bounds and Geometry points. |
 | [test_tensors.py](test_tensors.py) | `PoseTensors` on every available device: rows, `select(rows)`, conversion to `PoseBatch` and validation. |

@@ -8,13 +8,13 @@ import numpy as np
 from array_type import BoolArray, FloatArray, IndexArray, IntegerArray
 from geometry.planar import Boxes2D
 
-from ..coordinates import CoordinateSpace
-from ..keypoints import KeypointLayout
-from .rows import PoseRows, SpaceT
+from ...coordinates import CoordinateSpace
+from ...keypoints import KeypointLayout
+from ..base import Poses, SpaceT
 
 
 @dataclass(frozen=True, eq=False, kw_only=True)
-class PoseResult(PoseRows[SpaceT]):
+class PoseResult(Poses[SpaceT]):
     """
     Poses of the persons of one image, such as ``batch[i]``, as the visualizer draws them.
 
@@ -69,7 +69,7 @@ class PoseResult(PoseRows[SpaceT]):
         Raises
         ------
         ValueError
-            If ``coordinates`` is not three-dimensional, or the poses are invalid as described for ``PoseRows``.
+            If ``coordinates`` is not three-dimensional, or the poses are invalid as described for ``Poses``.
         """
         if coordinates.ndim != 3:
             raise ValueError(f"Coordinates must have shape (N, K, D), got {coordinates.shape}.")
@@ -119,6 +119,18 @@ class PoseResult(PoseRows[SpaceT]):
         """
         return np.zeros(self.person_count, dtype=np.int64)
 
+    @override
+    def select(self, rows: IntegerArray | BoolArray) -> Self:
+        return replace(
+            self,
+            coordinates=self.coordinates[rows],
+            scores=self.scores[rows],
+            is_valid=self.is_valid[rows],
+            person_scores=None if self.person_scores is None else self.person_scores[rows],
+            boxes=None if self.boxes is None else self.boxes[rows],
+            track_ids=None if self.track_ids is None else self.track_ids[rows],
+        )
+
     def __len__(self) -> int:
         return self.person_count
 
@@ -161,25 +173,3 @@ class PoseResult(PoseRows[SpaceT]):
     @override
     def _distinct_spaces(self) -> Iterable[SpaceT]:
         return (self.space,)
-
-    @override
-    def _with_rows(
-        self,
-        *,
-        coordinates: FloatArray,
-        scores: FloatArray,
-        is_valid: BoolArray,
-        person_scores: FloatArray | None,
-        boxes: Boxes2D[FloatArray] | None,
-        track_ids: IntegerArray | None,
-        image_indices: IndexArray,
-    ) -> Self:
-        return replace(
-            self,
-            coordinates=coordinates,
-            scores=scores,
-            is_valid=is_valid,
-            person_scores=person_scores,
-            boxes=boxes,
-            track_ids=track_ids,
-        )

@@ -10,7 +10,7 @@ from array_utility import ReadOnlyArray
 
 from ..coordinates import CoordinateSpace
 from ..keypoints import KeypointLayout
-from ..results import PoseRows
+from ..results import Poses
 from .derived_keypoint import DerivedKeypoint
 
 
@@ -135,7 +135,7 @@ class LayoutConverter:
             if approximate
         )
 
-    def convert[PosesT: PoseRows[CoordinateSpace[object]]](
+    def convert[PosesT: Poses[CoordinateSpace[object]]](
         self, poses: PosesT, is_approximation_allowed: bool = False
     ) -> PosesT:
         """

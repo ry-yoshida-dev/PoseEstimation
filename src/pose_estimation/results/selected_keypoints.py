@@ -9,7 +9,7 @@ from array_type import BoolArray, FloatArray, IndexArray
 @dataclass(frozen=True, eq=False)
 class SelectedKeypoints:
     """
-    Keypoints of one body part, or chosen ones, taken out of poses by ``PoseBatch.select_keypoints``.
+    Keypoints of one body part, or chosen ones, taken out of poses by ``Poses.select_keypoints``.
 
     Every array is read-only and indexed by person first and selected keypoint second, in the order of
     ``keypoints``.

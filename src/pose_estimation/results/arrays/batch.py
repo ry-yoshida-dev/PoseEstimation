@@ -9,14 +9,14 @@ from array_type import BoolArray, FloatArray, IndexArray, IntegerArray
 from array_utility import RowGroups
 from geometry.planar import Boxes2D
 
-from ..coordinates import CoordinateSpace
-from ..keypoints import KeypointLayout
+from ...coordinates import CoordinateSpace
+from ...keypoints import KeypointLayout
+from ..base import Poses, SpaceT
 from .image import PoseResult
-from .rows import PoseRows, SpaceT
 
 
 @dataclass(frozen=True, eq=False, kw_only=True)
-class PoseBatch(PoseRows[SpaceT], Sequence[PoseResult[SpaceT]]):
+class PoseBatch(Poses[SpaceT], Sequence[PoseResult[SpaceT]]):
     """
     Poses of the persons of many images in one array per field, the main output of the estimators and the lifter.
 
@@ -116,6 +116,11 @@ class PoseBatch(PoseRows[SpaceT], Sequence[PoseResult[SpaceT]]):
         return self.row_groups.group_indices
 
     @override
+    def select(self, rows: IntegerArray | BoolArray) -> Self:
+        row_groups: RowGroups = RowGroups.from_group_indices(self.image_indices[rows], len(self))
+        return self._with_rows(rows, row_groups, self.spaces)
+
+    @override
     def __len__(self) -> int:
         return len(self.spaces)
 
@@ -147,17 +152,7 @@ class PoseBatch(PoseRows[SpaceT], Sequence[PoseResult[SpaceT]]):
         """
         if isinstance(index, slice):
             rows, row_groups = self.row_groups.select_groups(np.arange(len(self), dtype=np.int64)[index])
-            return PoseBatch(
-                layout=self.layout,
-                coordinates=self.coordinates[rows],
-                scores=self.scores[rows],
-                is_valid=self.is_valid[rows],
-                person_scores=None if self.person_scores is None else self.person_scores[rows],
-                boxes=None if self.boxes is None else self.boxes[rows],
-                track_ids=None if self.track_ids is None else self.track_ids[rows],
-                row_groups=row_groups,
-                spaces=self.spaces[index],
-            )
+            return self._with_rows(rows, row_groups, self.spaces[index])
         position: int = index + len(self) if index < 0 else index
         own: slice = self.row_groups.rows_of(position)
         return PoseResult(
@@ -187,25 +182,15 @@ class PoseBatch(PoseRows[SpaceT], Sequence[PoseResult[SpaceT]]):
         # Images of a video usually share one object, so each is checked once.
         return {id(space): space for space in self.spaces}.values()
 
-    @override
-    def _with_rows(
-        self,
-        *,
-        coordinates: FloatArray,
-        scores: FloatArray,
-        is_valid: BoolArray,
-        person_scores: FloatArray | None,
-        boxes: Boxes2D[FloatArray] | None,
-        track_ids: IntegerArray | None,
-        image_indices: IndexArray,
-    ) -> Self:
+    def _with_rows(self, rows: IntegerArray | BoolArray, row_groups: RowGroups, spaces: tuple[SpaceT, ...]) -> Self:
         return replace(
             self,
-            coordinates=coordinates,
-            scores=scores,
-            is_valid=is_valid,
-            person_scores=person_scores,
-            boxes=boxes,
-            track_ids=track_ids,
-            row_groups=RowGroups.from_group_indices(image_indices, len(self)),
+            coordinates=self.coordinates[rows],
+            scores=self.scores[rows],
+            is_valid=self.is_valid[rows],
+            person_scores=None if self.person_scores is None else self.person_scores[rows],
+            boxes=None if self.boxes is None else self.boxes[rows],
+            track_ids=None if self.track_ids is None else self.track_ids[rows],
+            row_groups=row_groups,
+            spaces=spaces,
         )

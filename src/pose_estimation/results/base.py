@@ -21,9 +21,9 @@ SpaceT = TypeVar("SpaceT", bound=CoordinateSpace[object], covariant=True)
 
 
 @dataclass(frozen=True, eq=False, kw_only=True)
-class PoseRows(ABC, Generic[SpaceT]):  # noqa: UP046
+class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
     """
-    Poses as NumPy arrays with one row per person: what the poses of a batch and of one image share.
+    Poses of several persons as NumPy arrays, one row per person: what ``PoseBatch`` and ``PoseResult`` share.
 
     ``select`` keeps or reorders persons by their rows, so whatever else is known about each person, such as a
     detection or an embedding, is held next to the poses in an array with the same rows and follows by plain indexing::
@@ -128,6 +128,7 @@ class PoseRows(ABC, Generic[SpaceT]):  # noqa: UP046
         """
         return int(self.coordinates.shape[2])
 
+    @abstractmethod
     def select(self, rows: IntegerArray | BoolArray) -> Self:
         """
         Keep some persons; every image stays, possibly without persons.
@@ -153,15 +154,6 @@ class PoseRows(ABC, Generic[SpaceT]):  # noqa: UP046
         IndexError
             If a row does not exist or a mask has another length.
         """
-        return self._with_rows(
-            coordinates=self.coordinates[rows],
-            scores=self.scores[rows],
-            is_valid=self.is_valid[rows],
-            person_scores=None if self.person_scores is None else self.person_scores[rows],
-            boxes=None if self.boxes is None else self.boxes[rows],
-            track_ids=None if self.track_ids is None else self.track_ids[rows],
-            image_indices=self.image_indices[rows],
-        )
 
     def select_keypoints(self, selector: KeypointSelector) -> SelectedKeypoints:
         """
@@ -206,22 +198,6 @@ class PoseRows(ABC, Generic[SpaceT]):  # noqa: UP046
     def _distinct_spaces(self) -> Iterable[SpaceT]:
         """
         Every space the coordinates are in, for validating each once.
-        """
-
-    @abstractmethod
-    def _with_rows(
-        self,
-        *,
-        coordinates: FloatArray,
-        scores: FloatArray,
-        is_valid: BoolArray,
-        person_scores: FloatArray | None,
-        boxes: Boxes2D[FloatArray] | None,
-        track_ids: IntegerArray | None,
-        image_indices: IndexArray,
-    ) -> Self:
-        """
-        Build the same kind of poses, of the same images, from other rows.
         """
 
     def _validate_keypoint_arrays(self) -> None:

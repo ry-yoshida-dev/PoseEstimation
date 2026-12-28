@@ -10,7 +10,7 @@ from inference_engine import TensorRowGroups
 
 from ..coordinates import ImageCoordinateSpace
 from ..keypoints import KeypointLayout
-from .batch import PoseBatch
+from .arrays import PoseBatch
 
 
 @dataclass(frozen=True, eq=False, kw_only=True)
