@@ -7,8 +7,12 @@ the API.
 
 ## [Unreleased]
 
+Needs ImageTools 0.3.0.
+
 ### Changed
 
+- PyTorch crops the inputs without copying whole images to `float32`, and the same whatever the number of images. Input
+  pixels, and so keypoints, change slightly.
 - `estimate_boxes`, `estimate_crops` and `estimate_images` load images as the mini-batches need them, at most
   `InputSampler.MAX_LOADED_PIXELS` at once, instead of padding all of them to one size and uploading them together.
   Images without a box are not loaded.

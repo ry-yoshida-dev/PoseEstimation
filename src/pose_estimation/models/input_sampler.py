@@ -41,7 +41,7 @@ class InputSampler:
     MAX_LOADED_PIXELS: ClassVar[int] = 2**25
     """
     Most pixels, padding included, ``iter_inputs`` loads at once, unless one image alone has more: 4 images of 4K or 16
-    of Full HD, 100 MB in 8 bits and four times that while they are sampled.
+    of Full HD, 100 MB in 8 bits.
     """
     _COLOR_ORDERS: ClassVar[frozenset[ChannelOrder]] = frozenset({ChannelOrder.RGB, ChannelOrder.BGR})
 
