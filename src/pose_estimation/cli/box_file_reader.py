@@ -1,4 +1,5 @@
 import json
+import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import cast
@@ -18,8 +19,10 @@ class BoxFileReader:
     left out.
     """
 
-    @staticmethod
-    def read(path: Path, class_names: Sequence[str], minimum_score: float) -> tuple[Boxes2D[FloatArray], FloatArray]:
+    @classmethod
+    def read(
+        cls, path: Path, class_names: Sequence[str], minimum_score: float
+    ) -> tuple[Boxes2D[FloatArray], FloatArray]:
         """
         Read the wanted boxes of one file.
 
@@ -43,9 +46,10 @@ class BoxFileReader:
         FileNotFoundError
             If the file does not exist.
         TypeError
-            If the document or a detection is not a mapping, or a box is not four numbers.
+            If the document or a detection is not a mapping, a box is not four numbers, or a confidence is neither a
+            number nor null.
         ValueError
-            If the box format is unknown.
+            If the file is not JSON, the box format is unknown or a confidence is infinite.
         """
         if not path.is_file():
             raise FileNotFoundError(f"no box file at {path}")
@@ -67,13 +71,22 @@ class BoxFileReader:
             if class_names and class_name is not None and class_name not in class_names:
                 continue
             confidence: object = fields.get("confidence")
-            score: float = float(confidence) if isinstance(confidence, int | float) else float("nan")
+            if confidence is not None and not cls._is_number(confidence):
+                raise TypeError(f"{path}: every confidence must be a number. got {confidence!r}")
+            score: float = float("nan") if confidence is None else float(cast(float, confidence))
+            if math.isinf(score):
+                raise ValueError(f"{path}: every confidence must be finite. got {score}")
             if score < minimum_score:
                 continue
             box: object = fields.get("box")
-            if not isinstance(box, list) or len(cast(list[object], box)) != 4:
-                raise TypeError(f"{path}: every box must be a list of four numbers.")
-            values.append([float(cast(float, value)) for value in cast(list[object], box)])
+            coordinates: list[object] = cast(list[object], box) if isinstance(box, list) else []
+            if len(coordinates) != 4 or not all(cls._is_number(value) for value in coordinates):
+                raise TypeError(f"{path}: every box must be a list of four numbers. got {box!r}")
+            values.append([float(cast(float, value)) for value in coordinates])
             scores.append(score)
         boxes: Boxes2D[FloatArray] = Boxes2D(np.asarray(values, dtype=np.float64).reshape(-1, 4), box_format)
         return boxes, np.asarray(scores, dtype=np.float64)
+
+    @staticmethod
+    def _is_number(value: object) -> bool:
+        return isinstance(value, int | float) and not isinstance(value, bool)

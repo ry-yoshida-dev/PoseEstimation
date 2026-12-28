@@ -46,12 +46,13 @@ class EstimateCommand:
     bottom_up/rtmo/m_body7_640x640``) or from a YAML file holding a ``top_down`` or ``bottom_up`` section and optionally
     ``model_downloader``, ``use_policy`` and ``visualizer`` sections (``--config``, read by ``PoseConfig.from_config``);
     the other options override it. A top-down estimator needs person boxes: ``--boxes-directory`` holds one
-    ``<stem>.json`` per image in the format ``object-detect`` writes, with its ``box_format``. A bottom-up estimator
-    finds the persons itself. Images are estimated ``--images-per-batch`` at a time, all their persons in one batched
-    call. Each image gets ``<stem>.json`` in the output directory with the layout, the keypoint names
-    (those of ``--body-parts`` when given) and every person's XYXY box, score and keypoints in image pixels
-    (pixel-center origin; null where a keypoint is not found), and, with ``--drawing-directory``, ``<stem>.png`` with
-    the drawn poses. Invalid arguments are reported before any model is loaded.
+    ``<stem>.json`` per image in the format ``object-detect`` writes, with its ``box_format``; images without a box file
+    are reported and skipped. A bottom-up estimator finds the persons itself. Images are estimated
+    ``--images-per-batch`` at a time, all their persons in one batched call. Each image gets ``<stem>.json`` in the
+    output directory with the layout, the keypoint names (those of ``--body-parts`` when given) and every
+    person's XYXY box, score and keypoints in image pixels (pixel-center origin; null where a keypoint is not found),
+    and, with ``--drawing-directory``, ``<stem>.png`` with the drawn poses. Invalid arguments and box files are
+    reported before any model is loaded.
 
     Installed as the ``pose-estimate`` script.
     """
@@ -114,8 +115,19 @@ class EstimateCommand:
             config: PoseConfig = cls._config(parser, namespace)
         except (OSError, KeyError, TypeError, ValueError) as error:
             parser.error(str(error.args[0]) if error.args else repr(error))
-        if config.top_down is not None and namespace.boxes_directory is None:
-            parser.error("a top-down estimator needs --boxes-directory.")
+        if config.top_down is not None and config.bottom_up is not None:
+            parser.error("the configuration has a top_down and a bottom_up section; keep the one to run.")
+        image_count: int = len(image_paths)
+        person_boxes: dict[str, tuple[Boxes2D[FloatArray], FloatArray]] = {}
+        if config.top_down is not None:
+            person_boxes = cls._person_boxes(parser, namespace, image_paths)
+            for image_path in image_paths:
+                stem: str = Path(image_path).stem
+                if stem not in person_boxes:
+                    warnings.write(f"skipping {image_path}: no {stem}.json in {namespace.boxes_directory}\n")
+            image_paths = [image_path for image_path in image_paths if Path(image_path).stem in person_boxes]
+        elif namespace.boxes_directory is not None:
+            parser.error("--boxes-directory applies to top-down estimators only.")
         estimator: TopDownPoseEstimator | RtmoPoseEstimator
         if config.top_down is not None:
             estimator = TopDownLoader.load(config.top_down, config.model_downloader)
@@ -143,7 +155,9 @@ class EstimateCommand:
             images: list[ArrayImageContainer] = [
                 ArrayImageContainer.from_input(image, channel_order=ChannelOrder.RGB) for image in loaded
             ]
-            poses: PoseBatch[ImageCoordinateSpace] = cls._estimate(estimator, images, paths, namespace)
+            poses: PoseBatch[ImageCoordinateSpace] = cls._estimate(
+                estimator, images, [person_boxes[path.stem] for path in paths] if person_boxes else []
+            )
             for path, image, result in zip(paths, images, poses, strict=True):
                 text: str = json.dumps(cls._document(path, result), indent=2, ensure_ascii=False)
                 (output_directory / f"{path.stem}.json").write_text(text + "\n", encoding="utf-8")
@@ -153,8 +167,9 @@ class EstimateCommand:
             counts: list[int] = poses.row_groups.counts.tolist()
             output.write("".join(f"{path}: {count} persons\n" for path, count in zip(paths, counts, strict=True)))
             output.flush()
-        if files.skipped:
-            warnings.write(f"skipped {len(files.skipped)} of {len(image_paths)} image files.\n")
+        skipped_count: int = image_count - len(image_paths) + len(files.skipped)
+        if skipped_count:
+            warnings.write(f"skipped {skipped_count} of {image_count} image files.\n")
 
     @classmethod
     def _parser(cls) -> argparse.ArgumentParser:
@@ -271,26 +286,41 @@ class EstimateCommand:
         return PoseVisualizer(PoseStyle(is_box_drawn=True))
 
     @staticmethod
+    def _person_boxes(
+        parser: argparse.ArgumentParser, namespace: argparse.Namespace, image_paths: Sequence[str]
+    ) -> dict[str, tuple[Boxes2D[FloatArray], FloatArray]]:
+        """
+        Boxes and scores of the persons of each image that has a box file, by the stem of the image.
+        """
+        directory: Path | None = namespace.boxes_directory
+        if directory is None:
+            parser.error("a top-down estimator needs --boxes-directory.")
+        paths: list[Path] = [directory / f"{Path(image).stem}.json" for image in image_paths]
+        present: list[Path] = [path for path in paths if path.is_file()]
+        if not present:
+            parser.error(f"--boxes-directory {directory} has no <stem>.json of any image.")
+        person_boxes: dict[str, tuple[Boxes2D[FloatArray], FloatArray]] = {}
+        for path in present:
+            try:
+                person_boxes[path.stem] = BoxFileReader.read(path, namespace.box_classes, namespace.min_box_score)
+            except (TypeError, ValueError) as error:
+                parser.error(f"unusable box file {path}: {error}")
+        return person_boxes
+
+    @staticmethod
     def _estimate(
         estimator: TopDownPoseEstimator | RtmoPoseEstimator,
         images: Sequence[ArrayImageContainer],
-        paths: Sequence[Path],
-        namespace: argparse.Namespace,
+        person_boxes: Sequence[tuple[Boxes2D[FloatArray], FloatArray]],
     ) -> PoseBatch[ImageCoordinateSpace]:
         if not isinstance(estimator, TopDownPoseEstimator):
             return estimator.estimate_images(images)
         # Every image's boxes are converted to XYXY and packed, so all persons of the mini-batch share one call.
-        files: list[tuple[Boxes2D[FloatArray], FloatArray]] = [
-            BoxFileReader.read(
-                namespace.boxes_directory / f"{path.stem}.json", namespace.box_classes, namespace.min_box_score
-            )
-            for path in paths
-        ]
         return estimator.estimate_boxes(
             images,
-            Boxes2D.concatenate([boxes.with_format(Box2DFormat.XYXY) for boxes, _ in files]),
-            RowGroups.from_counts(np.array([len(boxes) for boxes, _ in files], dtype=np.int64)),
-            box_scores=np.concatenate([scores for _, scores in files]),
+            Boxes2D.concatenate([boxes.with_format(Box2DFormat.XYXY) for boxes, _ in person_boxes]),
+            RowGroups.from_counts(np.array([len(boxes) for boxes, _ in person_boxes], dtype=np.int64)),
+            box_scores=np.concatenate([scores for _, scores in person_boxes]),
         )
 
     @staticmethod

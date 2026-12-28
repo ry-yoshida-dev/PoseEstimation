@@ -239,3 +239,59 @@ def test_invalid_arguments_exit_before_loading(tmp_path: Path, arguments: list[s
     ]
     with pytest.raises(SystemExit):
         EstimateCommand.run(located, io.StringIO(), io.StringIO())
+
+
+def test_images_without_a_box_file_are_reported_and_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(TopDownLoader, "load", _top_down)
+    images: Path = _scene(tmp_path)
+    Image.open(images / "street.png").save(images / "avenue.png")
+    output, warnings = io.StringIO(), io.StringIO()
+    arguments: list[str] = [str(images), "--preset", "top_down/rtmpose/m_body7_256x192"]
+    arguments += ["--boxes-directory", str(tmp_path / "boxes"), "--output-directory", str(tmp_path / "poses")]
+    EstimateCommand.run(arguments, output, warnings)
+    assert [path.name for path in (tmp_path / "poses").iterdir()] == ["street.json"]
+    lines: list[str] = warnings.getvalue().splitlines()
+    assert lines[0].startswith(f"skipping {images / 'avenue.png'}: no avenue.json")
+    assert lines[1] == "skipped 1 of 2 image files."
+
+
+@pytest.mark.parametrize(
+    ("detection", "message"),
+    [
+        ('{"box": [1, 2, 3], "confidence": 0.5}', "four numbers"),
+        ('{"box": [1, 2, 3, null], "confidence": 0.5}', "four numbers"),
+        ('{"box": [1, 2, 3, 4], "confidence": "0.5"}', "must be a number"),
+        ('{"box": [1, 2, 3, 4], "confidence": Infinity}', "finite"),
+        ("{", "unusable box file"),
+    ],
+)
+def test_unusable_box_files_exit_before_loading(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], detection: str, message: str
+) -> None:
+    images: Path = _scene(tmp_path)
+    (tmp_path / "boxes" / "street.json").write_text(f'{{"detections": [{detection}]}}', encoding="utf-8")
+    arguments: list[str] = [str(images), "--preset", "top_down/rtmpose/m_body7_256x192"]
+    arguments += ["--boxes-directory", str(tmp_path / "boxes"), "--output-directory", str(tmp_path / "poses")]
+    with pytest.raises(SystemExit):
+        EstimateCommand.run(arguments, io.StringIO(), io.StringIO())
+    assert message in capsys.readouterr().err
+
+
+def test_options_of_the_other_estimator_are_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    images: Path = _scene(tmp_path)
+    boxes: list[str] = ["--boxes-directory", str(tmp_path / "boxes"), "--output-directory", str(tmp_path / "poses")]
+    with pytest.raises(SystemExit):
+        EstimateCommand.run(
+            [str(images), "--preset", "bottom_up/rtmo/s_body7_640x640", *boxes], io.StringIO(), io.StringIO()
+        )
+    assert "top-down estimators only" in capsys.readouterr().err
+    config: Path = tmp_path / "pose.yaml"
+    config.write_text(
+        "bottom_up:\n  weights: {name: rtmo-s-body7-640x640}\n  execution: {runtime: onnx}\n"
+        + "top_down:\n  backend: rtmpose\n  weights: {name: rtmpose-m-body7-256x192}\n  layout: coco_17\n"
+        + "  input_width: 192\n  input_height: 256\n  execution: {runtime: onnx}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit):
+        EstimateCommand.run([str(images), "--config", str(config), *boxes], io.StringIO(), io.StringIO())
+    assert "keep the one to run" in capsys.readouterr().err
