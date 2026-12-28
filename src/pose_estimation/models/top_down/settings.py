@@ -94,6 +94,8 @@ class TopDownSettings:
     backend_parameters: VitPoseParameters | RtmPoseParameters = field(init=False)
 
     def __post_init__(self) -> None:
+        # The caller may change its mapping later, and ``replace`` builds the parameters from this one again.
+        object.__setattr__(self, "parameters", dict(self.parameters))
         _ = self.output_layout  # Reports unknown or unsupported body parts.
         if self.input_width <= 0 or self.input_height <= 0:
             raise ValueError(f"the input size must be positive. got {self.input_width}x{self.input_height}")

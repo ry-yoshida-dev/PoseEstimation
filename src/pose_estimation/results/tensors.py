@@ -131,15 +131,18 @@ class PoseTensors:
         Raises
         ------
         TypeError
-            If ``rows`` is a mask, whose rows ``mask.nonzero()`` finds.
+            If ``rows`` is a mask, whose rows ``mask.nonzero()`` finds, or neither ``int64`` nor ``int32``.
         ValueError
             If rows on the CPU are not ordered by image; on another device this is not checked and gives undefined
             groups.
         IndexError
             If a row on the CPU is negative or not below N; on another device this is not checked either.
         """
-        if rows.dtype == torch.bool:
-            raise TypeError("rows must be int64 row indices; mask.nonzero().squeeze(1) finds those of a mask.")
+        # PyTorch takes ``uint8`` for a mask as well.
+        if rows.dtype not in (torch.int64, torch.int32):
+            raise TypeError(
+                f"rows must be int64 row indices; mask.nonzero().squeeze(1) finds those of a mask. got {rows.dtype}"
+            )
         if rows.device.type == "cpu" and bool(((rows < 0) | (rows >= len(self))).any()):
             raise IndexError(f"rows must be in [0, {len(self)}).")
         return replace(

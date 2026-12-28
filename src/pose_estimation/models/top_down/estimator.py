@@ -165,9 +165,10 @@ class TopDownPoseEstimator(PoseModel):
         dtype: torch.dtype = widest_float_dtype(device)
         return self._estimate_boxes(
             images.to(device),
-            Boxes2D(HostUploader.move(boxes.value, device, dtype), boxes.box_format),
+            # The result holds copies, since the caller may change its own tensors in place.
+            Boxes2D(HostUploader.move(boxes.value.detach(), device, dtype).clone(), boxes.box_format),
             row_groups.to(device),
-            None if box_scores is None else HostUploader.move(box_scores, device, dtype),
+            None if box_scores is None else HostUploader.move(box_scores.detach(), device, dtype).clone(),
         )
 
     def estimate_crops(
