@@ -287,7 +287,7 @@ def test_images_without_a_box_file_are_reported_and_skipped(tmp_path: Path, monk
         ('{"box": [1, 2, 3, 4], "confidence": Infinity}', "finite"),
         ('{"box": [1, 2, 3, 4], "confidence": NaN}', "finite"),
         (f'{{"box": [1, 2, 3, 1{"0" * 400}]}}', "too large"),
-        ("[" * 100_000, "recursion"),
+        ("[" * 100_000, "unusable box file"),  # A RecursionError up to Python 3.13, then invalid JSON.
         ("{", "unusable box file"),
     ],
 )
