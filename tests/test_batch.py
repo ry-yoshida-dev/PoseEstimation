@@ -91,6 +91,9 @@ def test_select_applies_rows_to_every_array_and_keeps_every_image() -> None:
     np.testing.assert_array_equal(poses.select(mask).coordinates, poses.coordinates[[1, 4]])
     with pytest.raises(ValueError):
         poses.select(np.asarray([2, 0], dtype=np.int64))
+    for outside in ([-1], [1, -1], [5]):
+        with pytest.raises(IndexError):
+            poses.select(np.asarray(outside, dtype=np.int64))
 
 
 def test_images_select_as_the_batch_does() -> None:

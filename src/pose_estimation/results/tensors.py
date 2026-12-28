@@ -135,9 +135,13 @@ class PoseTensors:
         ValueError
             If rows on the CPU are not ordered by image; on another device this is not checked and gives undefined
             groups.
+        IndexError
+            If a row on the CPU is negative or not below N; on another device this is not checked either.
         """
         if rows.dtype == torch.bool:
             raise TypeError("rows must be int64 row indices; mask.nonzero().squeeze(1) finds those of a mask.")
+        if rows.device.type == "cpu" and bool(((rows < 0) | (rows >= len(self))).any()):
+            raise IndexError(f"rows must be in [0, {len(self)}).")
         return replace(
             self,
             coordinates=self.coordinates[rows],

@@ -169,7 +169,8 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
             If the rows of an image do not follow those of the images before it; ``row_groups.select`` of a batch
             orders any rows by image.
         IndexError
-            If a row does not exist or a mask has another length.
+            If a row does not exist or a mask has another length. Negative rows do not exist: ``-1`` often marks
+            something without a match, and would take the last person.
         """
 
     def select_keypoints(self, selector: KeypointSelector) -> SelectedKeypoints:
@@ -210,6 +211,11 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
         maximum: FloatArray = np.where(is_valid, self.coordinates, -np.inf).max(axis=1, initial=-np.inf)
         is_any_valid: BoolArray = self.is_valid.any(axis=1)[:, np.newaxis]
         return np.where(is_any_valid, minimum, np.nan), np.where(is_any_valid, maximum, np.nan)
+
+    @staticmethod
+    def _check_rows(rows: IntegerArray | BoolArray) -> None:
+        if rows.dtype != np.bool_ and np.any(rows < 0):
+            raise IndexError(f"rows must not be negative. got {int(rows.min())}")
 
     @abstractmethod
     def _distinct_spaces(self) -> Iterable[SpaceT]:

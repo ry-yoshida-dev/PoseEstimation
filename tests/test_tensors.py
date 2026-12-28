@@ -65,6 +65,12 @@ def test_select_does_what_the_batch_does(device: torch.device) -> None:
         tensors.select(torch.ones(_COUNT, dtype=torch.bool, device=device))
 
 
+@pytest.mark.parametrize("row", [-1, _COUNT])
+def test_select_refuses_rows_outside_the_batch(row: int) -> None:
+    with pytest.raises(IndexError):
+        _tensors(torch.device("cpu")).select(torch.tensor([row]))
+
+
 @pytest.mark.parametrize(
     ("changes", "error"),
     [

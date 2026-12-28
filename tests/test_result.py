@@ -157,6 +157,9 @@ def test_select_keeps_persons_by_index_or_mask() -> None:
     assert masked.person_scores is not None
     with pytest.raises(IndexError):
         poses.select(np.array([True, False]))
+    for outside in ([-1], [3]):
+        with pytest.raises(IndexError):
+            poses.select(np.array(outside))
 
 
 def test_keypoint_bounds_use_valid_keypoints_only() -> None:

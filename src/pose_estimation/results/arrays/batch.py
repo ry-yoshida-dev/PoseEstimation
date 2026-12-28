@@ -117,6 +117,7 @@ class PoseBatch(Poses[SpaceT], Sequence[PoseResult[SpaceT]]):
 
     @override
     def select(self, rows: IntegerArray | BoolArray) -> Self:
+        self._check_rows(rows)
         row_groups: RowGroups = RowGroups.from_group_indices(self.image_indices[rows], len(self))
         return self._with_rows(rows, row_groups, self.spaces)
 

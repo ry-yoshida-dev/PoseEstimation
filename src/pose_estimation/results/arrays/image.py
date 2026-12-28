@@ -121,6 +121,7 @@ class PoseResult(Poses[SpaceT]):
 
     @override
     def select(self, rows: IntegerArray | BoolArray) -> Self:
+        self._check_rows(rows)
         return replace(
             self,
             coordinates=self.coordinates[rows],
