@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
 ### Added
 
 - `ConfidencePalette`, the colors of the keypoint scores.
