@@ -93,12 +93,19 @@ class RtmPoseKeypointDecoder(KeypointDecoder):
         Raises
         ------
         ValueError
-            If the outputs do not have matching shapes (N, K, L).
+            If the outputs do not have matching shapes (N, K, L), or not the bins of the input size and split ratio,
+            which would scale every keypoint.
         """
         simcc_x: torch.Tensor = outputs[self.COLUMN_SCORES]
         simcc_y: torch.Tensor = outputs[self.ROW_SCORES]
         if simcc_x.ndim != 3 or simcc_y.ndim != 3 or simcc_x.shape[:2] != simcc_y.shape[:2]:
             raise ValueError(f"SimCC outputs must have shapes (N, K, L). got {simcc_x.shape} and {simcc_y.shape}")
+        bins: tuple[int, int] = (int(simcc_x.shape[2]), int(simcc_y.shape[2]))
+        if bins != (round(self._column_count), round(self._row_count)):
+            raise ValueError(
+                f"the model returns {bins[0]} column and {bins[1]} row bins, but the input size and simcc_split_ratio "
+                + f"of the settings give {self._column_count:g} and {self._row_count:g}."
+            )
         peak_x, bin_x = simcc_x.float().max(dim=-1)
         peak_y, bin_y = simcc_y.float().max(dim=-1)
         scores: torch.Tensor = self._parameters.simcc_score_rule.combine(peak_x, peak_y)

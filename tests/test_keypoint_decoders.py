@@ -130,6 +130,9 @@ def test_simcc_rejects_bad_settings_and_outputs() -> None:
     decoder: RtmPoseKeypointDecoder = RtmPoseKeypointDecoder(INPUT_WIDTH, INPUT_HEIGHT, RtmPoseParameters())
     with pytest.raises(ValueError, match="shapes"):
         decoder.decode({"simcc_x": torch.zeros(2, 5, 10), "simcc_y": torch.zeros(2, 4, 10)})
+    # Bins of a 384 x 288 model with the settings of a 256 x 192 one would all be scaled by 1.5.
+    with pytest.raises(ValueError, match="576 column and 768 row bins"):
+        decoder.decode({"simcc_x": torch.zeros(2, 5, 2 * 288), "simcc_y": torch.zeros(2, 5, 2 * 384)})
 
 
 def test_heatmap_unflip_matches_flip_heatmaps() -> None:

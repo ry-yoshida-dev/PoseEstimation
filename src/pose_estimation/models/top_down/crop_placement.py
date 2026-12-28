@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 import torch
-from array_type import FloatArray
+from array_type import BoolArray, FloatArray
 from array_utility import ReadOnlyArray, RowGroups
 from geometry.planar import Box2DFormat, Boxes2D
 from inference_engine import HostUploader, TensorRowGroups
@@ -45,8 +45,12 @@ class CropPlacement:
         count: int = int(self.crop_to_image.shape[0])
         if self.crop_to_image.shape != (count, 2, 3) or not np.all(np.isfinite(self.crop_to_image)):
             raise ValueError(f"crop_to_image must hold finite (N, 2, 3) maps. got {self.crop_to_image.shape}")
-        if self.image_sizes.ndim != 2 or self.image_sizes.shape[1] != 2 or np.any(self.image_sizes <= 0):
-            raise ValueError(f"image_sizes must be positive of shape (B, 2). got {self.image_sizes.shape}")
+        if (
+            self.image_sizes.ndim != 2
+            or self.image_sizes.shape[1] != 2
+            or not np.all(np.isfinite(self.image_sizes) & (self.image_sizes > 0))
+        ):
+            raise ValueError(f"image_sizes must be positive and finite of shape (B, 2). got {self.image_sizes.shape}")
         expected: tuple[int, int] = (int(self.image_sizes.shape[0]), count)
         if (self.row_groups.group_count, self.row_groups.row_count) != expected:
             raise ValueError(
@@ -90,12 +94,16 @@ class CropPlacement:
         Raises
         ------
         ValueError
-            If ``crop_sizes`` does not have one positive size per region.
+            If ``crop_sizes`` does not have one positive size per region, or a region is empty, inverted or not finite,
+            which no slice is.
         """
         corners: FloatArray = np.asarray(regions.to_format(Box2DFormat.XYXY), dtype=np.float64).reshape(-1, 4)
         sizes: FloatArray = np.asarray(crop_sizes, dtype=np.float64)
-        if sizes.shape != (corners.shape[0], 2) or np.any(sizes <= 0):
+        if sizes.shape != (corners.shape[0], 2) or not np.all(sizes > 0):
             raise ValueError(f"crop_sizes must be positive of shape ({corners.shape[0]}, 2). got {sizes.shape}")
+        is_filled: BoolArray = regions.is_valid()
+        if not np.all(is_filled):
+            raise ValueError(f"regions must be finite and not empty. got rows {np.flatnonzero(~is_filled).tolist()}")
         factors: FloatArray = (corners[:, 2:] - corners[:, :2]) / sizes
         offsets: FloatArray = corners[:, :2] + 0.5 * factors - 0.5
         matrices: FloatArray = np.zeros((corners.shape[0], 2, 3), dtype=np.float64)

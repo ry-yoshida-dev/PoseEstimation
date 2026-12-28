@@ -44,8 +44,12 @@ class PublishedOnnxModelLoader:
         FileNotFoundError
             If a local file does not exist.
         ValueError
-            If the runtime is ``PYTORCH``, or Triton is used without ``triton_model_name``.
+            If the runtime is ``PYTORCH``, Triton is used without ``triton_model_name``, or another runtime with it.
         """
+        if triton_model_name is not None and execution.runtime is not RuntimeKind.TRITON:
+            raise ValueError(
+                f"triton_model_name {triton_model_name!r} needs runtime triton. got {execution.runtime.value}"
+            )
         match execution.runtime:
             case RuntimeKind.PYTORCH:
                 raise ValueError(

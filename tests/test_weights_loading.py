@@ -132,6 +132,8 @@ def test_models_refuse_runtimes_they_do_not_have() -> None:
     settings: TopDownSettings = _rtmpose("rtmpose-m-body7-256x192", RuntimeKind.TRITON)
     with pytest.raises(ValueError, match="triton_model_name"):
         TopDownLoader.load(replace(settings, triton_model_name=None))
+    with pytest.raises(ValueError, match="triton_model_name"):
+        TopDownLoader.load(replace(_rtmpose("rtmpose-m-body7-256x192"), triton_model_name="rtmpose"))
     with pytest.raises(ValueError, match="not pytorch"):
         TopDownLoader.load(_rtmpose("rtmpose-m-body7-256x192", RuntimeKind.PYTORCH))
     with pytest.raises(ValueError, match="not pytorch"):

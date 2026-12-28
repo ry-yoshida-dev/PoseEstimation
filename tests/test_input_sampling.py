@@ -226,16 +226,17 @@ def test_crop_placement_rejects_invalid_values() -> None:
             grouped(1, 1),
             image_sizes,
         )
+    for corners in ([50.0, 10.0, 20.0, 60.0], [50.0, 10.0, 50.0, 60.0], [np.nan, 0.0, 5.0, 5.0]):
+        # An inverted region would mirror the keypoints, an empty one put them all on a line.
+        broken: Boxes2D[FloatArray] = Boxes2D(np.asarray([[0.0, 0.0, 10.0, 10.0], corners]), Box2DFormat.XYXY)
+        with pytest.raises(ValueError, match=r"regions .* rows \[1\]"):
+            CropPlacement.from_slices(broken, sizes, grouped(1, 1), image_sizes)
     for counts in ([1, 2], [1, 1, 0]):
         with pytest.raises(ValueError, match="row_groups"):
             CropPlacement.from_slices(regions, sizes, grouped(*counts), image_sizes)
-    with pytest.raises(ValueError, match="image_sizes"):
-        CropPlacement.from_slices(
-            regions,
-            sizes,
-            grouped(1, 1),
-            np.asarray([[20.0, 0.0], [20.0, 20.0]]),
-        )
+    for width in (0.0, np.nan, np.inf):
+        with pytest.raises(ValueError, match="image_sizes"):
+            CropPlacement.from_slices(regions, sizes, grouped(1, 1), np.asarray([[20.0, width], [20.0, 20.0]]))
     with pytest.raises(ValueError, match="finite"):
         CropPlacement(
             crop_to_image=np.full((1, 2, 3), np.nan),
