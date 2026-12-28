@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 
 
@@ -27,7 +28,8 @@ class MotionBertArchitecture:
     Raises
     ------
     ValueError
-        If a size is not positive or ``dim_feat`` is not a multiple of ``num_heads``.
+        If a size is not positive and finite, ``mlp_ratio`` leaves no hidden unit, or ``dim_feat`` is not a multiple of
+        ``num_heads``.
     """
 
     dim_feat: int = 512
@@ -46,7 +48,9 @@ class MotionBertArchitecture:
             self.mlp_ratio,
             self.max_length,
         )
-        if any(value <= 0 for value in values):
-            raise ValueError(f"architecture sizes must be positive. got {self}")
+        if any(not math.isfinite(value) or value <= 0 for value in values):
+            raise ValueError(f"architecture sizes must be positive and finite. got {self}")
+        if self.dim_feat * self.mlp_ratio < 1.0:
+            raise ValueError(f"mlp_ratio must give at least one hidden unit. got {self.mlp_ratio} of {self.dim_feat}")
         if self.dim_feat % self.num_heads:
             raise ValueError(f"dim_feat must be a multiple of num_heads. got {self.dim_feat} and {self.num_heads}")

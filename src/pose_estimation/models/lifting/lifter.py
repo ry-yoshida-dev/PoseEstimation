@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from functools import cached_property
 from typing import ClassVar
@@ -129,6 +130,8 @@ class MotionBertLifter(PoseModel):
         scores: FloatArray = np.where(frames.is_valid, frames.scores, 0.0)
         # The model takes confidences up to 1, which some 2D models exceed.
         confidences: FloatArray = np.where(frames.is_valid, frames.normalized_scores, 0.0)
+        # Whatever unknown keypoints hold carries no meaning, and must not reach the model.
+        coordinates: FloatArray = np.where(frames.is_valid[:, :, np.newaxis], frames.coordinates, np.nan)
         located_counts: IndexArray = np.zeros(track_ids.size, dtype=np.int64)
         np.add.at(located_counts, tracks, np.count_nonzero(confidences, axis=1))
         is_lifted: BoolArray = located_counts[tracks] >= self.MINIMUM_KEYPOINTS
@@ -143,7 +146,7 @@ class MotionBertLifter(PoseModel):
             shape: tuple[int, int, int] = (group.size, int(lengths[group[0]]), joints)
             group_coordinates: FloatArray = np.full((*shape, 2), np.nan)
             group_confidences: FloatArray = np.zeros(shape)
-            group_coordinates[slots, offsets] = frames.coordinates[rows]
+            group_coordinates[slots, offsets] = coordinates[rows]
             group_confidences[slots, offsets] = confidences[rows]
             result: torch.Tensor = self.lift_tensors(
                 torch.from_numpy(group_coordinates),
@@ -183,20 +186,26 @@ class MotionBertLifter(PoseModel):
         -------
         torch.Tensor
             3D joints of shape (P, T, K, 3) on the model's device, in the units ``normalization`` describes, for the K
-            keypoints of ``layout``: 17, or fewer when it is restricted to body parts.
+            keypoints of ``layout``: 17, or fewer when it is restricted to body parts. Empty without tracks or frames.
 
         Raises
         ------
         ValueError
-            If the shapes do not match.
+            If the shapes do not match, or ``image_size`` is used and not positive and finite.
         """
         joints: int = self.model_layout.size
         if keypoints.ndim != 4 or tuple(keypoints.shape[2:]) != (joints, 2):
             raise ValueError(f"keypoints must have shape (P, T, {joints}, 2). got {tuple(keypoints.shape)}")
         if tuple(scores.shape) != tuple(keypoints.shape[:3]):
             raise ValueError(f"scores must have shape {tuple(keypoints.shape[:3])}. got {tuple(scores.shape)}")
+        if self.settings.parameters.normalization is MotionBertNormalization.IMAGE and not all(
+            math.isfinite(side) and side > 0 for side in image_size
+        ):
+            raise ValueError(f"image_size must be positive and finite. got {image_size}")
         device: torch.device = self.device
         dtype: torch.dtype = widest_float_dtype(device)
+        if keypoints.numel() == 0:
+            return torch.empty((*keypoints.shape[:2], self.layout.size, 3), dtype=dtype, device=device)
         motion: torch.Tensor = self._normalize(
             HostUploader.move(keypoints, device, dtype), HostUploader.move(scores, device, dtype), image_size
         )
@@ -209,9 +218,7 @@ class MotionBertLifter(PoseModel):
             pieces.append(self._lift_clips(clips).reshape(tracks, full, joints, 3))
         if frames > full:
             pieces.append(self._lift_clips(motion[:, full:]))
-        lifted: torch.Tensor = self._narrow(
-            torch.cat(pieces, dim=1) if pieces else motion.new_zeros((tracks, 0, joints, 3)), 2
-        )
+        lifted: torch.Tensor = self._narrow(torch.cat(pieces, dim=1), 2)
         if self.settings.parameters.normalization is MotionBertNormalization.IMAGE:
             width, height = image_size
             scaled: torch.Tensor = lifted * (min(width, height) / 2.0)
