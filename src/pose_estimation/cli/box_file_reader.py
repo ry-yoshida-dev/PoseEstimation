@@ -49,7 +49,9 @@ class BoxFileReader:
             If the document or a detection is not a mapping, a box is not four numbers, or a confidence is neither a
             number nor null.
         ValueError
-            If the file is not JSON, the box format is unknown or a confidence is infinite.
+            If the file is not JSON, the box format is unknown or a confidence is not finite.
+        OverflowError
+            If a number is too large for a float.
         """
         if not path.is_file():
             raise FileNotFoundError(f"no box file at {path}")
@@ -74,8 +76,8 @@ class BoxFileReader:
             if confidence is not None and not cls._is_number(confidence):
                 raise TypeError(f"{path}: every confidence must be a number. got {confidence!r}")
             score: float = float("nan") if confidence is None else float(cast(float, confidence))
-            if math.isinf(score):
-                raise ValueError(f"{path}: every confidence must be finite. got {score}")
+            if confidence is not None and not math.isfinite(score):
+                raise ValueError(f"{path}: every confidence must be finite, or null where unknown. got {score}")
             if score < minimum_score:
                 continue
             box: object = fields.get("box")

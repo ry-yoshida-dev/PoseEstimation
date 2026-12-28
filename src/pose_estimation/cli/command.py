@@ -4,6 +4,9 @@ import json
 import math
 import os
 import sys
+import tempfile
+import unicodedata
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -53,7 +56,8 @@ class EstimateCommand:
     output directory with the layout, the keypoint names (those of ``--body-parts`` when given) and every
     person's XYXY box, score and keypoints in image pixels (pixel-center origin; null where a keypoint is not found),
     and, with ``--drawing-directory``, ``<stem>.png`` with the drawn poses. Invalid arguments and box files, and
-    directories in which a written file would replace an image or a box file, are reported before any model is loaded.
+    directories that cannot be written to, or in which a written file would replace an image, a box file or the file of
+    another image, are reported before any model is loaded.
 
     Installed as the ``pose-estimate`` script.
     """
@@ -98,7 +102,8 @@ class EstimateCommand:
         ------
         SystemExit
             If the arguments are invalid, e.g. a missing path, an unknown preset or invalid settings, a written file
-            would replace an image or a box file, or the model cannot be loaded.
+            would replace an image, a box file or the file of another image, a file cannot be written, or the model
+            cannot be loaded.
         """
         parser: argparse.ArgumentParser = cls._parser()
         namespace: argparse.Namespace = parser.parse_args(arguments)
@@ -116,8 +121,11 @@ class EstimateCommand:
                 namespace.images, is_recursive=namespace.is_recursive, extensions=cls.DIRECTORY_EXTENSIONS
             )
             ImageIterator.check_distinct_stems(image_paths)
+        except (OSError, ValueError) as error:
+            parser.error(cls._message(error))
+        try:
             config: PoseConfig = cls._config(parser, namespace)
-        except (OSError, KeyError, TypeError, ValueError) as error:
+        except Exception as error:  # noqa: BLE001 - YAML, OmegaConf and the settings fail with unrelated types.
             parser.error(cls._message(error))
         if config.top_down is not None and config.bottom_up is not None:
             parser.error("the configuration has a top_down and a bottom_up section; keep the one to run.")
@@ -136,7 +144,7 @@ class EstimateCommand:
         drawing_directory: Path | None = namespace.drawing_directory
         visualizer: PoseVisualizer | None = None
         try:
-            cls._check_inputs_are_kept(image_paths, namespace.boxes_directory, output_directory, drawing_directory)
+            cls._check_outputs(image_paths, namespace.boxes_directory, output_directory, drawing_directory)
             if drawing_directory is not None:
                 visualizer = cls._visualizer(config)
         except (ImportError, OSError, ValueError) as error:
@@ -151,9 +159,12 @@ class EstimateCommand:
                 parser.error("the configuration has no top_down or bottom_up section.")
         except Exception as error:  # noqa: BLE001 - downloads, licenses, runtimes and devices fail with unrelated types.
             parser.error(f"the model cannot be loaded: {cls._message(error)}")
-        output_directory.mkdir(parents=True, exist_ok=True)
-        if drawing_directory is not None:
-            drawing_directory.mkdir(parents=True, exist_ok=True)
+        try:
+            output_directory.mkdir(parents=True, exist_ok=True)
+            if drawing_directory is not None:
+                drawing_directory.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            parser.error(cls._message(error))
         # One unusable file must not stop a run over a whole directory: it is reported and skipped.
         files: ImageIterator = ImageIterator(
             ImageFormat.ARRAY,
@@ -172,10 +183,16 @@ class EstimateCommand:
             )
             for path, image, result in zip(paths, images, poses, strict=True):
                 text: str = json.dumps(cls._document(path, result), indent=2, ensure_ascii=False)
-                (output_directory / f"{path.stem}.json").write_text(text + "\n", encoding="utf-8")
-                if visualizer is not None and drawing_directory is not None:
-                    drawing: Image.Image = visualizer.draw(Image.fromarray(image.value), result)
-                    drawing.save(drawing_directory / f"{path.stem}.png")
+                drawing: Image.Image | None = (
+                    None if visualizer is None else visualizer.draw(Image.fromarray(image.value), result)
+                )
+                try:
+                    (output_directory / f"{path.stem}.json").write_text(text + "\n", encoding="utf-8")
+                    if drawing is not None and drawing_directory is not None:
+                        drawing.save(drawing_directory / f"{path.stem}.png")
+                except OSError as error:
+                    # A full disk or a lost volume fails for the images after this one too.
+                    parser.exit(1, f"{parser.prog}: error: cannot write the files of {path}: {cls._message(error)}\n")
             counts: list[int] = poses.row_groups.counts.tolist()
             output.write("".join(f"{path}: {count} persons\n" for path, count in zip(paths, counts, strict=True)))
             output.flush()
@@ -295,16 +312,40 @@ class EstimateCommand:
         return str(error.args[0] if isinstance(error, KeyError) and error.args else error) or repr(error)
 
     @staticmethod
-    def _check_inputs_are_kept(
+    def _check_outputs(
         image_paths: Sequence[str], boxes_directory: Path | None, output_directory: Path, drawing_directory: Path | None
     ) -> None:
         """
-        Refuse directories in which a written file would replace an image or a box file.
+        Refuse directories that cannot take the files, or in which one would replace an image, a box file or another.
         """
-        for option, directory in (("--output-directory", output_directory), ("--drawing-directory", drawing_directory)):
-            if directory is not None and directory.exists() and not directory.is_dir():
-                raise NotADirectoryError(f"{option} {directory} is not a directory.")
         stems: list[str] = [Path(image_path).stem for image_path in image_paths]
+        # File systems that ignore case or the composition of accents may keep one file for several of these names.
+        folded: list[str] = [unicodedata.normalize("NFKD", stem).casefold() for stem in stems]
+        folded_counts: Counter[str] = Counter(folded)
+        tried_stems: list[str] = [stem for stem, key in zip(stems, folded, strict=True) if folded_counts[key] > 1]
+        tried_stems.append(max(stems, key=lambda stem: len(os.fsencode(stem))))
+        for option, directory, suffix in (
+            ("--output-directory", output_directory, ".json"),
+            ("--drawing-directory", drawing_directory, ".png"),
+        ):
+            if directory is None:
+                continue
+            existing: Path = next(path for path in (directory, *directory.absolute().parents) if path.exists())
+            if not existing.is_dir():
+                raise NotADirectoryError(f"{option} {directory}: {existing} is not a directory.")
+            try:
+                with tempfile.TemporaryDirectory(dir=existing) as trial_directory:
+                    for stem in dict.fromkeys(tried_stems):
+                        (Path(trial_directory) / f"{stem}{suffix}").touch(exist_ok=False)
+            except FileExistsError as error:
+                raise ValueError(
+                    f"{option} {directory} keeps one file for the names of several images, which differ in case or "
+                    + f"accents only: {sorted(set(tried_stems[:-1]))}"
+                ) from error
+            except OSError as error:
+                raise OSError(
+                    f"{option} {directory} cannot be written to: {error.strerror}: {error.filename}"
+                ) from error
         inputs: list[tuple[str, Path]] = [("image", Path(image_path)) for image_path in image_paths]
         if boxes_directory is not None:
             inputs += [("box file", boxes_directory / f"{stem}.json") for stem in stems]
@@ -323,6 +364,8 @@ class EstimateCommand:
             replaced: str | None = kinds.get((status.st_dev, status.st_ino))
             if replaced is not None:
                 raise ValueError(f"{path} would overwrite the {replaced}; choose another {option}.")
+            if not path.is_file() or not os.access(path, os.W_OK):
+                raise PermissionError(f"{path} exists and cannot be overwritten; choose another {option}.")
 
     @staticmethod
     def _visualizer(config: PoseConfig) -> "PoseVisualizer":
@@ -350,7 +393,7 @@ class EstimateCommand:
         for path in present:
             try:
                 person_boxes[path.stem] = BoxFileReader.read(path, namespace.box_classes, namespace.min_box_score)
-            except (TypeError, ValueError) as error:
+            except (OSError, TypeError, ValueError, OverflowError, RecursionError) as error:
                 parser.error(f"unusable box file {path}: {error}")
         return person_boxes
 

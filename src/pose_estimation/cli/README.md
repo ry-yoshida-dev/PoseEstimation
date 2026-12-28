@@ -2,7 +2,7 @@
 
 ## Overview
 
-The `pose-estimate` command: estimate 2D poses in image files and write one JSON file per image, with XYXY boxes and keypoints in image pixels, and optionally a drawing. Top-down presets read person boxes from the JSON files `object-detect` writes, in any box format they state; images without a box file are reported and skipped, and unusable box files, and directories in which a written file would replace an image or a box file, are refused before the model is loaded. `--body-parts` keeps only the named parts of every pose.
+The `pose-estimate` command: estimate 2D poses in image files and write one JSON file per image, with XYXY boxes and keypoints in image pixels, and optionally a drawing. Top-down presets read person boxes from the JSON files `object-detect` writes, in any box format they state; images without a box file are reported and skipped, and unusable box files, directories that cannot be written to, and directories in which a written file would replace an image, a box file or the file of another image are refused before the model is loaded. `--body-parts` keeps only the named parts of every pose.
 
 ## Components
 
