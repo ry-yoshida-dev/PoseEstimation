@@ -242,8 +242,8 @@ tensors.to_batch()  # PoseBatch, copied to NumPy
 
 `row_groups_cuda` is an `inference_engine.TensorRowGroups`, the counterpart of `RowGroups` on the device.
 
-RTMO finds the persons itself and returns box, score and pose of each on one row. MotionBERT lifts the tracked
-Human3.6M poses of a video, a batch whose images are its frames:
+RTMO finds the persons itself and returns box, score and pose of each on one row, the boxes clipped to the image.
+MotionBERT lifts the tracked Human3.6M poses of a video, a batch whose images are its frames:
 
 ```python
 from pose_estimation import BOTTOM_UP_PRESETS, LIFTER_PRESETS, BottomUpLoader, LifterLoader, PoseBatch

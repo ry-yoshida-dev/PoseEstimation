@@ -7,6 +7,35 @@ the API.
 
 ## [Unreleased]
 
+### Changed
+
+- `estimate_boxes`, `estimate_crops` and `estimate_images` load images as the mini-batches need them, at most
+  `InputSampler.MAX_LOADED_PIXELS` at once, instead of padding all of them to one size and uploading them together.
+  Images without a box are not loaded.
+- `MotionBertLifter.lift` allocates memory for the frames a track spans, not for every track in every frame.
+- **Breaking:** `MotionBertLifter.lift` marks the poses of tracks with fewer than 4 located keypoints in all their
+  frames as invalid, with NaN coordinates, instead of returning the model's answer to an empty input as valid.
+- **Breaking:** `select` of `PoseBatch`, `PoseResult` and, on the CPU, `PoseTensors` raises `IndexError` for negative
+  rows, which took persons from the end. `PoseTensors.select` also does for rows past the end.
+- **Breaking:** `triton_model_name` with another runtime than Triton raises `ValueError`; it was ignored.
+- **Breaking:** `CropPlacement.from_slices` raises `ValueError` for empty, inverted or non-finite regions, and
+  `CropPlacement` for image sizes that are not finite.
+- **Breaking:** `estimate_boxes` raises `ValueError` for infinite box scores before the model runs.
+- **Breaking:** `pose-estimate` refuses `--boxes-directory` with a bottom-up estimator, configs with both a `top_down`
+  and a `bottom_up` section, and confidences in box files that are not finite numbers or null.
+- **Breaking:** the boxes of `RtmoPoseEstimator` are clipped to the image, as those of ObjectDetection are, and persons
+  whose box is wholly outside it, on the border around the scaled image, are dropped. Keypoints are not clipped.
+- `pose-estimate` reads the box files before it loads the model, and reports and skips images without one; it stops
+  when no image has one.
+
+### Fixed
+
+- Models with another number of keypoints than the layout of the settings are refused. With `body_parts` or a flip
+  test, keypoints of the wrong meaning were returned.
+- SimCC outputs whose bins do not fit the input size and split ratio of the settings are refused. Every keypoint was
+  scaled by the ratio of the sizes.
+- The confidences `MotionBertLifter.lift` gives its model are limited to 1 with either normalization.
+
 ## [0.7.0] - 2026-12-28
 
 Needs InferenceEngine 0.6.0.

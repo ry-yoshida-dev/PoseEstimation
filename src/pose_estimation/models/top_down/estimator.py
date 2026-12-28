@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -9,8 +9,8 @@ import torch
 from array_type import FloatArray
 from array_utility import RowGroups
 from geometry.planar import Box2DFormat, Boxes2D
-from image_container import ImageBatch, ImageInput
-from image_tools import CropRegions, ImageSize, LoadedImages, ResamplingCropper
+from image_container import ImageBatch, ImageInput, ImageSizes
+from image_tools import CropRegions, ImageSize, ResamplingCropper
 from inference_engine import DeviceConstant, HostUploader, TensorRowGroups, widest_float_dtype
 
 from ...coordinates import ImageCoordinateSpace
@@ -46,7 +46,8 @@ class TopDownPoseEstimator(PoseModel):
     Both run the same steps: crop regions, sampling, normalization, the model on batches of at most
     ``execution.batch_size`` inputs taken across all images, and decoding, every step on the device the model runs
     on and vectorized over the batch. The NumPy forms return a host ``PoseBatch``, the tensor forms a device
-    ``PoseTensors``.
+    ``PoseTensors``. The NumPy forms load images as the batches need them (``InputSampler.iter_inputs``), so the device
+    never holds more than a few large ones; the tensor forms take images that are on the device as a whole.
 
     The tensor forms never make the host wait for the device, except where the model runtime itself does (ONNX
     Runtime and Triton return their outputs after the run). The NumPy forms end with the copy of the results to the
@@ -109,20 +110,20 @@ class TopDownPoseEstimator(PoseModel):
         Raises
         ------
         ValueError
-            If there are no images, the row groups are missing for several images or do not divide the boxes among the
-            images, or a shape is wrong.
+            If there are no images, one has more than 8 bits per channel, the row groups are missing for several images
+            or do not divide the boxes among the images, a shape is wrong, or a box score is infinite.
         """
-        loaded: LoadedImages = self._sampler.cropper.load(images, self.device)
         if row_groups is None:
-            if len(loaded) > 1:
+            if len(images) > 1:
                 raise ValueError("row_groups are needed for several images.")
             row_groups = RowGroups.from_group_indices(np.zeros(len(boxes), dtype=np.int64), 1)
-        region_device: torch.device = ResamplingCropper.region_sizes(loaded).device
-        values: torch.Tensor = HostUploader.tensor(boxes.value, widest_float_dtype(region_device), region_device)
+        if box_scores is not None and np.any(np.isinf(box_scores)):
+            raise ValueError("box_scores must be finite, or NaN where unknown.")
+        host: torch.device = torch.device("cpu")
         return self._estimate_boxes(
-            loaded,
-            Boxes2D(values, boxes.box_format),
-            TensorRowGroups.from_row_groups(row_groups, region_device),
+            images,
+            Boxes2D(HostUploader.tensor(boxes.value, torch.float64, host), boxes.box_format),
+            TensorRowGroups.from_row_groups(row_groups, host),
             None
             if box_scores is None
             else HostUploader.tensor(box_scores, widest_float_dtype(self.device), self.device),
@@ -190,9 +191,9 @@ class TopDownPoseEstimator(PoseModel):
         Raises
         ------
         ValueError
-            If the placement does not have one map per crop.
+            If the placement does not have one map per crop, or a crop has more than 8 bits per channel.
         """
-        return self._estimate_crops(self._sampler.cropper.load(crops, self.device), placement).to_batch()
+        return self._estimate_crops(crops, placement).to_batch()
 
     def estimate_crop_tensors(self, crops: ImageBatch, placement: CropPlacement | None = None) -> PoseTensors:
         """
@@ -233,11 +234,13 @@ class TopDownPoseEstimator(PoseModel):
     def _flip_indices(self) -> DeviceConstant:
         return DeviceConstant(self.model_layout.flip_permutation)
 
-    def _estimate_crops(self, crops: LoadedImages, placement: CropPlacement | None) -> PoseTensors:
-        sizes: torch.Tensor = ResamplingCropper.region_sizes(crops)
+    def _estimate_crops(self, crops: ImageBatch | Sequence[ImageInput], placement: CropPlacement | None) -> PoseTensors:
         count: int = len(crops)
         if placement is not None and len(placement) != count:
             raise ValueError(f"the placement must have one map per crop. got {len(placement)} for {count}")
+        sizes: torch.Tensor = (
+            crops.device_sizes if isinstance(crops, ImageBatch) else torch.from_numpy(InputSampler.host_sizes(crops))
+        )
         extents: torch.Tensor = sizes.to(widest_float_dtype(sizes.device))
         whole: torch.Tensor = torch.cat((torch.zeros_like(extents), extents), dim=1)
         one_each: TensorRowGroups = TensorRowGroups(torch.arange(count + 1, device=sizes.device), count)
@@ -246,7 +249,7 @@ class TopDownPoseEstimator(PoseModel):
 
     def _estimate_boxes(
         self,
-        images: LoadedImages,
+        images: ImageBatch | Sequence[ImageInput],
         boxes: Boxes2D[torch.Tensor],
         row_groups: TensorRowGroups,
         box_scores: torch.Tensor | None,
@@ -265,17 +268,20 @@ class TopDownPoseEstimator(PoseModel):
 
     def _estimate_regions(
         self,
-        images: LoadedImages,
+        images: ImageBatch | Sequence[ImageInput],
         boxes: Boxes2D[torch.Tensor],
         row_groups: TensorRowGroups,
         box_scores: torch.Tensor | None,
     ) -> PoseTensors:
         """
-        Estimate one pose per box, given on the device of the image sizes.
+        Estimate one pose per box, given on the device of an image batch or, for images of the host, on the CPU.
         """
         device: torch.device = self.device
+        host_sizes: ImageSizes = images.sizes if isinstance(images, ImageBatch) else InputSampler.host_sizes(images)
+        sizes: torch.Tensor = images.device_sizes if isinstance(images, ImageBatch) else torch.from_numpy(host_sizes)
+        spaces: tuple[ImageCoordinateSpace, ...] = ImageCoordinateSpace.of_sizes(host_sizes)
         image_indices: torch.Tensor = row_groups.group_indices
-        is_visible: torch.Tensor = self._are_visible(boxes, ResamplingCropper.region_sizes(images)[image_indices])
+        is_visible: torch.Tensor = self._are_visible(boxes, sizes[image_indices])
         regions: CropRegions = CropRegions.from_boxes(boxes, self._sampler.cropper.size, self.settings.cropping.padding)
         # A box without a visible part runs through the model as an arbitrary region, since leaving it out would make
         # the host wait for the number of the others; its keypoints are marked invalid below.
@@ -291,7 +297,7 @@ class TopDownPoseEstimator(PoseModel):
             scores=torch.where(is_visible, located.scores, 0.0),
             is_valid=located.is_valid & is_visible,
             row_groups=row_groups.to(device),
-            spaces=ImageCoordinateSpace.of_sizes(ResamplingCropper.host_sizes(images)),
+            spaces=spaces,
             boxes=Boxes2D(HostUploader.move(boxes.value, device, widest_float_dtype(device)), boxes.box_format),
             person_scores=box_scores,
         )
@@ -301,7 +307,9 @@ class TopDownPoseEstimator(PoseModel):
         limits: torch.Tensor = sizes.to(boxes.value.dtype)
         return boxes.is_valid() & boxes.clipped(limits[:, 0], limits[:, 1]).is_valid()
 
-    def _locate(self, images: LoadedImages, regions: CropRegions, image_indices: torch.Tensor) -> CropKeypoints:
+    def _locate(
+        self, images: ImageBatch | Sequence[ImageInput], regions: CropRegions, image_indices: torch.Tensor
+    ) -> CropKeypoints:
         device: torch.device = self.device
         keypoints: int = self.layout.size
         if len(regions) == 0:
@@ -312,10 +320,15 @@ class TopDownPoseEstimator(PoseModel):
             )
         batch_size: int = self.settings.execution.batch_size
         step: int = batch_size // 2 if self.settings.is_flip_test else batch_size
-        parts: list[CropKeypoints] = [
-            self._infer(self._sampler.sample(images, regions[rows], image_indices[rows], device))
-            for rows in (slice(start, start + step) for start in range(0, len(regions), step))
-        ]
+        batches: Iterator[torch.Tensor] = (
+            (
+                self._sampler.sample(images, regions[rows], image_indices[rows], device)
+                for rows in (slice(start, start + step) for start in range(0, len(regions), step))
+            )
+            if isinstance(images, ImageBatch)
+            else self._sampler.iter_inputs(images, regions, image_indices.numpy(), step, device)
+        )
+        parts: list[CropKeypoints] = [self._infer(inputs) for inputs in batches]
         return CropKeypoints(
             fractions=self._narrow(torch.cat([part.fractions for part in parts]), 1),
             scores=self._narrow(torch.cat([part.scores for part in parts]), 1),
@@ -328,6 +341,14 @@ class TopDownPoseEstimator(PoseModel):
             inputs = torch.cat((inputs, inputs.flip(-1)))
         outputs: dict[str, torch.Tensor] = self.model.run_tensors({self.model.input_names[0]: inputs})
         selected: dict[str, torch.Tensor] = {name: outputs[name] for name in self.decoder.output_names}
+        # Narrowing and mirroring index the keypoints, which would take those of another format without an error.
+        expected: tuple[int, int] = (int(inputs.shape[0]), self.model_layout.size)
+        for name, values in selected.items():
+            if tuple(values.shape[:2]) != expected:
+                raise ValueError(
+                    f"{name} must start with {expected}, the crops and the keypoints of {self.model_layout.name}. "
+                    + f"got shape {tuple(values.shape)}"
+                )
         if self.settings.is_flip_test:
             flip_indices: torch.Tensor = self._flip_indices.on(
                 selected[self.decoder.output_names[0]].device, torch.int64

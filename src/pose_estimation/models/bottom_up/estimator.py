@@ -1,15 +1,16 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from typing import ClassVar
 
+import numpy as np
 import torch
 from geometry.planar import Box2DFormat, Boxes2D
-from image_container import ImageBatch, ImageInput
-from image_tools import CropRegions, ImageSize, LoadedImages, ResamplingCropper
-from inference_engine import TensorRowGroups, widest_float_dtype
+from image_container import ImageBatch, ImageInput, ImageSizes
+from image_tools import CropRegions, ImageSize, ResamplingCropper
+from inference_engine import HostUploader, TensorRowGroups, widest_float_dtype
 
 from ...coordinates import ImageCoordinateSpace
 from ...results import PoseBatch
@@ -28,13 +29,16 @@ class RtmoPoseEstimator(PoseModel):
     (``resize_mode='fit'``, non-UDP warp); the model returns at most ``N`` persons per image after its own
     non-maximum suppression, as boxes ``dets`` (x1, y1, x2, y2, score) and ``keypoints`` (x, y, score) in input
     pixels. Persons scoring above ``score_threshold`` are kept and mapped back to the images, as mmpose's
-    ``BottomupPoseEstimator`` maps them. The result holds the box, the score and the keypoints of a person in the same
-    row, so it is the detection and the pose of an image at once.
+    ``BottomupPoseEstimator`` maps them. Boxes are clipped to the image, as ObjectDetection's are, and persons whose box
+    is wholly outside it dropped; mmpose clips to the input, whose border is not part of the image. Keypoints are not
+    clipped, since those of a person the image cuts off can be outside. The result holds the box, the score and the
+    keypoints of a person in the same row, so it is the detection and the pose of an image at once.
 
     Every step runs on the device the model runs on, vectorized over the batch. The outputs of all batches are
     concatenated and the rows of the kept persons found once: that is the one place the host waits for the device, once
     per call, since the number of kept persons decides the result's size (besides ONNX Runtime and Triton returning
-    their outputs after each run).
+    their outputs after each run). ``estimate_images`` loads images as the batches need them, so the device never holds
+    more than a few large ones.
 
     The model's own suppression drops persons below ``nms_score_threshold`` and pads every image's rows with filler
     rows scoring below it, which can be permuted across the images of a batch; ``score_threshold`` must therefore
@@ -87,9 +91,9 @@ class RtmoPoseEstimator(PoseModel):
         Raises
         ------
         ValueError
-            If there are no images.
+            If there are no images, or one has more than 8 bits per channel.
         """
-        return self._estimate(self._sampler.cropper.load(images, self.device)).to_batch()
+        return self._estimate(images).to_batch()
 
     def estimate_image_tensors(self, images: ImageBatch) -> PoseTensors:
         """
@@ -124,24 +128,28 @@ class RtmoPoseEstimator(PoseModel):
             normalization=None,
         )
 
-    def _estimate(self, images: LoadedImages) -> PoseTensors:
+    def _estimate(self, images: ImageBatch | Sequence[ImageInput]) -> PoseTensors:
         if len(images) == 0:
             raise ValueError("at least one image is needed.")
         device: torch.device = self.device
         size: ImageSize = self._sampler.cropper.size
-        sizes: torch.Tensor = ResamplingCropper.region_sizes(images)
+        host_sizes: ImageSizes = images.sizes if isinstance(images, ImageBatch) else InputSampler.host_sizes(images)
+        sizes: torch.Tensor = images.device_sizes if isinstance(images, ImageBatch) else torch.from_numpy(host_sizes)
+        spaces: tuple[ImageCoordinateSpace, ...] = ImageCoordinateSpace.of_sizes(host_sizes)
         regions: CropRegions = CropRegions.letterbox(sizes.to(widest_float_dtype(sizes.device)), size)
         chunks: list[tuple[torch.Tensor, ...]] = []
         step: int = self.settings.execution.batch_size
-        for start in range(0, len(images), step):
-            rows: slice = slice(start, start + step)
-            chunk: CropRegions = regions[rows]
-            own_images: torch.Tensor = torch.arange(len(chunk), dtype=torch.int64, device=sizes.device)
-            inputs: torch.Tensor = self._sampler.sample(images[rows], chunk, own_images, device)
+        starts: range = range(0, len(images), step)
+        batches: Iterator[torch.Tensor] = (
+            (self._sample_whole(images[start : start + step], regions[start : start + step]) for start in starts)
+            if isinstance(images, ImageBatch)
+            else self._sampler.iter_inputs(images, regions, np.arange(len(images)), step, device)
+        )
+        for start, inputs in zip(starts, batches, strict=True):
             outputs: dict[str, torch.Tensor] = self.model.run_tensors({self.model.input_names[0]: inputs})
             chunks.append(
                 self._persons(
-                    InputSampler.move_regions(chunk, device),
+                    InputSampler.move_regions(regions[start : start + step], device),
                     start,
                     outputs[self.PERSONS_OUTPUT],
                     outputs[self.KEYPOINTS_OUTPUT],
@@ -150,8 +158,11 @@ class RtmoPoseEstimator(PoseModel):
         boxes, person_scores, coordinates, scores, image_indices = (
             torch.cat(parts) for parts in zip(*chunks, strict=True)
         )
+        limits: torch.Tensor = HostUploader.move(sizes, device, boxes.dtype)[image_indices]
+        clipped: Boxes2D[torch.Tensor] = Boxes2D(boxes, Box2DFormat.XYXY).clipped(limits[:, 0], limits[:, 1])
+        is_kept: torch.Tensor = (person_scores > self.settings.parameters.score_threshold) & clipped.is_valid()
         # The host waits here, once per call, for the number of persons.
-        kept: torch.Tensor = (person_scores > self.settings.parameters.score_threshold).nonzero().squeeze(1)
+        kept: torch.Tensor = is_kept.nonzero().squeeze(1)
         kept_scores: torch.Tensor = scores[kept].float()
         return PoseTensors(
             layout=self.layout,
@@ -159,10 +170,14 @@ class RtmoPoseEstimator(PoseModel):
             scores=kept_scores,
             is_valid=torch.ones_like(kept_scores, dtype=torch.bool),
             row_groups=TensorRowGroups.from_group_indices(image_indices[kept], len(images)),
-            spaces=ImageCoordinateSpace.of_sizes(ResamplingCropper.host_sizes(images)),
-            boxes=Boxes2D(boxes[kept], Box2DFormat.XYXY),
+            spaces=spaces,
+            boxes=clipped[kept],
             person_scores=person_scores[kept].float(),
         )
+
+    def _sample_whole(self, images: ImageBatch, regions: CropRegions) -> torch.Tensor:
+        own_images: torch.Tensor = torch.arange(len(images), dtype=torch.int64, device=images.device)
+        return self._sampler.sample(images, regions, own_images, self.device)
 
     def _persons(
         self, regions: CropRegions, first_image: int, detections: torch.Tensor, keypoints: torch.Tensor

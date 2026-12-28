@@ -1,4 +1,5 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import cast
 
 import numpy as np
@@ -7,8 +8,8 @@ import torch
 from array_type import FloatArray, IndexArray, UInt8Array
 from array_utility import RowGroups
 from geometry import Box2DFormat, Boxes2D
-from image_container import ImageBatch
-from image_tools import SamplingLibrary
+from image_container import ImageBatch, ImageInput
+from image_tools import LoadedImages, ResamplingCropper, SamplingLibrary
 from inference_engine import (
     Device,
     ModelRuntime,
@@ -35,6 +36,7 @@ from pose_estimation import (
     TopDownSettings,
     VitPoseParameters,
 )
+from pose_estimation.models.input_sampler import InputSampler
 from pose_estimation.models.top_down.backends.keypoint_decoder import KeypointDecoder
 from pose_estimation.models.top_down.backends.rtmpose.keypoint_decoder import RtmPoseKeypointDecoder
 from pose_estimation.models.top_down.backends.vitpose.keypoint_decoder import VitPoseKeypointDecoder
@@ -255,6 +257,51 @@ def test_chunking_by_batch_size_changes_nothing(is_flip_test: bool) -> None:
     _assert_same(chunked, whole)
 
 
+@pytest.mark.parametrize("is_flip_test", [False, True])
+def test_images_are_loaded_with_the_batches_that_show_them(is_flip_test: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    loads: list[int] = []
+    load = ResamplingCropper.load
+
+    def recording(self: ResamplingCropper, images: Sequence[ImageInput], device: torch.device) -> LoadedImages:
+        loads.append(len(images))
+        return load(self, images, device)
+
+    monkeypatch.setattr(ResamplingCropper, "load", recording)
+    images: list[Image.Image] = _pil([_images()[0]] * 7)
+    # Images 0 to 6 hold 5, 0, 1, 1, 0, 1 and 1 persons.
+    row_groups: RowGroups = RowGroups.from_counts(np.asarray([5, 0, 1, 1, 0, 1, 1], dtype=np.int64))
+    boxes: FloatArray = np.repeat(_boxes()[:1], 9, axis=0)
+    poses: ImagePoses = make_estimator(batch_size=4 if is_flip_test else 2, is_flip_test=is_flip_test).estimate_boxes(
+        images, Boxes2D(boxes, Box2DFormat.XYXY), row_groups
+    )
+    # Batches of 2 persons show the images 00, 00, 02, 35, 6: image 0 is loaded once for the first two.
+    assert loads == [1, 2, 2, 1]
+    np.testing.assert_allclose(poses.coordinates, np.full_like(poses.coordinates, 1.0) * _dots()[0], atol=0.5)
+
+
+@pytest.mark.parametrize("sampler", list(SamplingLibrary))
+def test_loading_fewer_images_at_once_changes_nothing(
+    sampler: SamplingLibrary, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    images: list[Image.Image] = _pil([*_images(), *_images()])
+    boxes: Boxes2D[FloatArray] = Boxes2D(np.concatenate([_boxes(), _boxes()]), Box2DFormat.XYXY)
+    row_groups: RowGroups = RowGroups.from_counts(np.asarray([2, 1, 2, 1], dtype=np.int64))
+    together: ImagePoses = make_estimator(sampler).estimate_boxes(images, boxes, row_groups)
+    monkeypatch.setattr(InputSampler, "MAX_LOADED_PIXELS", 1)
+    _assert_same(make_estimator(sampler).estimate_boxes(images, boxes, row_groups), together)
+    np.testing.assert_allclose(together.coordinates[3:], together.coordinates[:3])
+
+
+def test_a_model_of_another_keypoint_format_is_refused() -> None:
+    estimator: TopDownPoseEstimator = make_estimator(body_parts=("right_arm",))
+    # The right arm is 2, 3 and 4 there, which are eyes and ears of the COCO-17 stand-in.
+    openpose: TopDownSettings = replace(estimator.settings, layout=StandardLayout.OPENPOSE_BODY_25)
+    with pytest.raises(ValueError, match="keypoints of openpose"):
+        TopDownPoseEstimator(
+            settings=openpose, model=estimator.model, decoder=estimator.decoder, license=UNDECLARED_LICENSE
+        ).estimate_boxes(_pil(_images()), Boxes2D(_boxes(), Box2DFormat.XYXY), _ROWS)
+
+
 def test_heatmap_models_land_within_one_heatmap_cell() -> None:
     poses: ImagePoses = make_estimator(is_heatmap=True).estimate_boxes(
         _pil(_images()), Boxes2D(_boxes(), Box2DFormat.XYXY), row_groups=_ROWS
@@ -331,6 +378,11 @@ def test_invalid_arguments_are_rejected() -> None:
         )
     with pytest.raises(ValueError, match="box_scores"):
         estimator.estimate_boxes(images, boxes, row_groups=_ROWS, box_scores=_SCORES[:2])
+    with pytest.raises(ValueError, match="finite"):
+        estimator.estimate_boxes(images, boxes, row_groups=_ROWS, box_scores=np.asarray([0.5, np.inf, 0.5]))
+    with pytest.raises(ValueError, match="image 1 has more than 8 bits"):
+        depth: Image.Image = Image.fromarray(np.zeros((300, 200), dtype=np.uint16))
+        estimator.estimate_boxes([images[0], depth], boxes, row_groups=_ROWS)
     with pytest.raises(ValueError, match="at least one"):
         estimator.estimate_boxes([], boxes, row_groups=_ROWS)
     with pytest.raises(ValueError, match="outputs"):

@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import override
 
 import numpy as np
@@ -5,8 +6,8 @@ import pytest
 import torch
 from array_type import FloatArray, UInt8Array
 from geometry import Box2DFormat
-from image_container import ImageBatch
-from image_tools import SamplingLibrary
+from image_container import ImageBatch, ImageInput
+from image_tools import LoadedImages, ResamplingCropper, SamplingLibrary
 from inference_engine import Device, ModelRuntime, Precision, RuntimeSettings, TorchDevicePlacement, TorchModelRuntime
 from license_kit import UNDECLARED_LICENSE
 from model_downloader import WeightsSettings
@@ -14,6 +15,7 @@ from PIL import Image
 
 from pose_estimation import COCO_17, ImageCoordinateSpace, PoseBatch
 from pose_estimation.models.bottom_up import BottomUpSettings, RtmoPoseEstimator
+from pose_estimation.models.input_sampler import InputSampler
 from pose_estimation.results.tensors import PoseTensors
 
 type ImagePoses = PoseBatch[ImageCoordinateSpace]
@@ -125,6 +127,24 @@ def test_chunking_by_batch_size_changes_nothing() -> None:
     np.testing.assert_array_equal(chunked.row_groups.offsets, whole.row_groups.offsets)
 
 
+def test_images_are_loaded_one_batch_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    loads: list[int] = []
+    load = ResamplingCropper.load
+
+    def recording(self: ResamplingCropper, images: Sequence[ImageInput], device: torch.device) -> LoadedImages:
+        loads.append(len(images))
+        return load(self, images, device)
+
+    monkeypatch.setattr(ResamplingCropper, "load", recording)
+    images: list[Image.Image] = [Image.fromarray(image) for image in _images()]
+    expected: ImagePoses = make_estimator().estimate_images(images)
+    assert make_estimator(batch_size=2).estimate_images(images).person_count == 3
+    # Large images are loaded one by one, and still share a model call.
+    monkeypatch.setattr(InputSampler, "MAX_LOADED_PIXELS", 1)
+    np.testing.assert_allclose(make_estimator().estimate_images(images).coordinates, expected.coordinates)
+    assert loads == [3, 2, 1, 1, 1, 1]
+
+
 def test_chunks_with_different_row_counts_are_masked_together() -> None:
     images: list[Image.Image] = [Image.fromarray(image) for image in _images()]
     # Chunks of 2 and 1 images return 3 and 2 rows of the same person; every row is kept, none of the padding.
@@ -160,6 +180,30 @@ def test_boxes_scores_and_poses_share_their_rows() -> None:
     assert kept.boxes is not None
     np.testing.assert_allclose(kept.coordinates[:, 0], kept.boxes.center, atol=1e-6)
     np.testing.assert_array_equal(kept.row_groups.counts, [1, 0, 1])
+
+
+class BorderRtmo(torch.nn.Module):
+    """
+    Stand-in whose first person reaches past every side of the input and whose second one is in its top left corner.
+    """
+
+    def forward(self, input: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:  # noqa: A002 - ONNX input name
+        rows: list[list[float]] = [[-9.0, -9.0, _INPUT + 9.0, _INPUT + 9.0, 0.9], [1.0, 1.0, 9.0, 9.0, 0.8]]
+        detections: torch.Tensor = torch.tensor(rows, dtype=input.dtype, device=input.device)
+        keypoints: torch.Tensor = torch.full((2, COCO_17.size, 3), -5.0, dtype=input.dtype, device=input.device)
+        count: int = input.shape[0]
+        return detections.expand(count, -1, -1), keypoints.expand(count, -1, -1, -1)
+
+
+def test_boxes_are_clipped_to_the_image_and_keypoints_are_not() -> None:
+    images: list[Image.Image] = [Image.fromarray(image) for image in _images()]
+    poses: ImagePoses = make_estimator(model=BorderRtmo()).estimate_images(images)
+    assert poses.boxes is not None
+    # The corner of the input shows the border around the first two images, so a person there is not in them.
+    np.testing.assert_array_equal(poses.row_groups.counts, [1, 1, 2])
+    whole: FloatArray = np.asarray([(0, 0, width, height) for width, height in _SIZES], dtype=np.float64)
+    np.testing.assert_allclose(poses.boxes.to_format(Box2DFormat.XYXY)[:3], whole)
+    assert (poses.coordinates < 0.0).any(axis=(1, 2)).all()
 
 
 def test_invalid_arguments_are_rejected() -> None:
