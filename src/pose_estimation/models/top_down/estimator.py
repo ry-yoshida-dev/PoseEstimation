@@ -11,7 +11,7 @@ from array_utility import RowGroups
 from geometry.planar import Box2DFormat, Boxes2D
 from image_container import ImageBatch, ImageInput
 from image_tools import CropRegions, ImageSize, LoadedImages, ResamplingCropper
-from inference_engine import DeviceConstant, HostUploader, TensorRowGroups, WidestFloat
+from inference_engine import DeviceConstant, HostUploader, TensorRowGroups, widest_float_dtype
 
 from ...coordinates import ImageCoordinateSpace
 from ...results import PoseBatch
@@ -118,12 +118,14 @@ class TopDownPoseEstimator(PoseModel):
                 raise ValueError("row_groups are needed for several images.")
             row_groups = RowGroups.from_group_indices(np.zeros(len(boxes), dtype=np.int64), 1)
         region_device: torch.device = ResamplingCropper.region_sizes(loaded).device
-        values: torch.Tensor = HostUploader.tensor(boxes.value, WidestFloat.of(region_device), region_device)
+        values: torch.Tensor = HostUploader.tensor(boxes.value, widest_float_dtype(region_device), region_device)
         return self._estimate_boxes(
             loaded,
             Boxes2D(values, boxes.box_format),
             TensorRowGroups.from_row_groups(row_groups, region_device),
-            None if box_scores is None else HostUploader.tensor(box_scores, WidestFloat.of(self.device), self.device),
+            None
+            if box_scores is None
+            else HostUploader.tensor(box_scores, widest_float_dtype(self.device), self.device),
         ).to_batch()
 
     def estimate_box_tensors(
@@ -159,7 +161,7 @@ class TopDownPoseEstimator(PoseModel):
             If there are no images, or the row groups do not divide the boxes among the images.
         """
         device: torch.device = self.device
-        dtype: torch.dtype = WidestFloat.of(device)
+        dtype: torch.dtype = widest_float_dtype(device)
         return self._estimate_boxes(
             images.to(device),
             Boxes2D(HostUploader.move(boxes.value, device, dtype), boxes.box_format),
@@ -236,7 +238,7 @@ class TopDownPoseEstimator(PoseModel):
         count: int = len(crops)
         if placement is not None and len(placement) != count:
             raise ValueError(f"the placement must have one map per crop. got {len(placement)} for {count}")
-        extents: torch.Tensor = sizes.to(WidestFloat.of(sizes.device))
+        extents: torch.Tensor = sizes.to(widest_float_dtype(sizes.device))
         whole: torch.Tensor = torch.cat((torch.zeros_like(extents), extents), dim=1)
         one_each: TensorRowGroups = TensorRowGroups(torch.arange(count + 1, device=sizes.device), count)
         poses: PoseTensors = self._estimate_regions(crops, Boxes2D(whole, Box2DFormat.XYXY), one_each, None)
@@ -290,7 +292,7 @@ class TopDownPoseEstimator(PoseModel):
             is_valid=located.is_valid & is_visible,
             row_groups=row_groups.to(device),
             spaces=ImageCoordinateSpace.of_sizes(ResamplingCropper.host_sizes(images)),
-            boxes=Boxes2D(HostUploader.move(boxes.value, device, WidestFloat.of(device)), boxes.box_format),
+            boxes=Boxes2D(HostUploader.move(boxes.value, device, widest_float_dtype(device)), boxes.box_format),
             person_scores=box_scores,
         )
 

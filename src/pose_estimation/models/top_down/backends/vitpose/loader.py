@@ -9,7 +9,7 @@ from model_downloader import DownloadedModel, ModelDownloader
 
 from .....weights import POSE_WEIGHTS
 from ...settings import TopDownSettings
-from .export import VitPoseExportManifest
+from .export import ExportedVitPoseModels
 from .keypoint_decoder import VitPoseKeypointDecoder
 from .parameters import VitPoseParameters
 
@@ -65,17 +65,18 @@ class VitPoseLoader:
             )
         cls._check_layout(settings, parameters)
         directory: Path = Path(settings.weights.name).expanduser()
-        manifest: VitPoseExportManifest = VitPoseExportManifest.read(directory)
-        if manifest.expert is not parameters.expert:
+        exported_models: ExportedVitPoseModels = ExportedVitPoseModels.read(directory)
+        if exported_models.expert is not parameters.expert:
             raise ValueError(
-                f"{directory} was exported with the {manifest.expert.value} expert, not {parameters.expert.value}."
+                f"{directory} was exported with the {exported_models.expert.value} expert, "
+                + f"not {parameters.expert.value}."
             )
-        if (manifest.input_width, manifest.input_height) != (settings.input_width, settings.input_height):
+        if (exported_models.input_width, exported_models.input_height) != (settings.input_width, settings.input_height):
             raise ValueError(
-                f"{directory} takes crops of {manifest.input_width}x{manifest.input_height}, "
+                f"{directory} takes crops of {exported_models.input_width}x{exported_models.input_height}, "
                 + f"not {settings.input_width}x{settings.input_height}."
             )
-        return manifest.open_model(directory, settings.execution, settings.weights, model_downloader)
+        return exported_models.open_model(directory, settings.execution, settings.weights, model_downloader)
 
     @classmethod
     def load_network(

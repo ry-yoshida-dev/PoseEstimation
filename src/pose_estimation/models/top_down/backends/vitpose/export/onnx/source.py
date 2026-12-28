@@ -12,11 +12,11 @@ from .....settings import TopDownSettings
 from ...keypoint_decoder import VitPoseKeypointDecoder
 from ...network import VitPoseNetwork
 from ...parameters import VitPoseParameters
-from ..manifest import VitPoseExportManifest
+from ..models import ExportedVitPoseModels
 
 
 @dataclass(frozen=True, kw_only=True, eq=False)
-class VitPoseOnnxSource(OnnxCheckpointSource[VitPoseExportManifest]):
+class VitPoseOnnxSource(OnnxCheckpointSource[ExportedVitPoseModels]):
     """
     What is exported of a ViTPose checkpoint: the network PyTorch runs, from normalized crops to heatmaps.
 
@@ -63,7 +63,7 @@ class VitPoseOnnxSource(OnnxCheckpointSource[VitPoseExportManifest]):
         """
 
     @override
-    def manifest(self, runtime: RuntimeKind, model_names: Mapping[str, str]) -> VitPoseExportManifest:
+    def exported_models(self, runtime: RuntimeKind, model_names: Mapping[str, str]) -> ExportedVitPoseModels:
         """
         Record what the settings that load the export must match.
 
@@ -76,10 +76,10 @@ class VitPoseOnnxSource(OnnxCheckpointSource[VitPoseExportManifest]):
 
         Returns
         -------
-        VitPoseExportManifest
-            Manifest of the export.
+        ExportedVitPoseModels
+            Exported models.
         """
-        return VitPoseExportManifest(
+        return ExportedVitPoseModels(
             runtime=runtime,
             source_weights=self.settings.weights.name,
             graph=model_names[self.MODEL_NAME],

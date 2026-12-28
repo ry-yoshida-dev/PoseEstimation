@@ -7,7 +7,7 @@ import torch
 from data_scaler import FixedStandardizer
 from image_container import ChannelOrder
 from image_tools import CropRegions, LoadedImages, ResamplingCropper
-from inference_engine import HostUploader, WidestFloat
+from inference_engine import HostUploader, widest_float_dtype
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -77,7 +77,7 @@ class InputSampler:
         CropRegions
             The regions on ``device``.
         """
-        dtype: torch.dtype = WidestFloat.of(device)
+        dtype: torch.dtype = widest_float_dtype(device)
         return CropRegions(
             center=HostUploader.move(regions.center, device, dtype),
             scale=HostUploader.move(regions.scale, device, dtype),

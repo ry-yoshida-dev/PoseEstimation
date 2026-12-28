@@ -9,7 +9,7 @@ import torch
 from geometry.planar import Box2DFormat, Boxes2D
 from image_container import ImageBatch, ImageInput
 from image_tools import CropRegions, ImageSize, LoadedImages, ResamplingCropper
-from inference_engine import TensorRowGroups, WidestFloat
+from inference_engine import TensorRowGroups, widest_float_dtype
 
 from ...coordinates import ImageCoordinateSpace
 from ...results import PoseBatch
@@ -130,7 +130,7 @@ class RtmoPoseEstimator(PoseModel):
         device: torch.device = self.device
         size: ImageSize = self._sampler.cropper.size
         sizes: torch.Tensor = ResamplingCropper.region_sizes(images)
-        regions: CropRegions = CropRegions.letterbox(sizes.to(WidestFloat.of(sizes.device)), size)
+        regions: CropRegions = CropRegions.letterbox(sizes.to(widest_float_dtype(sizes.device)), size)
         chunks: list[tuple[torch.Tensor, ...]] = []
         step: int = self.settings.execution.batch_size
         for start in range(0, len(images), step):

@@ -8,7 +8,7 @@ from model_downloader import ModelDownloader
 from .....settings import TopDownSettings
 from ...loader import VitPoseLoader
 from ...parameters import VitPoseParameters
-from ..manifest import VitPoseExportManifest
+from ..models import ExportedVitPoseModels
 from .source import VitPoseOnnxSource
 
 
@@ -27,7 +27,7 @@ class VitPoseExporter:
         export_settings: OnnxExportSettings | None = None,
         *,
         model_downloader: ModelDownloader | None = None,
-    ) -> VitPoseExportManifest:
+    ) -> ExportedVitPoseModels:
         """
         Export the checkpoint of ``settings``.
 
@@ -47,8 +47,8 @@ class VitPoseExporter:
 
         Returns
         -------
-        VitPoseExportManifest
-            Manifest saved with the model.
+        ExportedVitPoseModels
+            Exported models, as recorded in ``directory``.
 
         Raises
         ------

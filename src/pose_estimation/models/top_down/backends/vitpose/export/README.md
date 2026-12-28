@@ -8,7 +8,7 @@ Export of ViTPose and ViTPose++ checkpoints to an ONNX file, or to a model repos
 
 | Component | Description |
 | --------- | ----------- |
-| [manifest.py](manifest.py) | `VitPoseExportManifest`: What `VitPoseExporter` records next to an exported model, from which `TopDownLoader` loads it. |
+| [models.py](models.py) | `ExportedVitPoseModels`: What `VitPoseExporter` records next to an exported model, from which `TopDownLoader` loads it. |
 | [onnx/](onnx/README.md) | Export to ONNX. |
 
 ## Examples

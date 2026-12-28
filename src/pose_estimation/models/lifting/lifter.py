@@ -6,7 +6,7 @@ from functools import cached_property
 import numpy as np
 import torch
 from array_type import BoolArray, FloatArray, IndexArray
-from inference_engine import DeviceConstant, HostUploader, WidestFloat
+from inference_engine import DeviceConstant, HostUploader, widest_float_dtype
 
 from ...coordinates import ImageCoordinateSpace, SpatialCoordinateSpace, SpatialReference
 from ...keypoints import Human36mKeypoint, LayoutRestriction
@@ -179,7 +179,7 @@ class MotionBertLifter(PoseModel):
         if tuple(scores.shape) != tuple(keypoints.shape[:3]):
             raise ValueError(f"scores must have shape {tuple(keypoints.shape[:3])}. got {tuple(scores.shape)}")
         device: torch.device = self.device
-        dtype: torch.dtype = WidestFloat.of(device)
+        dtype: torch.dtype = widest_float_dtype(device)
         motion: torch.Tensor = self._normalize(
             HostUploader.move(keypoints, device, dtype), HostUploader.move(scores, device, dtype), image_size
         )

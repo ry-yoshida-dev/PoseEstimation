@@ -1,3 +1,3 @@
-from .manifest import VitPoseExportManifest
+from .models import ExportedVitPoseModels
 
-__all__ = ["VitPoseExportManifest"]
+__all__ = ["ExportedVitPoseModels"]

@@ -7,7 +7,7 @@ from model_downloader import ModelDownloader
 
 from ...loader import LifterLoader
 from ...settings import LifterSettings
-from ..manifest import MotionBertExportManifest
+from ..models import ExportedMotionBertModels
 from .source import MotionBertOnnxSource
 
 
@@ -26,7 +26,7 @@ class MotionBertExporter:
         export_settings: OnnxExportSettings | None = None,
         *,
         model_downloader: ModelDownloader | None = None,
-    ) -> MotionBertExportManifest:
+    ) -> ExportedMotionBertModels:
         """
         Export the checkpoint of ``settings``.
 
@@ -46,8 +46,8 @@ class MotionBertExporter:
 
         Returns
         -------
-        MotionBertExportManifest
-            Manifest saved with the model.
+        ExportedMotionBertModels
+            Exported models, as recorded in ``directory``.
 
         Raises
         ------

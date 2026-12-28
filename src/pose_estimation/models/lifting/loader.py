@@ -8,7 +8,7 @@ from model_downloader import DownloadedModel, ModelDownloader
 from model_loader import StateDictLoader
 
 from ...weights import POSE_WEIGHTS
-from .export import MotionBertExportManifest
+from .export import ExportedMotionBertModels
 from .lifter import MotionBertLifter
 from .network import DSTformer
 from .settings import LifterSettings
@@ -46,7 +46,7 @@ class LifterLoader:
         RuntimeError
             If the checkpoint does not match the architecture of the parameters.
         FileNotFoundError
-            If local weights do not exist, or the export directory has no manifest.
+            If local weights do not exist, or the export directory has no record.
         ValueError
             If the export was made for another runtime, or from a network of another architecture, or a license is given
             for catalog weights.
@@ -61,12 +61,12 @@ class LifterLoader:
             license: LicenseExpression = downloader.check_use(POSE_WEIGHTS, settings.weights)
             return MotionBertLifter(settings=settings, model=model, license=license)
         directory: Path = Path(settings.weights.name).expanduser()
-        manifest: MotionBertExportManifest = MotionBertExportManifest.read(directory)
-        if manifest.architecture != settings.parameters.architecture:
+        exported_models: ExportedMotionBertModels = ExportedMotionBertModels.read(directory)
+        if exported_models.architecture != settings.parameters.architecture:
             raise ValueError(
-                f"{directory} was exported with {manifest.architecture}, not {settings.parameters.architecture}."
+                f"{directory} was exported with {exported_models.architecture}, not {settings.parameters.architecture}."
             )
-        model, license = manifest.open_model(directory, settings.execution, settings.weights, downloader)
+        model, license = exported_models.open_model(directory, settings.execution, settings.weights, downloader)
         return MotionBertLifter(settings=settings, model=model, license=license)
 
     @staticmethod

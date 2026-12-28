@@ -29,9 +29,9 @@ from pose_estimation.models.lifting import (
     MotionBertArchitecture,
     MotionBertParameters,
 )
-from pose_estimation.models.lifting.export import MotionBertExportManifest
+from pose_estimation.models.lifting.export import ExportedMotionBertModels
 from pose_estimation.models.top_down import TopDownBackend, TopDownLoader, TopDownSettings, VitPoseExpert
-from pose_estimation.models.top_down.backends.vitpose.export import VitPoseExportManifest
+from pose_estimation.models.top_down.backends.vitpose.export import ExportedVitPoseModels
 from pose_estimation.models.top_down.backends.vitpose.network import VitPoseNetwork
 
 URL: str = "localhost:8000"
@@ -65,7 +65,7 @@ class ExportRuntime:
 
     def serve(self, directory: Path, monkeypatch: pytest.MonkeyPatch) -> InProcessTritonServer:
         server: InProcessTritonServer = InProcessTritonServer(
-            directory / VitPoseExportManifest.TRITON_REPOSITORY_DIRECTORY, self.protocol, URL
+            directory / ExportedVitPoseModels.TRITON_REPOSITORY_DIRECTORY, self.protocol, URL
         )
         monkeypatch.setitem(sys.modules, self.protocol.client_module, server.client_module())
         return server
@@ -107,9 +107,9 @@ def _lift(settings: LifterSettings, frames: int) -> torch.Tensor:
     return LifterLoader.load(settings).lift_tensors(keypoints, scores, (640.0, 360.0))
 
 
-def _write_onnx_manifest(directory: Path, source_weights: str) -> LifterSettings:
+def _write_exported_models(directory: Path, source_weights: str) -> LifterSettings:
     """Record an export without its model, which is opened only after the use is checked."""
-    MotionBertExportManifest(
+    ExportedMotionBertModels(
         runtime=RuntimeKind.ONNX,
         source_weights=source_weights,
         graph="lifter.onnx",
@@ -132,9 +132,9 @@ def test_exported_vitpose_matches_pytorch(
 ) -> None:
     settings: TopDownSettings = vitpose_settings(tmp_path, expert, expert_count)
     directory: Path = tmp_path / "export"
-    manifest: VitPoseExportManifest = VitPoseExporter().export(settings, directory, runtime.export_settings)
-    assert manifest == VitPoseExportManifest.read(directory)
-    assert (manifest.expert, manifest.keypoint_count) == (expert, expert.layout.layout.size)
+    exported_models: ExportedVitPoseModels = VitPoseExporter().export(settings, directory, runtime.export_settings)
+    assert exported_models == ExportedVitPoseModels.read(directory)
+    assert (exported_models.expert, exported_models.keypoint_count) == (expert, expert.layout.layout.size)
     server: InProcessTritonServer = runtime.serve(directory, monkeypatch)
     exported: TopDownSettings = runtime.load(settings, directory)
     # With the flip test, 3 persons run in batches of 4 and 2 crops; without it, 1 person is a batch of 1.
@@ -151,8 +151,8 @@ def test_exported_vitpose_matches_pytorch(
 def test_exported_model_runs_the_expert_of_the_settings(tmp_path: Path, expert: VitPoseExpert) -> None:
     settings: TopDownSettings = vitpose_settings(tmp_path, expert, 6)
     directory: Path = tmp_path / "export"
-    manifest: VitPoseExportManifest = VitPoseExporter().export(settings, directory)
-    model: ModelRuntime = ONNX.load(settings, directory).execution.open_model(directory, manifest.graph)
+    exported_models: ExportedVitPoseModels = VitPoseExporter().export(settings, directory)
+    model: ModelRuntime = ONNX.load(settings, directory).execution.open_model(directory, exported_models.graph)
     crops: torch.Tensor = torch.rand((5, 3, INPUT_HEIGHT, INPUT_WIDTH), generator=torch.Generator().manual_seed(0))
     heatmaps: torch.Tensor = model.run_tensors({VitPoseNetwork.INPUT_NAME: crops})["heatmaps"]
     for dataset_index in range(6):
@@ -171,9 +171,11 @@ def test_exported_motionbert_matches_pytorch(
 ) -> None:
     settings: LifterSettings = motionbert_settings(tmp_path, is_root_relative)
     directory: Path = tmp_path / "export"
-    manifest: MotionBertExportManifest = MotionBertExporter().export(settings, directory, runtime.export_settings)
-    assert manifest == MotionBertExportManifest.read(directory)
-    assert manifest.architecture == settings.parameters.architecture
+    exported_models: ExportedMotionBertModels = MotionBertExporter().export(
+        settings, directory, runtime.export_settings
+    )
+    assert exported_models == ExportedMotionBertModels.read(directory)
+    assert exported_models.architecture == settings.parameters.architecture
     server: InProcessTritonServer = runtime.serve(directory, monkeypatch)
     exported: LifterSettings = runtime.load(settings, directory)
     # One frame, one whole clip, and two whole clips followed by a shorter one, in batches of 4 and 2 clips.
@@ -184,14 +186,14 @@ def test_exported_motionbert_matches_pytorch(
 
 def test_triton_models_are_named_after_the_weights_by_default(tmp_path: Path) -> None:
     settings: LifterSettings = motionbert_settings(tmp_path)
-    manifest: MotionBertExportManifest = MotionBertExporter().export(
+    exported_models: ExportedMotionBertModels = MotionBertExporter().export(
         settings, tmp_path / "export", OnnxExportSettings(runtime=RuntimeKind.TRITON)
     )
-    assert manifest.graph == "best_epoch_lifter"
+    assert exported_models.graph == "best_epoch_lifter"
 
 
 def test_exports_load_only_with_settings_describing_them(tmp_path: Path) -> None:
-    VitPoseExportManifest(
+    ExportedVitPoseModels(
         runtime=RuntimeKind.ONNX,
         source_weights="vitpose-plus-small",
         graph="estimator.onnx",
@@ -214,7 +216,7 @@ def test_exports_load_only_with_settings_describing_them(tmp_path: Path) -> None
         TopDownLoader.load(replace(settings, parameters={"expert": "mpii"}, layout=StandardLayout.MPII_16))
     with pytest.raises(ValueError, match="crops of 192x256, not 288x384"):
         TopDownLoader.load(replace(settings, input_width=288, input_height=384))
-    lifter: LifterSettings = _write_onnx_manifest(tmp_path, "motionbert-h36m")
+    lifter: LifterSettings = _write_exported_models(tmp_path, "motionbert-h36m")
     with pytest.raises(ValueError, match="was exported with"):
         LifterLoader.load(
             replace(lifter, parameters=MotionBertParameters(architecture=MotionBertArchitecture(depth=4)))
@@ -243,11 +245,11 @@ def test_exports_record_the_triton_model_name_themselves() -> None:
 def test_exports_have_the_license_of_the_weights_they_were_made_from(tmp_path: Path) -> None:
     # MotionBERT was trained on AMASS, which may not be used commercially.
     with pytest.raises(UseRestrictionError):
-        LifterLoader.load(_write_onnx_manifest(tmp_path, "motionbert-h36m"), _COMMERCIAL)
+        LifterLoader.load(_write_exported_models(tmp_path, "motionbert-h36m"), _COMMERCIAL)
     with pytest.raises(ValueError, match="catalog"):
-        LifterLoader.load(_licensed(_write_onnx_manifest(tmp_path, "motionbert-h36m")))
+        LifterLoader.load(_licensed(_write_exported_models(tmp_path, "motionbert-h36m")))
     # Local weights without a declared license are refused; with one, only the missing model stops the export.
-    local: LifterSettings = _write_onnx_manifest(tmp_path, "/data/best_epoch.bin")
+    local: LifterSettings = _write_exported_models(tmp_path, "/data/best_epoch.bin")
     with pytest.raises(UseRestrictionError):
         LifterLoader.load(local, _COMMERCIAL)
     with pytest.raises(FileNotFoundError, match=r"lifter\.onnx"):

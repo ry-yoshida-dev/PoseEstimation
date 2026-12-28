@@ -47,7 +47,7 @@ class TopDownLoader:
         license_kit.UseRestrictionError
             If the licensing does not permit the intended use.
         FileNotFoundError
-            If local weights do not exist, or the export directory has no manifest.
+            If local weights do not exist, or the export directory has no record.
         ValueError
             If the backend does not run with ``execution.runtime``, ``triton_model_name`` is missing or not used, the
             weights or the export do not match the settings, or a license is given for catalog weights.

@@ -8,7 +8,7 @@ Export of MotionBERT checkpoints to an ONNX file, or to a model repository a Tri
 
 | Component | Description |
 | --------- | ----------- |
-| [manifest.py](manifest.py) | `MotionBertExportManifest`: What `MotionBertExporter` records next to an exported model, from which `LifterLoader` loads it. |
+| [models.py](models.py) | `ExportedMotionBertModels`: What `MotionBertExporter` records next to an exported model, from which `LifterLoader` loads it. |
 | [onnx/](onnx/README.md) | Export to ONNX. |
 
 ## Examples

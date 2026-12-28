@@ -5,7 +5,7 @@ from typing import ClassVar
 import cv2
 import torch
 import torch.nn.functional as functional
-from inference_engine import DeviceConstant, WidestFloat
+from inference_engine import DeviceConstant, widest_float_dtype
 
 
 class VitPoseDarkRefiner:
@@ -59,7 +59,7 @@ class VitPoseDarkRefiner:
             makes NumPy raise in the reference, the location is left unrefined.
         """
         batch, keypoints, height, width = heatmaps.shape
-        dtype: torch.dtype = WidestFloat.of(heatmaps.device)
+        dtype: torch.dtype = widest_float_dtype(heatmaps.device)
         logs: torch.Tensor = torch.log(self._smooth(heatmaps).clamp(self.CLIP_MIN, self.CLIP_MAX))
         padded: torch.Tensor = functional.pad(
             logs.reshape(batch * keypoints, 1, height, width), (1, 1, 1, 1), mode="replicate"

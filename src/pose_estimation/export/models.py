@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import override
 
-from inference_engine import ExportManifest, ModelRuntime, RuntimeSettings
+from inference_engine import ExportedModels, ModelRuntime, RuntimeSettings
 from license_kit import LicenseExpression
 from model_downloader import ModelDownloader, WeightsSettings
 
@@ -12,11 +12,11 @@ from ..weights import POSE_WEIGHTS
 
 
 @dataclass(frozen=True, kw_only=True)
-class PoseExportManifest(ExportManifest):
+class ExportedPoseModels(ExportedModels):
     """
     What an export directory of a pose model records, and how its model is opened again.
 
-    The base of the manifests of ViTPose and MotionBERT, which name their file and add what the settings must match.
+    The base of the records of ViTPose and MotionBERT, which name their file and add what the settings must match.
 
     Attributes
     ----------
@@ -62,7 +62,7 @@ class PoseExportManifest(ExportManifest):
         Parameters
         ----------
         directory : Path
-            Export directory this manifest was read from.
+            Export directory this record was read from.
         execution : RuntimeSettings
             Runtime and device.
         weights : WeightsSettings

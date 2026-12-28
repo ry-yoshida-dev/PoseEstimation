@@ -3,12 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 
-from .....export_manifest import PoseExportManifest
+from ......export import ExportedPoseModels
 from ..expert import VitPoseExpert
 
 
 @dataclass(frozen=True, kw_only=True)
-class VitPoseExportManifest(PoseExportManifest):
+class ExportedVitPoseModels(ExportedPoseModels):
     """
     What ``VitPoseExporter`` records next to an exported model, from which ``TopDownLoader`` loads it.
 
@@ -24,7 +24,7 @@ class VitPoseExportManifest(PoseExportManifest):
         Height of the crops the model takes, in pixels.
     """
 
-    MANIFEST_FILE: ClassVar[str] = "vitpose_export.json"
+    FILE_NAME: ClassVar[str] = "vitpose_export.json"
     EXPORT_KIND: ClassVar[str] = "ViTPose"
 
     expert: VitPoseExpert

@@ -1,3 +1,3 @@
-from .manifest import MotionBertExportManifest
+from .models import ExportedMotionBertModels
 
-__all__ = ["MotionBertExportManifest"]
+__all__ = ["ExportedMotionBertModels"]

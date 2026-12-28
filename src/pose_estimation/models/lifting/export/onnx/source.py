@@ -10,11 +10,11 @@ from inference_engine import OnnxCheckpointExporter, OnnxCheckpointSource, OnnxM
 
 from ...network import DSTformer
 from ...settings import LifterSettings
-from ..manifest import MotionBertExportManifest
+from ..models import ExportedMotionBertModels
 
 
 @dataclass(frozen=True, kw_only=True, eq=False)
-class MotionBertOnnxSource(OnnxCheckpointSource[MotionBertExportManifest]):
+class MotionBertOnnxSource(OnnxCheckpointSource[ExportedMotionBertModels]):
     """
     What is exported of a MotionBERT checkpoint: the network PyTorch runs, from normalized clips to 3D joints.
 
@@ -64,7 +64,7 @@ class MotionBertOnnxSource(OnnxCheckpointSource[MotionBertExportManifest]):
         """
 
     @override
-    def manifest(self, runtime: RuntimeKind, model_names: Mapping[str, str]) -> MotionBertExportManifest:
+    def exported_models(self, runtime: RuntimeKind, model_names: Mapping[str, str]) -> ExportedMotionBertModels:
         """
         Record what the settings that load the export must match.
 
@@ -77,10 +77,10 @@ class MotionBertOnnxSource(OnnxCheckpointSource[MotionBertExportManifest]):
 
         Returns
         -------
-        MotionBertExportManifest
-            Manifest of the export.
+        ExportedMotionBertModels
+            Exported models.
         """
-        return MotionBertExportManifest(
+        return ExportedMotionBertModels(
             runtime=runtime,
             source_weights=self.settings.weights.name,
             graph=model_names[self.MODEL_NAME],

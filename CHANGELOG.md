@@ -7,6 +7,21 @@ the API.
 
 ## [Unreleased]
 
+Needs InferenceEngine 0.6.0.
+
+### Changed
+
+- **Breaking:** what was called an export manifest is named after what it holds, as in InferenceEngine. The JSON files
+  are unchanged, so existing exports load.
+
+  | Before | After |
+  | ------ | ----- |
+  | `PoseExportManifest` | `ExportedPoseModels` |
+  | `VitPoseExportManifest` | `ExportedVitPoseModels` |
+  | `MotionBertExportManifest` | `ExportedMotionBertModels` |
+  | `models.export_manifest` | `export` |
+  | `manifest` in the `export` folder of a model | `models` in the same folder |
+
 ## [0.6.0] - 2026-12-28
 
 ### Added
