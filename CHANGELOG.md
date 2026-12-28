@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 InferenceEngine 0.4.0 and the ModelDownloader release with `WeightsSettings` are needed. Export directories written by 0.3.0 still load, and results are the same, up to
 floating-point rounding for the top-down estimators.
 
