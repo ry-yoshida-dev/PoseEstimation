@@ -29,6 +29,8 @@ Needs ImageTools 0.3.0.
   and a `bottom_up` section, and confidences in box files that are not finite numbers or null.
 - **Breaking:** the boxes of `RtmoPoseEstimator` are clipped to the image, as those of ObjectDetection are, and persons
   whose box is wholly outside it, on the border around the scaled image, are dropped. Keypoints are not clipped.
+- **Breaking:** `pose-estimate` refuses an `--output-directory` or `--drawing-directory` in which a written file would
+  replace a box file or an image, which it overwrote without a warning, and `--min-box-score nan`, which kept every box.
 - `pose-estimate` reads the box files before it loads the model, and reports and skips images without one; it stops
   when no image has one.
 
@@ -38,6 +40,10 @@ Needs ImageTools 0.3.0.
   test, keypoints of the wrong meaning were returned.
 - SimCC outputs whose bins do not fit the input size and split ratio of the settings are refused. Every keypoint was
   scaled by the ratio of the sizes.
+- `pose-estimate` reports weights that cannot be loaded, and output directories that are files, as an error message
+  instead of a traceback, the directories before the model is loaded.
+- `PoseTensors.to_batch` copies on the CPU too: changing the keypoints, scores or boxes of the tensors, or the boxes
+  given to the estimator, afterwards changed the batch.
 - The confidences `MotionBertLifter.lift` gives its model are limited to 1 with either normalization.
 
 ## [0.7.0] - 2026-12-28

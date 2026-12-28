@@ -144,7 +144,8 @@ from pose_estimation import TOP_DOWN_PRESETS, TopDownLoader
 estimator = TopDownLoader.load(TOP_DOWN_PRESETS.load("top_down/rtmpose/m_body7_256x192"))
 # Whole images and the person boxes of all of them, in any format; the row groups say which boxes each image has.
 row_groups = RowGroups.from_counts(np.array([3, 0, 5]))
-poses = estimator.estimate_boxes(images, Boxes2D(boxes_xywh, Box2DFormat.XYWH), row_groups)
+# The detection scores are optional and become the person scores.
+poses = estimator.estimate_boxes(images, Boxes2D(boxes_xywh, Box2DFormat.XYWH), row_groups, box_scores)
 poses.coordinates  # (8, 17, 2): one array over the persons of all images
 poses[0]  # PoseResult of the first image, a view of the arrays
 # Person crops cut out by the caller: crop pixels, or image pixels with a CropPlacement.
@@ -263,7 +264,8 @@ from hugging_face_account import HubSettings
 from license_kit import IntendedUse, UseAssessment, UsePolicy
 from model_downloader import ModelDownloader
 
-use = IntendedUse(is_commercial=True, ...)
+# Terms of the training data of these weights do not grant commercial or other non-research use, which the load refuses.
+use = IntendedUse(is_commercial=False, is_research_only=True, ...)
 downloader = ModelDownloader(
     hub_settings=HubSettings(cache_directory="/data/hub", is_offline=True),
     use_policy=UsePolicy(intended_use=use),

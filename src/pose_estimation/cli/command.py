@@ -2,6 +2,7 @@ import argparse
 import itertools
 import json
 import math
+import os
 import sys
 from collections.abc import Sequence
 from dataclasses import replace
@@ -51,8 +52,8 @@ class EstimateCommand:
     ``--images-per-batch`` at a time, all their persons in one batched call. Each image gets ``<stem>.json`` in the
     output directory with the layout, the keypoint names (those of ``--body-parts`` when given) and every
     person's XYXY box, score and keypoints in image pixels (pixel-center origin; null where a keypoint is not found),
-    and, with ``--drawing-directory``, ``<stem>.png`` with the drawn poses. Invalid arguments and box files are
-    reported before any model is loaded.
+    and, with ``--drawing-directory``, ``<stem>.png`` with the drawn poses. Invalid arguments and box files, and
+    directories in which a written file would replace an image or a box file, are reported before any model is loaded.
 
     Installed as the ``pose-estimate`` script.
     """
@@ -96,7 +97,8 @@ class EstimateCommand:
         Raises
         ------
         SystemExit
-            If the arguments are invalid, e.g. a missing path, an unknown preset or invalid settings.
+            If the arguments are invalid, e.g. a missing path, an unknown preset or invalid settings, a written file
+            would replace an image or a box file, or the model cannot be loaded.
         """
         parser: argparse.ArgumentParser = cls._parser()
         namespace: argparse.Namespace = parser.parse_args(arguments)
@@ -107,6 +109,8 @@ class EstimateCommand:
             parser.error("images and --output-directory are required.")
         if namespace.images_per_batch < 1:
             parser.error("--images-per-batch must be at least 1.")
+        if math.isnan(namespace.min_box_score):
+            parser.error("--min-box-score must be a number. got nan")
         try:
             image_paths: list[str] = ImageIterator.find_paths(
                 namespace.images, is_recursive=namespace.is_recursive, extensions=cls.DIRECTORY_EXTENSIONS
@@ -114,7 +118,7 @@ class EstimateCommand:
             ImageIterator.check_distinct_stems(image_paths)
             config: PoseConfig = cls._config(parser, namespace)
         except (OSError, KeyError, TypeError, ValueError) as error:
-            parser.error(str(error.args[0]) if error.args else repr(error))
+            parser.error(cls._message(error))
         if config.top_down is not None and config.bottom_up is not None:
             parser.error("the configuration has a top_down and a bottom_up section; keep the one to run.")
         image_count: int = len(image_paths)
@@ -128,20 +132,28 @@ class EstimateCommand:
             image_paths = [image_path for image_path in image_paths if Path(image_path).stem in person_boxes]
         elif namespace.boxes_directory is not None:
             parser.error("--boxes-directory applies to top-down estimators only.")
-        estimator: TopDownPoseEstimator | RtmoPoseEstimator
-        if config.top_down is not None:
-            estimator = TopDownLoader.load(config.top_down, config.model_downloader)
-        elif config.bottom_up is not None:
-            estimator = BottomUpLoader.load(config.bottom_up, config.model_downloader)
-        else:
-            parser.error("the configuration has no top_down or bottom_up section.")
-        visualizer: PoseVisualizer | None = None
-        drawing_directory: Path | None = namespace.drawing_directory
-        if drawing_directory is not None:
-            visualizer = cls._visualizer(config)
-            drawing_directory.mkdir(parents=True, exist_ok=True)
         output_directory: Path = namespace.output_directory
+        drawing_directory: Path | None = namespace.drawing_directory
+        visualizer: PoseVisualizer | None = None
+        try:
+            cls._check_inputs_are_kept(image_paths, namespace.boxes_directory, output_directory, drawing_directory)
+            if drawing_directory is not None:
+                visualizer = cls._visualizer(config)
+        except (ImportError, OSError, ValueError) as error:
+            parser.error(cls._message(error))
+        estimator: TopDownPoseEstimator | RtmoPoseEstimator
+        try:
+            if config.top_down is not None:
+                estimator = TopDownLoader.load(config.top_down, config.model_downloader)
+            elif config.bottom_up is not None:
+                estimator = BottomUpLoader.load(config.bottom_up, config.model_downloader)
+            else:
+                parser.error("the configuration has no top_down or bottom_up section.")
+        except Exception as error:  # noqa: BLE001 - downloads, licenses, runtimes and devices fail with unrelated types.
+            parser.error(f"the model cannot be loaded: {cls._message(error)}")
         output_directory.mkdir(parents=True, exist_ok=True)
+        if drawing_directory is not None:
+            drawing_directory.mkdir(parents=True, exist_ok=True)
         # One unusable file must not stop a run over a whole directory: it is reported and skipped.
         files: ImageIterator = ImageIterator(
             ImageFormat.ARRAY,
@@ -276,6 +288,41 @@ class EstimateCommand:
             device=execution.device if namespace.device is None else namespace.device,
             precision=execution.precision if namespace.precision is None else namespace.precision,
         )
+
+    @staticmethod
+    def _message(error: Exception) -> str:
+        # str() of a KeyError is the repr of its message.
+        return str(error.args[0] if isinstance(error, KeyError) and error.args else error) or repr(error)
+
+    @staticmethod
+    def _check_inputs_are_kept(
+        image_paths: Sequence[str], boxes_directory: Path | None, output_directory: Path, drawing_directory: Path | None
+    ) -> None:
+        """
+        Refuse directories in which a written file would replace an image or a box file.
+        """
+        for option, directory in (("--output-directory", output_directory), ("--drawing-directory", drawing_directory)):
+            if directory is not None and directory.exists() and not directory.is_dir():
+                raise NotADirectoryError(f"{option} {directory} is not a directory.")
+        stems: list[str] = [Path(image_path).stem for image_path in image_paths]
+        inputs: list[tuple[str, Path]] = [("image", Path(image_path)) for image_path in image_paths]
+        if boxes_directory is not None:
+            inputs += [("box file", boxes_directory / f"{stem}.json") for stem in stems]
+        # Comparing the files, not their names, covers links, relative paths and file systems that ignore case.
+        kinds: dict[tuple[int, int], str] = {}
+        for kind, path in inputs:
+            status: os.stat_result = path.stat()
+            kinds[status.st_dev, status.st_ino] = kind
+        written: list[tuple[str, Path]] = [("--output-directory", output_directory / f"{stem}.json") for stem in stems]
+        if drawing_directory is not None:
+            written += [("--drawing-directory", drawing_directory / f"{stem}.png") for stem in stems]
+        for option, path in written:
+            if not path.exists():
+                continue
+            status = path.stat()
+            replaced: str | None = kinds.get((status.st_dev, status.st_ino))
+            if replaced is not None:
+                raise ValueError(f"{path} would overwrite the {replaced}; choose another {option}.")
 
     @staticmethod
     def _visualizer(config: PoseConfig) -> "PoseVisualizer":

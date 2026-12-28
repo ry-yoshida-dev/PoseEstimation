@@ -1,5 +1,6 @@
 import io
 import json
+import os
 from pathlib import Path
 from typing import cast
 
@@ -295,3 +296,104 @@ def test_options_of_the_other_estimator_are_refused(tmp_path: Path, capsys: pyte
     with pytest.raises(SystemExit):
         EstimateCommand.run([str(images), "--config", str(config), *boxes], io.StringIO(), io.StringIO())
     assert "keep the one to run" in capsys.readouterr().err
+
+
+_TOP_DOWN: tuple[str, ...] = ("--preset", "top_down/rtmpose/m_body7_256x192")
+
+
+def _refuse_loading(_: TopDownSettings, model_downloader: ModelDownloader | None = None) -> TopDownPoseEstimator:
+    raise AssertionError("the model must not be loaded")
+
+
+def _spelled(directory: Path, spelling: str) -> Path:
+    match spelling:
+        case "same":
+            return directory
+        case "relative":
+            return Path(os.path.relpath(directory))
+        case "symlink":
+            link: Path = directory.parent / f"link_{directory.name}"
+            link.symlink_to(directory, target_is_directory=True)
+            return link
+        case _:
+            other_case: Path = directory.with_name(directory.name.upper())
+            if not other_case.exists():
+                pytest.skip("the file system tells upper from lower case")
+            return other_case
+
+
+@pytest.mark.parametrize("spelling", ["same", "relative", "symlink", "case"])
+@pytest.mark.parametrize("option", ["--output-directory", "--drawing-directory"])
+def test_inputs_are_never_overwritten(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], option: str, spelling: str
+) -> None:
+    monkeypatch.setattr(TopDownLoader, "load", _refuse_loading)
+    images: Path = _scene(tmp_path)
+    boxes: Path = tmp_path / "boxes"
+    is_output: bool = option == "--output-directory"
+    kept: Path = boxes / "street.json" if is_output else images / "street.png"
+    before: bytes = kept.read_bytes()
+    directory: Path = _spelled(kept.parent, spelling)
+    outputs: list[str] = [option, str(directory)]
+    if not is_output:
+        outputs += ["--output-directory", str(tmp_path / "poses")]
+    with pytest.raises(SystemExit):
+        EstimateCommand.run(
+            [str(images), *_TOP_DOWN, "--boxes-directory", str(boxes), *outputs], io.StringIO(), io.StringIO()
+        )
+    assert f"would overwrite the {'box file' if is_output else 'image'}" in capsys.readouterr().err
+    assert kept.read_bytes() == before
+
+
+def test_poses_may_be_written_next_to_the_images_and_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(TopDownLoader, "load", _top_down)
+    images: Path = _scene(tmp_path)
+    arguments: list[str] = [str(images), *_TOP_DOWN, "--boxes-directory", str(tmp_path / "boxes")]
+    arguments += ["--output-directory", str(images), "--drawing-directory", str(tmp_path / "drawings")]
+    for _ in range(2):
+        EstimateCommand.run(arguments, io.StringIO(), io.StringIO())
+    assert len(_persons(_read(images / "street.json"))) == 2
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [(["--min-box-score", "nan"], "must be a number"), (["--drawing-directory", "FILE"], "is not a directory")],
+)
+def test_unusable_options_exit_before_loading(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    options: list[str],
+    message: str,
+) -> None:
+    monkeypatch.setattr(TopDownLoader, "load", _refuse_loading)
+    images: Path = _scene(tmp_path)
+    arguments: list[str] = [str(images), *_TOP_DOWN, "--boxes-directory", str(tmp_path / "boxes")]
+    arguments += ["--output-directory", str(tmp_path / "poses")]
+    arguments += [str(images / "notes.txt") if option == "FILE" else option for option in options]
+    with pytest.raises(SystemExit):
+        EstimateCommand.run(arguments, io.StringIO(), io.StringIO())
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("is_broken", [False, True])
+def test_weights_that_cannot_be_loaded_are_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], is_broken: bool
+) -> None:
+    images: Path = _scene(tmp_path)
+    weights: Path = tmp_path / "model.onnx"
+    if is_broken:
+        weights.write_bytes(b"not a model")
+    config: Path = tmp_path / "pose.yaml"
+    config.write_text(
+        f"bottom_up:\n  weights: {{name: {weights}}}\n  execution: {{runtime: onnx, device: cpu}}\n", encoding="utf-8"
+    )
+    with pytest.raises(SystemExit):
+        EstimateCommand.run(
+            [str(images), "--config", str(config), "--output-directory", str(tmp_path / "poses")],
+            io.StringIO(),
+            io.StringIO(),
+        )
+    message: str = capsys.readouterr().err
+    assert "the model cannot be loaded" in message and "model.onnx" in message
+    assert not (tmp_path / "poses").exists()
