@@ -1,11 +1,12 @@
 from dataclasses import dataclass, field
 
 from image_container import ChannelOrder
+from image_tools import SamplingLibrary
 from inference_engine import RuntimeSettings
 from model_downloader import WeightsSettings
 
-from ...input_sampling import InputSampler, SamplingLibrary
 from ...keypoints import BodyPart, KeypointLayout, StandardLayout
+from ..input_sampler import InputSampler
 from .parameters import RtmoParameters
 
 

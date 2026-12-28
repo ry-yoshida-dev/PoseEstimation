@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .....input_sampling import InputAlignment
+from image_tools import CropAlignment
+
 from .score_rule import RtmPoseScoreRule
 
 
@@ -20,7 +21,7 @@ class RtmPoseParameters:
         Bins per input pixel of the SimCC outputs, 2.0 for every RTMPose codec (``SimCCLabel(simcc_split_ratio=2.0)``).
     simcc_score_rule : RtmPoseScoreRule
         How the x and y peaks combine into a score: ``minimum`` as mmpose evaluates, ``mean`` as rtmlib does.
-    input_alignment : InputAlignment
+    input_alignment : CropAlignment
         How input pixels align with the crop region: ``standard``, as RTMPose is trained. Another value than the
         trained one shifts keypoints by a fraction of an input pixel.
 
@@ -32,7 +33,7 @@ class RtmPoseParameters:
 
     simcc_split_ratio: float = 2.0
     simcc_score_rule: RtmPoseScoreRule = RtmPoseScoreRule.MINIMUM
-    input_alignment: InputAlignment = InputAlignment.STANDARD
+    input_alignment: CropAlignment = CropAlignment.STANDARD
 
     def __post_init__(self) -> None:
         if not self.simcc_split_ratio > 0.0:

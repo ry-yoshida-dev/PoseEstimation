@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-21T00:00:34.752855Z"
+exclude-newer = "2026-12-21T01:12:02.916882Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -24,9 +24,10 @@ image-container = false
 model-loader = false
 hugging-face-account = false
 array-type = false
+image-tools = false
 dataclass-initializer = false
-parameter-validator = false
 handedness-rotation = false
+parameter-validator = false
 rotation = false
 inference-engine = false
 model-downloader = false
@@ -1118,6 +1119,24 @@ dependencies = [
 sdist = { url = "https://github.com/ry-yoshida-dev/ImageDrawing/releases/download/v0.4.0/image_drawing-0.4.0.tar.gz", hash = "sha256:30582812d446a0c4e7dd09cf62815c2ba61930f74872292783236f2358ab4673" }
 wheels = [
     { url = "https://github.com/ry-yoshida-dev/ImageDrawing/releases/download/v0.4.0/image_drawing-0.4.0-py3-none-any.whl", hash = "sha256:5784309862c38b274edb7a9e29d903329df710b5afbfa1d4e7c1920bf2a14399" },
+]
+
+[[package]]
+name = "image-tools"
+version = "0.2.0"
+source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
+dependencies = [
+    { name = "array-type" },
+    { name = "geometry" },
+    { name = "image-container" },
+    { name = "numpy" },
+    { name = "opencv-contrib-python" },
+    { name = "pillow" },
+    { name = "torch" },
+]
+sdist = { url = "https://github.com/ry-yoshida-dev/ImageTools/releases/download/v0.2.0/image_tools-0.2.0.tar.gz", hash = "sha256:da96b5260561167bbeee72ea92a3216ced9350a5d41dc7493941c9699a243149" }
+wheels = [
+    { url = "https://github.com/ry-yoshida-dev/ImageTools/releases/download/v0.2.0/image_tools-0.2.0-py3-none-any.whl", hash = "sha256:d32ee0acb25d330673d8cb3a7feb53e682e2699995be679bca067ed2f902d592" },
 ]
 
 [[package]]
@@ -2353,6 +2372,7 @@ dev = [
     { name = "hugging-face-account" },
     { name = "image-container" },
     { name = "image-drawing" },
+    { name = "image-tools" },
     { name = "inference-engine", extra = ["onnx", "triton"] },
     { name = "license-kit" },
     { name = "model-downloader" },
@@ -2374,6 +2394,7 @@ estimation = [
     { name = "file-downloader" },
     { name = "hugging-face-account" },
     { name = "image-container" },
+    { name = "image-tools" },
     { name = "inference-engine" },
     { name = "license-kit" },
     { name = "model-downloader" },
@@ -2392,6 +2413,7 @@ onnx = [
     { name = "file-downloader" },
     { name = "hugging-face-account" },
     { name = "image-container" },
+    { name = "image-tools" },
     { name = "inference-engine", extra = ["onnx"] },
     { name = "license-kit" },
     { name = "model-downloader" },
@@ -2410,6 +2432,7 @@ triton = [
     { name = "file-downloader" },
     { name = "hugging-face-account" },
     { name = "image-container" },
+    { name = "image-tools" },
     { name = "inference-engine", extra = ["triton"] },
     { name = "license-kit" },
     { name = "model-downloader" },
@@ -2442,6 +2465,7 @@ requires-dist = [
     { name = "hugging-face-account", marker = "extra == 'estimation'", specifier = ">=0.4.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "image-container", marker = "extra == 'estimation'", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "image-drawing", marker = "extra == 'visualization'", specifier = ">=0.4.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "image-tools", marker = "extra == 'estimation'", specifier = ">=0.2.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "inference-engine", marker = "extra == 'estimation'", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "inference-engine", extras = ["onnx"], marker = "extra == 'onnx'", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "inference-engine", extras = ["triton"], marker = "extra == 'triton'", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },

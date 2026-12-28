@@ -4,8 +4,8 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping
 
 import torch
+from image_tools import CropAlignment
 
-from ....input_sampling import InputAlignment
 from ..crop_keypoints import CropKeypoints
 
 
@@ -18,13 +18,13 @@ class KeypointDecoder(ABC):
 
     Parameters
     ----------
-    input_alignment : InputAlignment
+    input_alignment : CropAlignment
         How input pixels align with the crop region, which the model learned and the decoder inverts: the crops of this
         decoder must be sampled with it.
     """
 
-    def __init__(self, input_alignment: InputAlignment) -> None:
-        self.input_alignment: InputAlignment = input_alignment
+    def __init__(self, input_alignment: CropAlignment) -> None:
+        self.input_alignment: CropAlignment = input_alignment
 
     @property
     @abstractmethod

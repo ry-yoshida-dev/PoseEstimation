@@ -25,7 +25,7 @@ with `pytest --run-pretrained`; tests on CUDA or MPS run only where the device e
 | [reference/](reference/README.md) | Verbatim mmpose, rtmlib and MotionBERT code the ports are compared with. |
 | [motionbert_reference.py](motionbert_reference.py) | `MotionBertReference`: typed access to the vendored MotionBERT model, data functions and `infer_wild.py` loop. |
 | [test_keypoint_decoders.py](test_keypoint_decoders.py) | RTMPose's SimCC decoder and ViTPose's heatmap decoder with DARK, against mmpose, rtmlib and OpenCV. |
-| [test_input_sampling.py](test_input_sampling.py) | Input regions and warps against mmpose and rtmlib, `TorchSampler` against OpenCV, image loading, and `CropPlacement`. |
+| [test_input_sampling.py](test_input_sampling.py) | The regions and warps of ImageTools against mmpose and rtmlib, the channels of model inputs, and `CropPlacement`. |
 | [test_body_parts.py](test_body_parts.py) | `body_parts`: restricted layouts, narrowed results of every estimator and the lifter, overrides, errors, and the README's table of parts. |
 | [test_top_down_estimator.py](test_top_down_estimator.py) | Top-down entry points with stand-in models: geometry, one row per box also for invisible boxes, box formats, samplers, devices, flip, chunking, crops, and a tensor path that reads no device value. |
 | [test_bottom_up_estimator.py](test_bottom_up_estimator.py) | RTMO entry points with stand-in models: letterbox geometry, thresholds, boxes and poses on the same rows, chunking, masking chunks of different row counts and devices. |

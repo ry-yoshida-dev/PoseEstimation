@@ -14,7 +14,7 @@ class CropKeypoints:
     ----------
     fractions : torch.Tensor
         Floating-point positions of shape (N, K, 2), as fractions of each region's width and height from its top-left
-        corner; ``InputRegions.to_image`` maps them to image pixels.
+        corner; ``CropRegions.fractions_to_image`` maps them to image pixels.
     scores : torch.Tensor
         Confidence of shape (N, K).
     is_valid : torch.Tensor

@@ -53,7 +53,6 @@ from .results import PoseBatch, PoseResult, PoseRows, SelectedKeypoints
 
 if TYPE_CHECKING:
     from .configuration import PoseConfig
-    from .input_sampling import InputAlignment, SamplingLibrary
     from .models.bottom_up import BottomUpLoader, BottomUpSettings, RtmoParameters, RtmoPoseEstimator
     from .models.lifting import (
         LifterLoader,
@@ -95,8 +94,6 @@ if TYPE_CHECKING:
 # Visualization needs the ``visualization`` extra and the estimators the ``estimation`` extra (PyTorch,
 # transformers, OpenCV), so their names are imported on first access: ``import pose_estimation`` stays NumPy-only.
 _LAZY_MODULES: dict[str, str] = {
-    "InputAlignment": ".input_sampling",
-    "SamplingLibrary": ".input_sampling",
     "BottomUpLoader": ".models.bottom_up",
     "BottomUpSettings": ".models.bottom_up",
     "RtmoParameters": ".models.bottom_up",
@@ -176,7 +173,6 @@ __all__ = [
     "HandKeypoint",
     "Human36mKeypoint",
     "ImageCoordinateSpace",
-    "InputAlignment",
     "KeypointGroup",
     "KeypointLayout",
     "KeypointSelector",
@@ -210,7 +206,6 @@ __all__ = [
     "RtmPoseScoreRule",
     "RtmoParameters",
     "RtmoPoseEstimator",
-    "SamplingLibrary",
     "Side",
     "SidePalette",
     "SizeRule",

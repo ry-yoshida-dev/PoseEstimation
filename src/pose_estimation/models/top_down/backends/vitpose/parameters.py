@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .....input_sampling import InputAlignment
+from image_tools import CropAlignment
+
 from .expert import VitPoseExpert
 
 
@@ -25,7 +26,7 @@ class VitPoseParameters:
         Odd size of the kernel DARK smooths heatmaps with to locate keypoints between heatmap pixels, as the ViTPose
         paper was evaluated: 11 for heatmaps trained with sigma 2. None takes the highest pixel, which rounds
         keypoints to a grid of four input pixels.
-    input_alignment : InputAlignment
+    input_alignment : CropAlignment
         How input pixels align with the crop region: ``unbiased``, as ViTPose is trained. Another value than the
         trained one shifts keypoints by a fraction of an input pixel.
 
@@ -38,7 +39,7 @@ class VitPoseParameters:
     config_path: str | None = None
     expert: VitPoseExpert = VitPoseExpert.COCO
     dark_kernel_size: int | None = 11
-    input_alignment: InputAlignment = InputAlignment.UNBIASED
+    input_alignment: CropAlignment = CropAlignment.UNBIASED
 
     def __post_init__(self) -> None:
         if self.config_path is not None and not self.config_path.strip():

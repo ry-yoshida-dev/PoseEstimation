@@ -7,6 +7,12 @@ the API.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `SamplingLibrary` is imported from `image_tools`, and `InputAlignment` is `image_tools.CropAlignment`. The
+  regions and samplers of `pose_estimation.input_sampling` moved to ImageTools 0.2.0, which the `estimation` extra
+  installs. Settings files and results are unchanged.
+
 ## [0.4.0] - 2026-12-28
 
 InferenceEngine 0.4.0 and the ModelDownloader release with `WeightsSettings` are needed. Export directories written by 0.3.0 still load, and results are the same, up to

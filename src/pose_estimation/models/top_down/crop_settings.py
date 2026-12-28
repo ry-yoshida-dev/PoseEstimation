@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ...input_sampling import SamplingLibrary
+from image_tools import SamplingLibrary
 
 
 @dataclass(frozen=True, kw_only=True)

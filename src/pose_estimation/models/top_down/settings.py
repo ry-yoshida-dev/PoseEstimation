@@ -5,8 +5,8 @@ from image_container import ChannelOrder
 from inference_engine import RuntimeSettings
 from model_downloader import WeightsSettings
 
-from ...input_sampling import InputSampler
 from ...keypoints import BodyPart, KeypointLayout, StandardLayout
+from ..input_sampler import InputSampler
 from .backends.backend import TopDownBackend
 from .backends.rtmpose import RtmPoseParameters
 from .backends.vitpose import VitPoseParameters

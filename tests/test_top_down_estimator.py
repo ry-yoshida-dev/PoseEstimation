@@ -8,6 +8,7 @@ from array_type import FloatArray, IndexArray, UInt8Array
 from array_utility import RowGroups
 from geometry import Box2DFormat, Boxes2D
 from image_container import ImageBatch
+from image_tools import SamplingLibrary
 from inference_engine import (
     Device,
     ModelRuntime,
@@ -28,7 +29,6 @@ from pose_estimation import (
     ImageCoordinateSpace,
     PoseBatch,
     RtmPoseParameters,
-    SamplingLibrary,
     StandardLayout,
     TopDownBackend,
     TopDownPoseEstimator,

@@ -10,12 +10,13 @@ from array_type import FloatArray
 from array_utility import RowGroups
 from geometry.planar import Box2DFormat, Boxes2D
 from image_container import ImageBatch, ImageInput
+from image_tools import CropRegions, ImageSize, LoadedImages, ResamplingCropper
 from inference_engine import DeviceConstant, HostUploader, TensorRowGroups, WidestFloat
 
 from ...coordinates import ImageCoordinateSpace
-from ...input_sampling import InputRegions, InputSampler, LoadedImages
 from ...results import PoseBatch
 from ...results.tensors import PoseTensors
+from ..input_sampler import InputSampler
 from ..model import PoseModel
 from .backends.keypoint_decoder import KeypointDecoder
 from .crop_keypoints import CropKeypoints
@@ -111,12 +112,12 @@ class TopDownPoseEstimator(PoseModel):
             If there are no images, the row groups are missing for several images or do not divide the boxes among the
             images, or a shape is wrong.
         """
-        loaded: LoadedImages = self._sampler.load(images, self.device)
+        loaded: LoadedImages = self._sampler.cropper.load(images, self.device)
         if row_groups is None:
             if len(loaded) > 1:
                 raise ValueError("row_groups are needed for several images.")
             row_groups = RowGroups.from_group_indices(np.zeros(len(boxes), dtype=np.int64), 1)
-        region_device: torch.device = InputSampler.region_sizes(loaded).device
+        region_device: torch.device = ResamplingCropper.region_sizes(loaded).device
         values: torch.Tensor = HostUploader.tensor(boxes.value, WidestFloat.of(region_device), region_device)
         return self._estimate_boxes(
             loaded,
@@ -189,7 +190,7 @@ class TopDownPoseEstimator(PoseModel):
         ValueError
             If the placement does not have one map per crop.
         """
-        return self._estimate_crops(self._sampler.load(crops, self.device), placement).to_batch()
+        return self._estimate_crops(self._sampler.cropper.load(crops, self.device), placement).to_batch()
 
     def estimate_crop_tensors(self, crops: ImageBatch, placement: CropPlacement | None = None) -> PoseTensors:
         """
@@ -217,12 +218,13 @@ class TopDownPoseEstimator(PoseModel):
     @cached_property
     def _sampler(self) -> InputSampler:
         return InputSampler(
-            input_width=self.settings.input_width,
-            input_height=self.settings.input_height,
+            cropper=ResamplingCropper(
+                size=ImageSize(width=self.settings.input_width, height=self.settings.input_height),
+                alignment=self.decoder.input_alignment,
+                library=self.settings.cropping.sampler,
+            ),
             channel_order=self.settings.channel_order,
             normalization=self.settings.normalization,
-            alignment=self.decoder.input_alignment,
-            library=self.settings.cropping.sampler,
         )
 
     @cached_property
@@ -230,7 +232,7 @@ class TopDownPoseEstimator(PoseModel):
         return DeviceConstant(self.model_layout.flip_permutation)
 
     def _estimate_crops(self, crops: LoadedImages, placement: CropPlacement | None) -> PoseTensors:
-        sizes: torch.Tensor = InputSampler.region_sizes(crops)
+        sizes: torch.Tensor = ResamplingCropper.region_sizes(crops)
         count: int = len(crops)
         if placement is not None and len(placement) != count:
             raise ValueError(f"the placement must have one map per crop. got {len(placement)} for {count}")
@@ -271,13 +273,11 @@ class TopDownPoseEstimator(PoseModel):
         """
         device: torch.device = self.device
         image_indices: torch.Tensor = row_groups.group_indices
-        is_visible: torch.Tensor = self._are_visible(boxes, InputSampler.region_sizes(images)[image_indices])
-        regions: InputRegions = InputRegions.from_boxes(
-            boxes, self.settings.cropping.padding, self.settings.input_width, self.settings.input_height
-        )
+        is_visible: torch.Tensor = self._are_visible(boxes, ResamplingCropper.region_sizes(images)[image_indices])
+        regions: CropRegions = CropRegions.from_boxes(boxes, self._sampler.cropper.size, self.settings.cropping.padding)
         # A box without a visible part runs through the model as an arbitrary region, since leaving it out would make
         # the host wait for the number of the others; its keypoints are marked invalid below.
-        regions = InputRegions(
+        regions = CropRegions(
             center=torch.where(is_visible[:, None], regions.center, 0.0),
             scale=torch.where(is_visible[:, None], regions.scale, 1.0),
         )
@@ -285,11 +285,11 @@ class TopDownPoseEstimator(PoseModel):
         is_visible = HostUploader.move(is_visible, device)[:, None]
         return PoseTensors(
             layout=self.layout,
-            coordinates=regions.to(device).to_image(located.fractions),
+            coordinates=InputSampler.move_regions(regions, device).fractions_to_image(located.fractions),
             scores=torch.where(is_visible, located.scores, 0.0),
             is_valid=located.is_valid & is_visible,
             row_groups=row_groups.to(device),
-            spaces=ImageCoordinateSpace.of_sizes(InputSampler.host_sizes(images)),
+            spaces=ImageCoordinateSpace.of_sizes(ResamplingCropper.host_sizes(images)),
             boxes=Boxes2D(HostUploader.move(boxes.value, device, WidestFloat.of(device)), boxes.box_format),
             person_scores=box_scores,
         )
@@ -299,7 +299,7 @@ class TopDownPoseEstimator(PoseModel):
         limits: torch.Tensor = sizes.to(boxes.value.dtype)
         return boxes.is_valid() & boxes.clipped(limits[:, 0], limits[:, 1]).is_valid()
 
-    def _locate(self, images: LoadedImages, regions: InputRegions, image_indices: torch.Tensor) -> CropKeypoints:
+    def _locate(self, images: LoadedImages, regions: CropRegions, image_indices: torch.Tensor) -> CropKeypoints:
         device: torch.device = self.device
         keypoints: int = self.layout.size
         if len(regions) == 0:

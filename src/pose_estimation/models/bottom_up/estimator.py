@@ -8,12 +8,13 @@ from typing import ClassVar
 import torch
 from geometry.planar import Box2DFormat, Boxes2D
 from image_container import ImageBatch, ImageInput
+from image_tools import CropRegions, ImageSize, LoadedImages, ResamplingCropper
 from inference_engine import TensorRowGroups, WidestFloat
 
 from ...coordinates import ImageCoordinateSpace
-from ...input_sampling import InputAlignment, InputRegions, InputSampler, LoadedImages
 from ...results import PoseBatch
 from ...results.tensors import PoseTensors
+from ..input_sampler import InputSampler
 from ..model import PoseModel
 from .settings import BottomUpSettings
 
@@ -88,7 +89,7 @@ class RtmoPoseEstimator(PoseModel):
         ValueError
             If there are no images.
         """
-        return self._estimate(self._sampler.load(images, self.device)).to_batch()
+        return self._estimate(self._sampler.cropper.load(images, self.device)).to_batch()
 
     def estimate_image_tensors(self, images: ImageBatch) -> PoseTensors:
         """
@@ -114,32 +115,37 @@ class RtmoPoseEstimator(PoseModel):
     @cached_property
     def _sampler(self) -> InputSampler:
         return InputSampler(
-            input_width=self.settings.input_width,
-            input_height=self.settings.input_height,
+            cropper=ResamplingCropper(
+                size=ImageSize(width=self.settings.input_width, height=self.settings.input_height),
+                library=self.settings.sampler,
+                fill_value=self.settings.parameters.fill_value,
+            ),
             channel_order=self.settings.channel_order,
             normalization=None,
-            alignment=InputAlignment.STANDARD,
-            library=self.settings.sampler,
-            fill_value=self.settings.parameters.fill_value,
         )
 
     def _estimate(self, images: LoadedImages) -> PoseTensors:
         if len(images) == 0:
             raise ValueError("at least one image is needed.")
         device: torch.device = self.device
-        width, height = self._sampler.input_width, self._sampler.input_height
-        sizes: torch.Tensor = InputSampler.region_sizes(images)
-        regions: InputRegions = InputRegions.letterbox(sizes.to(WidestFloat.of(sizes.device)), width, height)
+        size: ImageSize = self._sampler.cropper.size
+        sizes: torch.Tensor = ResamplingCropper.region_sizes(images)
+        regions: CropRegions = CropRegions.letterbox(sizes.to(WidestFloat.of(sizes.device)), size)
         chunks: list[tuple[torch.Tensor, ...]] = []
         step: int = self.settings.execution.batch_size
         for start in range(0, len(images), step):
             rows: slice = slice(start, start + step)
-            chunk: InputRegions = regions[rows]
+            chunk: CropRegions = regions[rows]
             own_images: torch.Tensor = torch.arange(len(chunk), dtype=torch.int64, device=sizes.device)
             inputs: torch.Tensor = self._sampler.sample(images[rows], chunk, own_images, device)
             outputs: dict[str, torch.Tensor] = self.model.run_tensors({self.model.input_names[0]: inputs})
             chunks.append(
-                self._persons(chunk.to(device), start, outputs[self.PERSONS_OUTPUT], outputs[self.KEYPOINTS_OUTPUT])
+                self._persons(
+                    InputSampler.move_regions(chunk, device),
+                    start,
+                    outputs[self.PERSONS_OUTPUT],
+                    outputs[self.KEYPOINTS_OUTPUT],
+                )
             )
         boxes, person_scores, coordinates, scores, image_indices = (
             torch.cat(parts) for parts in zip(*chunks, strict=True)
@@ -153,13 +159,13 @@ class RtmoPoseEstimator(PoseModel):
             scores=kept_scores,
             is_valid=torch.ones_like(kept_scores, dtype=torch.bool),
             row_groups=TensorRowGroups.from_group_indices(image_indices[kept], len(images)),
-            spaces=ImageCoordinateSpace.of_sizes(InputSampler.host_sizes(images)),
+            spaces=ImageCoordinateSpace.of_sizes(ResamplingCropper.host_sizes(images)),
             boxes=Boxes2D(boxes[kept], Box2DFormat.XYXY),
             person_scores=person_scores[kept].float(),
         )
 
     def _persons(
-        self, regions: InputRegions, first_image: int, detections: torch.Tensor, keypoints: torch.Tensor
+        self, regions: CropRegions, first_image: int, detections: torch.Tensor, keypoints: torch.Tensor
     ) -> tuple[torch.Tensor, ...]:
         """
         Boxes, scores, keypoints, keypoint scores and image of every row a model call returned, one row per person.
@@ -170,11 +176,11 @@ class RtmoPoseEstimator(PoseModel):
         images, persons = int(detections.shape[0]), int(detections.shape[1])
         if tuple(keypoints.shape) != (images, persons, keypoint_count, 3):
             raise ValueError(f"keypoints must have shape (B, N, {keypoint_count}, 3). got {tuple(keypoints.shape)}")
-        width, height = self._sampler.input_width, self._sampler.input_height
+        size: ImageSize = self._sampler.cropper.size
         detections = detections.to(self.device)
         keypoints = self._narrow(keypoints.to(self.device), 2)
-        boxes: torch.Tensor = regions.boxes_to_image(detections[..., :4], width, height)
-        coordinates: torch.Tensor = regions.points_to_image(keypoints[..., :2].flatten(1, 2), width, height)
+        boxes: torch.Tensor = regions.boxes_to_image(detections[..., :4], size)
+        coordinates: torch.Tensor = regions.points_to_image(keypoints[..., :2].flatten(1, 2), size)
         image_indices: torch.Tensor = torch.arange(first_image, first_image + images, device=self.device)
         return (
             boxes.reshape(-1, 4),

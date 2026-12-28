@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from color.container import Hex
 from dictconfig_handler import DictConfigHandler
+from image_tools import CropAlignment
 from inference_engine import OnnxAccelerator, OnnxRuntimeOptions, RuntimeSettings
 from license_kit import IntendedUse, LicenseCombination, Permission, UseAssessment, UsePolicy
 from model_downloader import ModelWeights, WeightsSettings
@@ -14,7 +15,6 @@ from omegaconf import DictConfig, OmegaConf
 
 from pose_estimation import StandardLayout
 from pose_estimation.configuration import PoseConfig
-from pose_estimation.input_sampling import InputAlignment
 from pose_estimation.models.bottom_up import BottomUpSettings, RtmoParameters
 from pose_estimation.models.lifting import LifterSettings
 from pose_estimation.models.top_down import (
@@ -101,12 +101,12 @@ def test_top_down_presets_match_the_training_of_their_weights(name: str) -> None
     match settings.backend:
         case TopDownBackend.VITPOSE:
             assert isinstance(parameters, VitPoseParameters)
-            assert parameters.input_alignment is InputAlignment.UNBIASED
+            assert parameters.input_alignment is CropAlignment.UNBIASED
             assert parameters.expert is VitPoseExpert.COCO
             assert settings.input_width == 192 and settings.input_height == 256
         case TopDownBackend.RTMPOSE:
             assert isinstance(parameters, RtmPoseParameters)
-            assert parameters.input_alignment is InputAlignment.STANDARD
+            assert parameters.input_alignment is CropAlignment.STANDARD
             is_whole_body: bool = settings.weights.name.startswith(("rtmw", "dwpose"))
             assert (settings.layout is StandardLayout.COCO_WHOLEBODY_133) is is_whole_body
 

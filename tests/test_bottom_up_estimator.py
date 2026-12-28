@@ -6,13 +6,13 @@ import torch
 from array_type import FloatArray, UInt8Array
 from geometry import Box2DFormat
 from image_container import ImageBatch
+from image_tools import SamplingLibrary
 from inference_engine import Device, ModelRuntime, Precision, RuntimeSettings, TorchDevicePlacement, TorchModelRuntime
 from license_kit import UNDECLARED_LICENSE
 from model_downloader import WeightsSettings
 from PIL import Image
 
 from pose_estimation import COCO_17, ImageCoordinateSpace, PoseBatch
-from pose_estimation.input_sampling import SamplingLibrary
 from pose_estimation.models.bottom_up import BottomUpSettings, RtmoPoseEstimator
 from pose_estimation.results.tensors import PoseTensors
 
