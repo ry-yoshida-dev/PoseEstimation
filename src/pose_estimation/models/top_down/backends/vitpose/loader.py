@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from inference_engine import ModelRuntime, RuntimeKind, TorchDevicePlacement, TorchModelRuntime
 from license_kit import LicenseExpression
@@ -21,6 +21,9 @@ class VitPoseLoader:
     """
     Opens ViTPose for ``TopDownLoader``: a checkpoint run by PyTorch, or its export run by ONNX Runtime or Triton.
     """
+
+    HEATMAP_STRIDE: ClassVar[int] = 4
+    """Input pixels per heatmap pixel of the ViTPose decoders."""
 
     @classmethod
     def load(
@@ -63,7 +66,7 @@ class VitPoseLoader:
                 TorchModelRuntime(network, placement, (network.INPUT_NAME,), (VitPoseKeypointDecoder.OUTPUT_NAME,)),
                 model_downloader.check_use(POSE_WEIGHTS, settings.weights),
             )
-        cls._check_layout(settings, parameters)
+        cls._check_parameters(settings, parameters)
         directory: Path = Path(settings.weights.name).expanduser()
         exported_models: ExportedVitPoseModels = ExportedVitPoseModels.read(directory)
         if exported_models.expert is not parameters.expert:
@@ -106,10 +109,11 @@ class VitPoseLoader:
         FileNotFoundError
             If local weights or their ``config.json`` do not exist.
         ValueError
-            If local weights come without ``config_path`` or catalog weights with one, or the expert or the checkpoint
-            predicts another layout.
+            If local weights come without ``config_path`` or catalog weights with one, the expert or the checkpoint
+            predicts another layout, the checkpoint takes crops of another size, or the DARK kernel is too wide for the
+            heatmaps.
         """
-        cls._check_layout(settings, parameters)
+        cls._check_parameters(settings, parameters)
         if parameters.config_path is None and settings.weights.name not in POSE_WEIGHTS:
             raise ValueError("ViTPose weights need their config.json; set config_path for local weights.")
         # Imported here because it loads transformers, which exports run without.
@@ -129,10 +133,23 @@ class VitPoseLoader:
                 f"the checkpoint predicts {network.keypoint_count} keypoints, "
                 + f"not the {expected} of {settings.layout.value}."
             )
+        if network.input_size != (settings.input_width, settings.input_height):
+            raise ValueError(
+                f"the checkpoint takes crops of {network.input_size[0]}x{network.input_size[1]}, "
+                + f"not {settings.input_width}x{settings.input_height}."
+            )
         return network
 
-    @staticmethod
-    def _check_layout(settings: TopDownSettings, parameters: VitPoseParameters) -> None:
+    @classmethod
+    def _check_parameters(cls, settings: TopDownSettings, parameters: VitPoseParameters) -> None:
         predicted: str = parameters.expert.layout.value
         if parameters.expert.layout is not settings.layout:
             raise ValueError(f"the {parameters.expert.value} expert predicts {predicted}, not {settings.layout.value}.")
+        # The refiner reflects heatmaps at their borders, which needs them wider than half its kernel.
+        shorter_side: int = min(settings.input_width, settings.input_height) // cls.HEATMAP_STRIDE
+        if parameters.dark_kernel_size is not None and parameters.dark_kernel_size // 2 >= shorter_side:
+            raise ValueError(
+                f"dark_kernel_size {parameters.dark_kernel_size} is too wide for crops of "
+                + f"{settings.input_width}x{settings.input_height}, whose heatmaps are {shorter_side} pixels on the "
+                + "shorter side."
+            )

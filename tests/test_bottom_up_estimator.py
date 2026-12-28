@@ -14,7 +14,7 @@ from model_downloader import WeightsSettings
 from PIL import Image
 
 from pose_estimation import COCO_17, ImageCoordinateSpace, PoseBatch
-from pose_estimation.models.bottom_up import BottomUpSettings, RtmoPoseEstimator
+from pose_estimation.models.bottom_up import BottomUpSettings, RtmoParameters, RtmoPoseEstimator
 from pose_estimation.models.input_sampler import InputSampler
 from pose_estimation.results.tensors import PoseTensors
 
@@ -145,6 +145,21 @@ def test_images_are_loaded_one_batch_at_a_time(monkeypatch: pytest.MonkeyPatch) 
     assert loads == [3, 2, 1, 1, 1, 1]
 
 
+def test_the_images_loaded_together_stay_within_the_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    loads: list[int] = []
+    load = ResamplingCropper.load
+
+    def recording(self: ResamplingCropper, images: Sequence[ImageInput], device: torch.device) -> LoadedImages:
+        loads.append(len(images))
+        return load(self, images, device)
+
+    monkeypatch.setattr(ResamplingCropper, "load", recording)
+    # Padded to the size of the first image, two images fill the limit exactly.
+    monkeypatch.setattr(InputSampler, "MAX_LOADED_PIXELS", 2 * _SIZES[0][0] * _SIZES[0][1])
+    make_estimator().estimate_images([Image.fromarray(image) for image in _images()])
+    assert loads == [2, 1]
+
+
 def test_chunks_with_different_row_counts_are_masked_together() -> None:
     images: list[Image.Image] = [Image.fromarray(image) for image in _images()]
     # Chunks of 2 and 1 images return 3 and 2 rows of the same person; every row is kept, none of the padding.
@@ -204,6 +219,38 @@ def test_boxes_are_clipped_to_the_image_and_keypoints_are_not() -> None:
     whole: FloatArray = np.asarray([(0, 0, width, height) for width, height in _SIZES], dtype=np.float64)
     np.testing.assert_allclose(poses.boxes.to_format(Box2DFormat.XYXY)[:3], whole)
     assert (poses.coordinates < 0.0).any(axis=(1, 2)).all()
+
+
+class CornerPixelRtmo(torch.nn.Module):
+    """
+    Stand-in with one person over the whole input, whose keypoint scores are the value of the bottom right input pixel.
+    """
+
+    def forward(self, input: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:  # noqa: A002 - ONNX input name
+        detections: torch.Tensor = input.new_tensor([0.0, 0.0, _INPUT, _INPUT, 0.9]).expand(input.shape[0], 1, -1)
+        scores: torch.Tensor = input[:, 0, -1, -1][:, None, None, None].expand(-1, 1, COCO_17.size, -1)
+        return detections, torch.cat((torch.zeros_like(scores), torch.zeros_like(scores), scores), dim=3)
+
+
+def _with_parameters(model: torch.nn.Module, parameters: RtmoParameters) -> RtmoPoseEstimator:
+    settings: BottomUpSettings = BottomUpSettings(
+        weights=WeightsSettings(name="stand-in"), input_width=_INPUT, input_height=_INPUT, parameters=parameters
+    )
+    return RtmoPoseEstimator(settings=settings, model=_model(model), license=UNDECLARED_LICENSE)
+
+
+def test_the_border_around_the_scaled_image_has_the_fill_value() -> None:
+    estimator: RtmoPoseEstimator = _with_parameters(CornerPixelRtmo(), RtmoParameters(fill_value=37.0))
+    poses: ImagePoses = estimator.estimate_images([Image.new("RGB", (320, 80), (200, 200, 200))])
+    assert poses.person_count == 1
+    np.testing.assert_allclose(poses.scores, 37.0)
+
+
+def test_a_person_at_the_threshold_is_not_above_it() -> None:
+    images: list[Image.Image] = [Image.new("RGB", (_INPUT, _INPUT))]
+    # The persons of the stand-in score 0.9 and 0.8.
+    estimator: RtmoPoseEstimator = _with_parameters(BorderRtmo(), RtmoParameters(score_threshold=0.8))
+    assert estimator.estimate_images(images).person_count == 1
 
 
 def test_invalid_arguments_are_rejected() -> None:

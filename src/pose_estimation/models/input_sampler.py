@@ -8,7 +8,7 @@ import numpy as np
 import torch
 from array_type import IndexArray
 from data_scaler import FixedStandardizer
-from image_container import ChannelOrder, HighBitDepth, ImageInput, ImageSizes
+from image_container import ChannelOrder, HighBitDepth, ImageContainer, ImageInput, ImageSizes
 from image_tools import CropRegions, LoadedImages, ResamplingCropper
 from inference_engine import HostUploader, widest_float_dtype
 from PIL import Image
@@ -87,10 +87,18 @@ class InputSampler:
 
         Raises
         ------
+        TypeError
+            If an image is a bare array or anything else that does not name its channel order.
         ValueError
             If a PIL image has more than 8 bits per channel, which nobody told how to scale to 8 bits.
         """
         for index, image in enumerate(images):
+            # Untyped callers pass arrays, whose shape would be taken for a size below.
+            if not isinstance(image, Image.Image | ImageContainer):  # pyright: ignore[reportUnnecessaryIsInstance]
+                raise TypeError(  # pyright: ignore[reportUnreachable]
+                    f"image {index} must be a PIL image or an image container, which names its channel order. "
+                    + f"got {type(image).__name__}"
+                )
             if isinstance(image, Image.Image) and HighBitDepth.is_high_bit_depth(image):
                 raise ValueError(f"image {index} has more than 8 bits per channel (mode {image.mode}); scale it first.")
         return np.array([image.size for image in images], dtype=np.int64).reshape(-1, 2)

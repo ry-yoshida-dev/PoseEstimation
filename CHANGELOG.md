@@ -31,6 +31,16 @@ Needs ImageTools 0.3.0.
   whose box is wholly outside it, on the border around the scaled image, are dropped. Keypoints are not clipped.
 - **Breaking:** `pose-estimate` refuses an `--output-directory` or `--drawing-directory` in which a written file would
   replace a box file or an image, which it overwrote without a warning, and `--min-box-score nan`, which kept every box.
+- **Breaking:** `pose-estimate` refuses images whose names differ in case or accents only when the output directory keeps
+  one file for both; the poses of one were lost. It also refuses directories and files it cannot write to before the
+  model is loaded, and stops with an error message when a file cannot be written later.
+- **Breaking:** `PoseTensors.select` takes `int64` or `int32` rows only. `uint8` rows were taken for a mask.
+- **Breaking:** settings that only failed at the first image, or made every pose invalid, are refused: a `padding` or
+  `simcc_split_ratio` that is not finite, an RTMO `fill_value` outside `[0, 255]`, MotionBERT sizes that are not finite
+  or leave no hidden unit, and, when ViTPose is loaded, an input size other than the checkpoint's or a
+  `dark_kernel_size` too wide for the heatmaps.
+- **Breaking:** `CropPlacement.from_slices` raises `ValueError` for infinite crop sizes, and `MotionBertLifter` with
+  `IMAGE` normalization for image sizes that are not positive and finite.
 - `pose-estimate` reads the box files before it loads the model, and reports and skips images without one; it stops
   when no image has one.
 
@@ -45,6 +55,15 @@ Needs ImageTools 0.3.0.
 - `PoseTensors.to_batch` copies on the CPU too: changing the keypoints, scores or boxes of the tensors, or the boxes
   given to the estimator, afterwards changed the batch.
 - The confidences `MotionBertLifter.lift` gives its model are limited to 1 with either normalization.
+- The coordinates invalid keypoints hold no longer change what `MotionBertLifter.lift` returns, and infinite ones no
+  longer raise.
+- `MotionBertLifter.lift_tensors` returns an empty tensor without tracks or frames, instead of failing.
+- The boxes and box scores `estimate_box_tensors` returns are copies without a gradient: changing the caller's tensors
+  afterwards changed the result.
+- Changing the `parameters` mapping given to `TopDownSettings` afterwards no longer changes the settings `replace` makes.
+- Bare arrays given as images raise a `TypeError` that names the image.
+- `pose-estimate` reports broken configuration files, and box files with unreadable, huge or deeply nested content, as an
+  error message instead of a traceback.
 
 ## [0.7.0] - 2026-12-28
 

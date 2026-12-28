@@ -94,13 +94,15 @@ class CropPlacement:
         Raises
         ------
         ValueError
-            If ``crop_sizes`` does not have one positive size per region, or a region is empty, inverted or not finite,
-            which no slice is.
+            If ``crop_sizes`` does not have one positive, finite size per region, or a region is empty, inverted or not
+            finite, which no slice is.
         """
         corners: FloatArray = np.asarray(regions.to_format(Box2DFormat.XYXY), dtype=np.float64).reshape(-1, 4)
         sizes: FloatArray = np.asarray(crop_sizes, dtype=np.float64)
-        if sizes.shape != (corners.shape[0], 2) or not np.all(sizes > 0):
-            raise ValueError(f"crop_sizes must be positive of shape ({corners.shape[0]}, 2). got {sizes.shape}")
+        if sizes.shape != (corners.shape[0], 2) or not np.all(np.isfinite(sizes) & (sizes > 0)):
+            raise ValueError(
+                f"crop_sizes must be positive and finite of shape ({corners.shape[0]}, 2). got {sizes.shape}"
+            )
         is_filled: BoolArray = regions.is_valid()
         if not np.all(is_filled):
             raise ValueError(f"regions must be finite and not empty. got rows {np.flatnonzero(~is_filled).tolist()}")

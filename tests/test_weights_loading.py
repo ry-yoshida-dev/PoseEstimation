@@ -8,9 +8,17 @@ from inference_engine import OnnxExporter, RuntimeKind, RuntimeSettings
 from license_kit import UNDECLARED_LICENSE, IntendedUse, License, UsePolicy, UseRestrictionError
 from model_downloader import HubSnapshot, ModelDownloader, WeightsSettings
 from omegaconf import DictConfig, OmegaConf
+from PIL import Image
+from tiny_checkpoints import INPUT_HEIGHT, INPUT_WIDTH, vitpose_settings
 
 from pose_estimation import BottomUpLoader, BottomUpSettings, StandardLayout
-from pose_estimation.models.top_down import TopDownBackend, TopDownLoader, TopDownPoseEstimator, TopDownSettings
+from pose_estimation.models.top_down import (
+    TopDownBackend,
+    TopDownLoader,
+    TopDownPoseEstimator,
+    TopDownSettings,
+    VitPoseExpert,
+)
 from pose_estimation.weights import POSE_WEIGHTS
 
 _COMMERCIAL: IntendedUse = IntendedUse(
@@ -169,3 +177,27 @@ def test_catalog_finds_vitpose_by_its_hub_repository() -> None:
     snapshot: HubSnapshot | None = POSE_WEIGHTS.get("vitpose-plus-small").snapshot
     assert snapshot is not None
     assert [file.path for file in snapshot.files] == ["model.safetensors", "config.json"]
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "kernel", "message"),
+    [
+        (INPUT_HEIGHT, INPUT_WIDTH, None, f"takes crops of {INPUT_WIDTH}x{INPUT_HEIGHT}"),
+        (INPUT_WIDTH, INPUT_HEIGHT, 25, "too wide"),
+    ],
+)
+def test_vitpose_settings_the_checkpoint_cannot_run_with_are_refused(
+    tmp_path: Path, width: int, height: int, kernel: int | None, message: str
+) -> None:
+    settings: TopDownSettings = vitpose_settings(tmp_path, VitPoseExpert.COCO, 1)
+    parameters: dict[str, object | None] = {**settings.parameters, "dark_kernel_size": kernel}
+    with pytest.raises(ValueError, match=message):
+        TopDownLoader.load(replace(settings, input_width=width, input_height=height, parameters=parameters))
+
+
+def test_the_widest_dark_kernel_runs(tmp_path: Path) -> None:
+    settings: TopDownSettings = vitpose_settings(tmp_path, VitPoseExpert.COCO, 1)
+    # Heatmaps of 12 x 16 pixels can be reflected by 11 pixels.
+    parameters: dict[str, object | None] = {**settings.parameters, "dark_kernel_size": 23}
+    estimator: TopDownPoseEstimator = TopDownLoader.load(replace(settings, parameters=parameters))
+    assert estimator.estimate_crops([Image.new("RGB", (50, 70), (90, 20, 200))]).person_count == 1

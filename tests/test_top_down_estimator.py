@@ -479,3 +479,43 @@ def test_the_tensor_path_never_reads_a_value_of_the_device() -> None:
     assert tuple(kept.coordinates.shape) == (2, COCO_17.size, 2)
     with pytest.raises((NotImplementedError, RuntimeError)):
         poses.to_batch()
+
+
+def test_tensor_results_do_not_follow_later_changes_of_the_input() -> None:
+    estimator: TopDownPoseEstimator = make_estimator()
+    boxes: torch.Tensor = torch.from_numpy(_boxes()).requires_grad_()
+    scores: torch.Tensor = torch.tensor(_SCORES, dtype=torch.float64)
+    poses: PoseTensors = estimator.estimate_box_tensors(
+        _batch(_images(), estimator.device),
+        Boxes2D(boxes, Box2DFormat.XYXY),
+        TensorRowGroups.from_row_groups(_ROWS, estimator.device),
+        scores,
+    )
+    with torch.no_grad():
+        boxes += 50.0
+        scores.zero_()
+    assert poses.boxes is not None and poses.person_scores is not None
+    np.testing.assert_array_equal(poses.boxes.value.numpy(), _boxes())
+    np.testing.assert_array_equal(poses.person_scores.numpy(), _SCORES)
+    assert not poses.coordinates.requires_grad
+
+
+def test_bare_arrays_are_refused_as_images() -> None:
+    arrays: Sequence[ImageInput] = cast(Sequence[ImageInput], _images())
+    with pytest.raises(TypeError, match="image 0 must be a PIL image or an image container"):
+        make_estimator().estimate_crops(arrays)
+
+
+@pytest.mark.parametrize("value", [0.0, float("inf"), float("nan")])
+def test_factors_must_be_positive_and_finite(value: float) -> None:
+    with pytest.raises(ValueError, match="padding"):
+        CropSettings(padding=value)
+    with pytest.raises(ValueError, match="simcc_split_ratio"):
+        RtmPoseParameters(simcc_split_ratio=value)
+    with pytest.raises(ValueError, match="crop_sizes"):
+        CropPlacement.from_slices(
+            Boxes2D(np.asarray([[0.0, 0.0, 10.0, 10.0]]), Box2DFormat.XYXY),
+            np.asarray([[value, 5.0]]),
+            RowGroups.from_counts(np.asarray([1], dtype=np.int64)),
+            np.asarray([[320.0, 240.0]]),
+        )

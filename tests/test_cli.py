@@ -1,6 +1,7 @@
 import io
 import json
 import os
+from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
@@ -107,6 +108,27 @@ def test_top_down_estimation_writes_poses_and_drawings(tmp_path: Path, monkeypat
     np.testing.assert_allclose(keypoints, np.tile([40.0, 70.0], (17, 1)), atol=0.5)
     assert (tmp_path / "drawings" / "street.png").is_file()
     assert output.getvalue() == f"{images / 'street.png'}: 1 persons\n"
+
+
+def test_every_image_gets_the_boxes_of_its_own_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(TopDownLoader, "load", _top_down)
+    images: Path = _scene(tmp_path)
+    corners: dict[str, float] = {"avenue": 1.0, "park": 2.0, "street": 3.0}
+    for name, corner in corners.items():
+        Image.new("RGB", (320, 240)).save(images / f"{name}.png")
+        # The lowest confidence kept is the option's value itself.
+        detections: list[dict[str, object]] = [
+            {"class_name": "person", "confidence": confidence, "box": [corner, corner, 90.0, 90.0]}
+            for confidence in (0.5, 0.49)
+        ]
+        document: dict[str, object] = {"box_format": "xyxy", "detections": detections}
+        (tmp_path / "boxes" / f"{name}.json").write_text(json.dumps(document), encoding="utf-8")
+    arguments: list[str] = [str(images), "--preset", "top_down/rtmpose/m_body7_256x192", "--images-per-batch", "2"]
+    arguments += ["--boxes-directory", str(tmp_path / "boxes"), "--min-box-score", "0.5"]
+    EstimateCommand.run([*arguments, "--output-directory", str(tmp_path / "poses")], io.StringIO(), io.StringIO())
+    for name, corner in corners.items():
+        persons: list[dict[str, object]] = _persons(_read(tmp_path / "poses" / f"{name}.json"))
+        assert [person["box"] for person in persons] == [[corner, corner, 90.0, 90.0]]
 
 
 def test_unreadable_files_are_reported_and_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -263,6 +285,9 @@ def test_images_without_a_box_file_are_reported_and_skipped(tmp_path: Path, monk
         ('{"box": [1, 2, 3, null], "confidence": 0.5}', "four numbers"),
         ('{"box": [1, 2, 3, 4], "confidence": "0.5"}', "must be a number"),
         ('{"box": [1, 2, 3, 4], "confidence": Infinity}', "finite"),
+        ('{"box": [1, 2, 3, 4], "confidence": NaN}', "finite"),
+        (f'{{"box": [1, 2, 3, 1{"0" * 400}]}}', "too large"),
+        ("[" * 100_000, "recursion"),
         ("{", "unusable box file"),
     ],
 )
@@ -397,3 +422,91 @@ def test_weights_that_cannot_be_loaded_are_reported(
     message: str = capsys.readouterr().err
     assert "the model cannot be loaded" in message and "model.onnx" in message
     assert not (tmp_path / "poses").exists()
+
+
+def _bottom_up_arguments(images: Sequence[Path], output: Path) -> list[str]:
+    paths: list[str] = [str(image) for image in images]
+    return [*paths, "--preset", "bottom_up/rtmo/s_body7_640x640", "--output-directory", str(output)]
+
+
+@pytest.mark.parametrize("names", [("A", "a"), ("\u00e9", "e\u0301")], ids=["case", "accent"])
+def test_images_never_share_one_output_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], names: tuple[str, str]
+) -> None:
+    monkeypatch.setattr(BottomUpLoader, "load", _bottom_up)
+    images: list[Path] = [tmp_path / str(index) / f"{name}.png" for index, name in enumerate(names)]
+    for image in images:
+        image.parent.mkdir()
+        Image.new("RGB", (32, 32)).save(image)
+    (tmp_path / names[0]).touch()
+    is_one_file: bool = (tmp_path / names[1]).exists()
+    output: Path = tmp_path / "poses"
+    if is_one_file:
+        with pytest.raises(SystemExit):
+            EstimateCommand.run(_bottom_up_arguments(images, output), io.StringIO(), io.StringIO())
+        assert "keeps one file for the names of several images" in capsys.readouterr().err
+        assert not output.exists()
+    else:
+        EstimateCommand.run(_bottom_up_arguments(images, output), io.StringIO(), io.StringIO())
+        assert len(list(output.iterdir())) == 2
+
+
+@pytest.mark.parametrize(
+    "obstacle", ["below a file", "read-only directory", "directory", "read-only file", "long name"]
+)
+def test_outputs_that_cannot_be_written_are_reported_before_loading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], obstacle: str
+) -> None:
+    def refuse_loading(_: BottomUpSettings, model_downloader: ModelDownloader | None = None) -> RtmoPoseEstimator:
+        raise AssertionError("the model must not be loaded")
+
+    monkeypatch.setattr(BottomUpLoader, "load", refuse_loading)
+    if os.geteuid() == 0 and obstacle.startswith("read-only"):
+        pytest.skip("root writes everywhere")
+    image: Path = tmp_path / f"{'n' * 251 if obstacle == 'long name' else 'street'}.png"
+    Image.new("RGB", (32, 32)).save(image)
+    output: Path = tmp_path / "poses"
+    output.mkdir()
+    match obstacle:
+        case "below a file":
+            output = image / "poses"
+        case "read-only directory":
+            output.chmod(0o500)
+        case "directory":
+            (output / "street.json").mkdir()
+        case "read-only file":
+            (output / "street.json").touch(mode=0o400)
+        case _:
+            pass
+    with pytest.raises(SystemExit):
+        EstimateCommand.run(_bottom_up_arguments([image], output), io.StringIO(), io.StringIO())
+    message: str = capsys.readouterr().err
+    assert "is not a directory" in message or "cannot be written to" in message or "cannot be overwritten" in message
+    assert "the model" not in message
+
+
+def test_a_failing_write_ends_the_run_with_a_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(BottomUpLoader, "load", _bottom_up)
+    images: Path = _scene(tmp_path)
+    output: Path = tmp_path / "poses"
+    output.mkdir()
+    (output / "street.json").symlink_to(tmp_path / "unmounted" / "street.json")
+    with pytest.raises(SystemExit) as error:
+        EstimateCommand.run(_bottom_up_arguments([images], output), io.StringIO(), io.StringIO())
+    assert error.value.code == 1
+    assert "cannot write the files of" in capsys.readouterr().err
+
+
+def test_a_config_that_is_not_yaml_is_reported(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    images: Path = _scene(tmp_path)
+    config: Path = tmp_path / "pose.yaml"
+    config.write_text("bottom_up: [", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        EstimateCommand.run(
+            [str(images), "--config", str(config), "--output-directory", str(tmp_path / "poses")],
+            io.StringIO(),
+            io.StringIO(),
+        )
+    assert "pose.yaml" in capsys.readouterr().err

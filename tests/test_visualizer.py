@@ -20,6 +20,7 @@ from pose_estimation import (
     StandardLayout,
 )
 from pose_estimation.visualization import (
+    ColorMode,
     PersonLabel,
     PoseStyle,
     PoseVisualizer,
@@ -270,3 +271,20 @@ def test_a_narrowed_hand_is_drawn_as_in_the_whole_skeleton(backend: DrawingBacke
     drawn = visualizer.draw(image, narrowed, channel_order=ChannelOrder.RGB)
     assert not np.array_equal(drawn, image)
     np.testing.assert_array_equal(drawn, visualizer.draw(image, masked, channel_order=ChannelOrder.RGB))
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_confident_persons_are_drawn_over_uncertain_ones(backend: DrawingBackend) -> None:
+    person = SyntheticScene.standing_coco(320, 240, [(0.5, 0.55, 0.6)])[0]
+    space = ImageCoordinateSpace(width=320, height=240, pixel_origin=PixelOrigin.PIXEL_CORNER)
+    # Both stand at the same place, the uncertain one in the later row.
+    scores = np.repeat([[0.9], [0.4]], COCO_17.size, axis=1)
+    both = PoseResult.create(COCO_17, space, np.stack([person, person]), scores=scores)
+    confident = PoseResult.create(COCO_17, space, person[np.newaxis], scores=scores[:1])
+    visualizer = PoseVisualizer(PoseStyle(color_mode=ColorMode.BY_INSTANCE), backend=backend)
+    image = SyntheticScene.gradient(320, 240)
+    x, y = person[[CocoKeypoint.LEFT_HIP, CocoKeypoint.LEFT_KNEE]].mean(axis=0).astype(np.int64)
+    drawn = visualizer.draw(image, both, channel_order=ChannelOrder.RGB)
+    alone = visualizer.draw(image, confident, channel_order=ChannelOrder.RGB)
+    assert not np.array_equal(alone[y, x], image[y, x])
+    np.testing.assert_array_equal(drawn[y, x], alone[y, x])

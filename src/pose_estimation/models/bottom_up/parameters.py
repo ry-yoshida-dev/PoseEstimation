@@ -27,7 +27,8 @@ class RtmoParameters:
     Raises
     ------
     ValueError
-        If a threshold lies outside [0, 1] or ``score_threshold`` is below ``nms_score_threshold``.
+        If a threshold lies outside [0, 1], ``fill_value`` outside [0, 255] or ``score_threshold`` is below
+        ``nms_score_threshold``.
     """
 
     score_threshold: float = 0.1
@@ -37,6 +38,8 @@ class RtmoParameters:
     def __post_init__(self) -> None:
         if not 0.0 <= self.nms_score_threshold <= 1.0 or not 0.0 <= self.score_threshold <= 1.0:
             raise ValueError(f"thresholds must lie in [0, 1]. got {self.score_threshold}, {self.nms_score_threshold}")
+        if not 0.0 <= self.fill_value <= 255.0:
+            raise ValueError(f"fill_value must be a pixel value in [0, 255]. got {self.fill_value}")
         if self.score_threshold < self.nms_score_threshold:
             raise ValueError(
                 f"score_threshold {self.score_threshold} is below the model's nms_score_threshold "

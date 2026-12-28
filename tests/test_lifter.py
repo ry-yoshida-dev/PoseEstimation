@@ -262,3 +262,40 @@ def test_presets_hold_the_configs_of_motionbert() -> None:
     assert (full.architecture.dim_feat, full.architecture.mlp_ratio, full.is_root_relative) == (512, 2.0, True)
     assert (lite.architecture.dim_feat, lite.architecture.mlp_ratio, lite.is_root_relative) == (256, 4.0, False)
     assert full.is_flip_test and lite.is_flip_test
+
+
+@pytest.mark.parametrize("normalization", list(MotionBertNormalization))
+@pytest.mark.parametrize("value", [0.0, 1e4, np.inf])
+def test_unknown_keypoints_do_not_reach_the_model(normalization: MotionBertNormalization, value: float) -> None:
+    present: IntegerArray = np.asarray([7], dtype=np.int64)
+    frames: PoseBatch[ImageCoordinateSpace] = _video([present] * 5)
+    is_valid: BoolArray = np.random.default_rng(0).random(frames.is_valid.shape) > 0.3
+    unknown: BoolArray = ~is_valid[:, :, None]
+    lifter: MotionBertLifter = _lifter(normalization)
+    expected = lifter.lift(
+        replace(frames, is_valid=is_valid, coordinates=np.where(unknown, np.nan, frames.coordinates))
+    )
+    lifted = lifter.lift(replace(frames, is_valid=is_valid, coordinates=np.where(unknown, value, frames.coordinates)))
+    np.testing.assert_array_equal(lifted.coordinates, expected.coordinates)
+
+
+@pytest.mark.parametrize("normalization", list(MotionBertNormalization))
+@pytest.mark.parametrize("shape", [(0, 4), (2, 0)])
+def test_no_tracks_or_no_frames_lift_to_nothing(normalization: MotionBertNormalization, shape: tuple[int, int]) -> None:
+    lifted: torch.Tensor = _lifter(normalization).lift_tensors(
+        torch.zeros((*shape, 17, 2)), torch.zeros((*shape, 17)), _IMAGE
+    )
+    assert tuple(lifted.shape) == (*shape, 17, 3)
+
+
+@pytest.mark.parametrize("size", [(0.0, 10.0), (float("nan"), 10.0), (10.0, float("inf"))])
+def test_the_image_normalization_needs_an_image_size(size: tuple[float, float]) -> None:
+    keypoints: torch.Tensor = torch.zeros((1, 4, 17, 2))
+    with pytest.raises(ValueError, match="image_size"):
+        _lifter(MotionBertNormalization.IMAGE).lift_tensors(keypoints, torch.ones((1, 4, 17)), size)
+
+
+@pytest.mark.parametrize("ratio", [float("nan"), float("inf"), 1e-6])
+def test_the_hidden_width_must_exist(ratio: float) -> None:
+    with pytest.raises(ValueError, match="positive and finite|hidden unit"):
+        MotionBertArchitecture(mlp_ratio=ratio)

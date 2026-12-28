@@ -36,7 +36,8 @@ class VitPoseNetwork(torch.nn.Module):
         super().__init__()
         if not isinstance(model.config.backbone_config, VitPoseBackboneConfig):
             raise TypeError("the model must have a ViTPose backbone configuration.")
-        experts: int = model.config.backbone_config.num_experts
+        self._backbone: VitPoseBackboneConfig = model.config.backbone_config
+        experts: int = self._backbone.num_experts
         if not 0 <= dataset_index < experts:
             raise ValueError(f"dataset_index must lie in [0, {experts}). got {dataset_index}")
         self.model: VitPoseForPoseEstimation = model
@@ -90,6 +91,22 @@ class VitPoseNetwork(torch.nn.Module):
         if count is None:
             raise ValueError("the checkpoint config does not define num_labels.")
         return count
+
+    @property
+    def input_size(self) -> tuple[int, int]:
+        """
+        Size of the crops the backbone has position embeddings for, the only one it takes.
+
+        Returns
+        -------
+        tuple[int, int]
+            (width, height), from ``image_size`` of the backbone's configuration.
+        """
+        size: int | list[int] | tuple[int, ...] = self._backbone.image_size
+        if isinstance(size, int):
+            return size, size
+        height, width = size
+        return width, height
 
     def forward(self, pixel_values: torch.Tensor) -> torch.Tensor:
         """

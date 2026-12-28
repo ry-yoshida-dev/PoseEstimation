@@ -74,8 +74,9 @@ def test_select_does_what_the_batch_does(device: torch.device) -> None:
     np.testing.assert_array_equal(kept.row_groups.offsets, expected.row_groups.offsets)
     assert kept.boxes is not None and expected.boxes is not None
     np.testing.assert_array_equal(kept.boxes.value, expected.boxes.value)
-    with pytest.raises(TypeError, match="nonzero"):
-        tensors.select(torch.ones(_COUNT, dtype=torch.bool, device=device))
+    for dtype in (torch.bool, torch.uint8):
+        with pytest.raises(TypeError, match="nonzero"):
+            tensors.select(torch.ones(_COUNT, dtype=dtype, device=device))
 
 
 @pytest.mark.parametrize("row", [-1, _COUNT])

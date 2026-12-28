@@ -29,6 +29,13 @@ def test_whole_body_hands_and_face_are_finer_than_the_body() -> None:
     np.testing.assert_array_equal(skeleton.edge_scales[is_hand_edge], 0.4)
 
 
+def test_an_edge_between_parts_is_as_fine_as_the_finer_one() -> None:
+    skeleton = Skeleton.prepare(COCO_17, PoseStyle(part_scales=PartScales(head=0.5)))
+    is_neck_edge = np.isin(skeleton.edge_indices, COCO_17.indices_of(BodyPart.HEAD)).sum(axis=1) == 1
+    assert is_neck_edge.any()
+    np.testing.assert_array_equal(skeleton.edge_scales[is_neck_edge], 0.5)
+
+
 @pytest.mark.parametrize("layout", [FACE_68, HAND_21])
 def test_part_spanning_the_whole_layout_is_not_scaled(layout: KeypointLayout) -> None:
     skeleton = Skeleton.prepare(layout, PoseStyle())

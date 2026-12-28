@@ -341,3 +341,23 @@ def test_the_flip_test_needs_a_batch_for_both_images() -> None:
     settings: TopDownSettings = TOP_DOWN_PRESETS.load("top_down/rtmpose/m_body7_256x192")
     with pytest.raises(ValueError, match="batch_size"):
         replace(settings, execution=RuntimeSettings(batch_size=1))
+
+
+@pytest.mark.parametrize("value", [-1.0, 256.0, float("nan"), float("inf")])
+def test_the_letterbox_fill_is_a_pixel_value(value: float) -> None:
+    with pytest.raises(ValueError, match="fill_value"):
+        RtmoParameters(fill_value=value)
+
+
+def test_settings_do_not_follow_later_changes_of_the_given_parameters() -> None:
+    parameters: dict[str, object | None] = {"simcc_split_ratio": 2.0}
+    settings: TopDownSettings = TopDownSettings(
+        backend=TopDownBackend.RTMPOSE,
+        parameters=parameters,
+        weights=WeightsSettings(name="local.onnx"),
+        layout=StandardLayout.COCO_17,
+        input_width=192,
+        input_height=256,
+    )
+    parameters["simcc_split_ratio"] = 3.0
+    assert replace(settings, is_flip_test=True).backend_parameters == settings.backend_parameters

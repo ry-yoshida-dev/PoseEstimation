@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 
 from image_tools import SamplingLibrary
@@ -20,12 +21,12 @@ class CropSettings:
     Raises
     ------
     ValueError
-        If ``padding`` is not positive.
+        If ``padding`` is not positive and finite.
     """
 
     padding: float = 1.25
     sampler: SamplingLibrary = SamplingLibrary.TORCH
 
     def __post_init__(self) -> None:
-        if not self.padding > 0.0:
-            raise ValueError(f"padding must be positive. got {self.padding}")
+        if not (math.isfinite(self.padding) and self.padding > 0.0):
+            raise ValueError(f"padding must be positive and finite. got {self.padding}")

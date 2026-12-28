@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from image_tools import CropAlignment
@@ -28,7 +29,7 @@ class RtmPoseParameters:
     Raises
     ------
     ValueError
-        If ``simcc_split_ratio`` is not positive.
+        If ``simcc_split_ratio`` is not positive and finite.
     """
 
     simcc_split_ratio: float = 2.0
@@ -36,5 +37,5 @@ class RtmPoseParameters:
     input_alignment: CropAlignment = CropAlignment.STANDARD
 
     def __post_init__(self) -> None:
-        if not self.simcc_split_ratio > 0.0:
-            raise ValueError(f"simcc_split_ratio must be positive. got {self.simcc_split_ratio}")
+        if not (math.isfinite(self.simcc_split_ratio) and self.simcc_split_ratio > 0.0):
+            raise ValueError(f"simcc_split_ratio must be positive and finite. got {self.simcc_split_ratio}")
