@@ -214,8 +214,9 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
 
     @staticmethod
     def _check_rows(rows: IntegerArray | BoolArray) -> None:
-        if rows.dtype != np.bool_ and np.any(rows < 0):
-            raise IndexError(f"rows must not be negative. got {int(rows.min())}")
+        # Untyped callers pass lists, which index the arrays as well.
+        if np.any(np.less(rows, 0)):
+            raise IndexError(f"rows must not be negative. got {int(np.min(rows))}")
 
     @abstractmethod
     def _distinct_spaces(self) -> Iterable[SpaceT]:

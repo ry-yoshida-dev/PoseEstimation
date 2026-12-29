@@ -2,7 +2,7 @@ from typing import cast
 
 import numpy as np
 import pytest
-from array_type import BoolArray, FloatArray
+from array_type import BoolArray, FloatArray, IntegerArray
 from geometry.planar import Box2DFormat, Boxes2D, Points2D
 from geometry.spatial import Points3D
 
@@ -160,6 +160,11 @@ def test_select_keeps_persons_by_index_or_mask() -> None:
     for outside in ([-1], [3]):
         with pytest.raises(IndexError):
             poses.select(np.array(outside))
+        with pytest.raises(IndexError):
+            poses.select(cast(IntegerArray, outside))
+    for rows in ([2, 0], [False, True, False], []):
+        listed = poses.select(cast(IntegerArray, rows))
+        np.testing.assert_array_equal(listed.coordinates, poses.coordinates[rows])
 
 
 def test_keypoint_bounds_use_valid_keypoints_only() -> None:

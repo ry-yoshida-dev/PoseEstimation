@@ -7,6 +7,10 @@ the API.
 
 ## [Unreleased]
 
+### Fixed
+
+- `select` of `PoseBatch` and `PoseResult` takes lists of rows again, which 0.8.0 stopped with an `AttributeError`.
+
 ## [0.8.0] - 2026-12-29
 
 Needs ImageTools 0.3.0.
