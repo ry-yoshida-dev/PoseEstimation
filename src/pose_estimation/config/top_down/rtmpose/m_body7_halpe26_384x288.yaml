@@ -15,7 +15,7 @@ top_down:
   input_height: 384
   cropping:
     padding: 1.25
-    sampler: torch
+    sampler: null
   channel_order: rgb
   normalization:
     mean: [123.675, 116.28, 103.53]

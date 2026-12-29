@@ -225,7 +225,7 @@ class TopDownPoseEstimator(PoseModel):
             cropper=ResamplingCropper(
                 size=ImageSize(width=self.settings.input_width, height=self.settings.input_height),
                 alignment=self.decoder.input_alignment,
-                library=self.settings.cropping.sampler,
+                library=InputSampler.sampling_library(self.settings.cropping.sampler, self.device),
             ),
             channel_order=self.settings.channel_order,
             normalization=self.settings.normalization,

@@ -95,7 +95,7 @@ def _devices() -> list[Device]:
 def _settings(
     batch_size: int = 64,
     is_flip_test: bool = False,
-    sampler: SamplingLibrary = SamplingLibrary.TORCH,
+    sampler: SamplingLibrary | None = SamplingLibrary.TORCH,
     body_parts: tuple[str, ...] = (),
 ) -> TopDownSettings:
     return TopDownSettings(
@@ -116,7 +116,7 @@ def _rtmpose_decoder() -> RtmPoseKeypointDecoder:
 
 
 def make_estimator(
-    sampler: SamplingLibrary = SamplingLibrary.TORCH,
+    sampler: SamplingLibrary | None = SamplingLibrary.TORCH,
     is_flip_test: bool = False,
     batch_size: int = 64,
     is_heatmap: bool = False,
@@ -209,6 +209,14 @@ def test_box_formats_give_the_same_poses() -> None:
         _assert_same(poses, reference)
         assert poses.boxes is not None and poses.boxes.box_format is box_format
         np.testing.assert_allclose(_corners(poses), _boxes(), atol=1e-9)
+
+
+def test_a_model_on_the_cpu_crops_with_opencv_by_default() -> None:
+    images: list[Image.Image] = _pil(_images())
+    boxes: Boxes2D[FloatArray] = Boxes2D(_boxes() + 0.3, Box2DFormat.XYXY)
+    default: ImagePoses = make_estimator(None).estimate_boxes(images, boxes, row_groups=_ROWS)
+    opencv: ImagePoses = make_estimator(SamplingLibrary.OPENCV).estimate_boxes(images, boxes, row_groups=_ROWS)
+    _assert_same(default, opencv, atol=0.0)
 
 
 def test_host_and_device_samplers_agree() -> None:

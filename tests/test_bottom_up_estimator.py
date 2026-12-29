@@ -74,7 +74,7 @@ def _model(
 
 
 def make_estimator(
-    sampler: SamplingLibrary = SamplingLibrary.TORCH,
+    sampler: SamplingLibrary | None = SamplingLibrary.TORCH,
     batch_size: int = 8,
     device: Device = Device.CPU,
     model: torch.nn.Module | None = None,

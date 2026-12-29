@@ -9,7 +9,7 @@ import torch
 from array_type import IndexArray
 from data_scaler import FixedStandardizer
 from image_container import ChannelOrder, HighBitDepth, ImageContainer, ImageInput, ImageSizes
-from image_tools import CropRegions, LoadedImages, ResamplingCropper
+from image_tools import CropRegions, LoadedImages, ResamplingCropper, SamplingLibrary
 from inference_engine import HostUploader, widest_float_dtype
 from PIL import Image
 
@@ -69,6 +69,27 @@ class InputSampler:
         """
         if channel_order not in cls._COLOR_ORDERS:
             raise ValueError(f"the channel order must be rgb or bgr. got {channel_order.value}")
+
+    @staticmethod
+    def sampling_library(chosen: SamplingLibrary | None, device: torch.device) -> SamplingLibrary:
+        """
+        Library that crops images of the host.
+
+        Parameters
+        ----------
+        chosen : SamplingLibrary | None
+            Library the settings name; None for the fastest on the device.
+        device : torch.device
+            Device of the model.
+
+        Returns
+        -------
+        SamplingLibrary
+            ``chosen``, or without one OpenCV for a model on the CPU and PyTorch for any other.
+        """
+        if chosen is not None:
+            return chosen
+        return SamplingLibrary.OPENCV if device.type == "cpu" else SamplingLibrary.TORCH
 
     @staticmethod
     def host_sizes(images: Sequence[ImageInput]) -> ImageSizes:

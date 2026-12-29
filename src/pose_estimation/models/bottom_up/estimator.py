@@ -121,7 +121,7 @@ class RtmoPoseEstimator(PoseModel):
         return InputSampler(
             cropper=ResamplingCropper(
                 size=ImageSize(width=self.settings.input_width, height=self.settings.input_height),
-                library=self.settings.sampler,
+                library=InputSampler.sampling_library(self.settings.sampler, self.device),
                 fill_value=self.settings.parameters.fill_value,
             ),
             channel_order=self.settings.channel_order,

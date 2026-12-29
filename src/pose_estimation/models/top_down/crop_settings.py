@@ -15,8 +15,9 @@ class CropSettings:
         Factor enlarging each person box before the crop is widened or heightened to the input's aspect ratio, 1.25
         for every model here (mmpose ``GetBBoxCenterScale(padding=1.25)``, transformers ``padding_factor``). Crops
         handed over by the caller are padded alike, as mmpose's ``inference_topdown`` pads the box of a whole image.
-    sampler : SamplingLibrary
+    sampler : SamplingLibrary | None
         Which implementation samples the crops of images given to the NumPy API; the tensor API samples on the device.
+        None takes OpenCV for a model on the CPU, where it is several times faster, and PyTorch for any other device.
 
     Raises
     ------
@@ -25,7 +26,7 @@ class CropSettings:
     """
 
     padding: float = 1.25
-    sampler: SamplingLibrary = SamplingLibrary.TORCH
+    sampler: SamplingLibrary | None = None
 
     def __post_init__(self) -> None:
         if not (math.isfinite(self.padding) and self.padding > 0.0):

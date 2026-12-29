@@ -12,7 +12,7 @@ bottom_up:
   input_width: 416
   input_height: 416
   channel_order: bgr
-  sampler: torch
+  sampler: null
   triton_model_name: null
   execution:
     device: auto

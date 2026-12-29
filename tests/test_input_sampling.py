@@ -156,6 +156,22 @@ def test_only_rgb_and_bgr_are_channel_orders_of_a_model() -> None:
         InputSampler.check_channel_order(ChannelOrder.HSV)
 
 
+@pytest.mark.parametrize(
+    ("chosen", "device", "expected"),
+    [
+        (None, "cpu", SamplingLibrary.OPENCV),
+        (None, "cuda", SamplingLibrary.TORCH),
+        (None, "mps", SamplingLibrary.TORCH),
+        (SamplingLibrary.TORCH, "cpu", SamplingLibrary.TORCH),
+        (SamplingLibrary.OPENCV, "cuda", SamplingLibrary.OPENCV),
+    ],
+)
+def test_the_device_chooses_the_sampler_unless_the_settings_do(
+    chosen: SamplingLibrary | None, device: str, expected: SamplingLibrary
+) -> None:
+    assert InputSampler.sampling_library(chosen, torch.device(device)) is expected
+
+
 def test_crop_placement_maps_sliced_and_resized_crops() -> None:
     regions: Boxes2D[FloatArray] = Boxes2D(
         np.asarray([[10.0, 20.0, 74.0, 148.0], [0.0, 0.0, 64.0, 128.0], [5.0, 7.0, 25.0, 17.0]]), Box2DFormat.XYXY

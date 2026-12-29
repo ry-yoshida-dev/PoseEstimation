@@ -6,9 +6,10 @@
 body parts, skeleton edges with body sides for drawing, named and nested body parts (right arm within arms within
 the upper body), data-defined conversion between layouts, typed, validated 2D and 3D pose containers, and a
 resolution-independent pose visualizer, plus state-of-the-art estimators that fill them: top-down ViTPose, RTMPose,
-RTMW and DWPose, one-stage RTMO and MotionBERT 3D lifting, with the reference pre- and post-processing (exact with
-the OpenCV sampler; the default PyTorch sampler matches `cv2.warpAffine` within one gray level), batched end to
-end and device-resident on request. The core needs NumPy only; drawing and estimation are optional extras.
+RTMW and DWPose, one-stage RTMO and MotionBERT 3D lifting, with the reference pre- and post-processing, batched end to
+end and device-resident on request. Crops are exact with the OpenCV sampler, the default on the CPU; the PyTorch
+sampler, the default on a GPU, matches `cv2.warpAffine` within one gray level. The core needs NumPy only; drawing and
+estimation are optional extras.
 
 | Layout | Enum | Keypoints | Source |
 | ------ | ---- | --------- | ------ |

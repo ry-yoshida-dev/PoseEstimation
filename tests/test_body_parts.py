@@ -9,6 +9,7 @@ from array_type import FloatArray, IndexArray, UInt8Array
 from dictconfig_handler import DictConfigHandler
 from geometry import Box2DFormat, Boxes2D
 from image_container import ImageBatch
+from image_tools import SamplingLibrary
 from inference_engine import (
     Device,
     Precision,
@@ -42,7 +43,7 @@ from pose_estimation import (
 )
 from pose_estimation.models.bottom_up import BottomUpSettings, RtmoPoseEstimator
 from pose_estimation.models.lifting import LifterSettings, MotionBertLifter, MotionBertParameters
-from pose_estimation.models.top_down import TopDownPoseEstimator, TopDownSettings
+from pose_estimation.models.top_down import CropSettings, TopDownPoseEstimator, TopDownSettings
 from pose_estimation.models.top_down.backends.rtmpose.keypoint_decoder import RtmPoseKeypointDecoder
 from pose_estimation.presets import BOTTOM_UP_PRESETS, LIFTER_PRESETS, TOP_DOWN_PRESETS
 from pose_estimation.results.tensors import PoseTensors
@@ -100,6 +101,7 @@ def _top_down(body_parts: tuple[str, ...], device: Device, is_flip_test: bool) -
         body_parts=body_parts,
         input_width=_WIDTH,
         input_height=_HEIGHT,
+        cropping=CropSettings(sampler=SamplingLibrary.TORCH),
         is_flip_test=is_flip_test,
         execution=RuntimeSettings(batch_size=64),
     )

@@ -37,8 +37,9 @@ class BottomUpSettings:
     channel_order : ChannelOrder
         Channel order the model takes, ``rgb`` or ``bgr``. RTMO's mmdeploy pipeline feeds it BGR pixels as they are,
         with ``to_rgb: false`` and no normalization.
-    sampler : SamplingLibrary
-        Which implementation letterboxes images given to the NumPy API.
+    sampler : SamplingLibrary | None
+        Which implementation letterboxes images given to the NumPy API. None takes OpenCV for a model on the CPU and
+        PyTorch for any other device.
     triton_model_name : str | None
         Name of the model on the Triton server for ``runtime`` ``triton``.
     execution : RuntimeSettings
@@ -59,7 +60,7 @@ class BottomUpSettings:
     input_width: int = 640
     input_height: int = 640
     channel_order: ChannelOrder = ChannelOrder.BGR
-    sampler: SamplingLibrary = SamplingLibrary.TORCH
+    sampler: SamplingLibrary | None = None
     triton_model_name: str | None = None
     execution: RuntimeSettings = field(default_factory=RuntimeSettings)
 

@@ -7,6 +7,13 @@ the API.
 
 ## [Unreleased]
 
+### Changed
+
+- Images given to an estimator that runs on the CPU are cropped by OpenCV, as mmpose does, unless `sampler` names a library.
+  Crops take about a tenth of the time. Keypoints of a few crops move, confident ones by about a pixel at most in a trial
+  with RTMPose; the tensor API still samples with PyTorch.
+  `cropping.sampler` and the `sampler` of RTMO are `null` by default and in the presets; `torch` keeps the former results.
+
 ### Fixed
 
 - `select` of `PoseBatch` and `PoseResult` takes lists of rows again, which 0.8.0 stopped with an `AttributeError`.
