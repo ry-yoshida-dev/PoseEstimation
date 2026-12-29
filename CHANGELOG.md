@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-29
+
 ### Changed
 
 - Images given to an estimator that runs on the CPU are cropped by OpenCV, as mmpose does, unless `sampler` names a library.
