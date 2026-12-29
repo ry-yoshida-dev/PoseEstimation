@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
 Needs ImageTools 0.3.0.
 
 ### Changed
