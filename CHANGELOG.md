@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-30
+
 ### Added
 
 - RTMW3D (`top_down/rtmw3d/l_cocktail14_384x288` and `x_cocktail14_384x288`): 133 whole-body keypoints with the depth of

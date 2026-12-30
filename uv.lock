@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-23T02:37:26.721067Z"
+exclude-newer = "2026-12-23T02:59:31.982354Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -2351,7 +2351,7 @@ wheels = [
 
 [[package]]
 name = "pose-estimation"
-version = "0.9.0"
+version = "0.10.0"
 source = { editable = "." }
 dependencies = [
     { name = "array-type" },
