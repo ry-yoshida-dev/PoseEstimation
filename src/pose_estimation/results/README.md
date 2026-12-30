@@ -6,6 +6,8 @@ The estimators and the lifter return the persons of all images in one batch, one
 
 A top-down result has exactly one row per given box, in the order of the boxes. A box that shows no part of its image keeps its row, with every keypoint invalid.
 
+RTMW3D also gives `relative_depths`: how far each keypoint lies behind the midpoint of the hips, in meters. They stay beside the 2D coordinates and are None for the other models.
+
 To keep some persons, compute their rows and select them; other arrays follow by indexing:
 
 ```python

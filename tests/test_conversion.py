@@ -235,3 +235,19 @@ def test_compiled_weights_average_the_sources() -> None:
     np.testing.assert_array_equal(converter.weights[0, [11, 12]], 0.5)
     assert np.count_nonzero(converter.weights) == 2
     assert len(converter.missing_keypoints) == 16
+
+
+def test_relative_depths_are_derived_as_the_coordinates_are() -> None:
+    poses = poses_of(COCO_17)
+    depths = np.random.default_rng(1).uniform(-1.0, 1.0, poses.scores.shape)
+    is_valid = np.ones(poses.scores.shape, dtype=np.bool_)
+    is_valid[0, CocoKeypoint.LEFT_HIP] = False
+    depths[0, CocoKeypoint.LEFT_HIP] = np.nan
+    converted = COCO_TO_BODY25.convert(replace(poses, relative_depths=depths, is_valid=is_valid))
+    assert converted.relative_depths is not None
+    np.testing.assert_array_equal(
+        converted.relative_depths[:, Body25Keypoint.LEFT_KNEE], depths[:, CocoKeypoint.LEFT_KNEE]
+    )
+    hips = depths[:, [CocoKeypoint.LEFT_HIP, CocoKeypoint.RIGHT_HIP]].mean(axis=1)
+    np.testing.assert_allclose(converted.relative_depths[:, Body25Keypoint.MID_HIP], hips)
+    assert np.isnan(converted.relative_depths[~converted.is_valid]).all()

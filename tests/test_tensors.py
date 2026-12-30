@@ -101,3 +101,15 @@ def test_select_refuses_rows_outside_the_batch(row: int) -> None:
 def test_invalid_tensors_are_rejected(changes: dict[str, object], error: type[Exception]) -> None:
     with pytest.raises(error):
         _tensors(**changes)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("device", _DEVICES, ids=str)
+def test_relative_depths_follow_the_rows_to_the_host(device: torch.device) -> None:
+    depths: torch.Tensor = torch.rand(_COUNT, _K).to(device)
+    tensors: PoseTensors = _tensors(device, relative_depths=depths).select(torch.tensor([3, 4], device=device))
+    poses: PoseBatch[ImageCoordinateSpace] = tensors.to_batch()
+    assert poses.relative_depths is not None
+    expected: np.ndarray = np.where(poses.is_valid, depths[3:].cpu().numpy(), np.nan)
+    np.testing.assert_array_equal(poses.relative_depths, expected)
+    with pytest.raises(ValueError, match="relative_depths must have shape"):
+        _tensors(device, relative_depths=depths[:2])

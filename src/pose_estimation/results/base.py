@@ -59,6 +59,10 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
         where unknown. Image spaces only.
     track_ids : IntegerArray | None
         Identity of each person across images, shape (N,), unique within an image.
+    relative_depths : FloatArray | None
+        Distance by which each keypoint lies behind the midpoint of the person's hips, seen from the camera, in meters,
+        shape (N, K), NaN where not valid; None when the model estimates none. Image spaces only: a 3D space
+        has depths in its coordinates.
 
     Raises
     ------
@@ -75,6 +79,7 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
     person_scores: FloatArray | None = None
     boxes: Boxes2D[FloatArray] | None = None
     track_ids: IntegerArray | None = None
+    relative_depths: FloatArray | None = None
 
     def __post_init__(self) -> None:
         self._validate_keypoint_arrays()
@@ -85,7 +90,7 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
             space.validate_layout(self.layout)
             if self.boxes is not None:
                 space.validate_boxes(self.boxes)
-        for name in ("coordinates", "scores", "is_valid", "person_scores", "track_ids"):
+        for name in ("coordinates", "scores", "is_valid", "person_scores", "track_ids", "relative_depths"):
             values: np.ndarray | None = getattr(self, name)
             if values is not None:
                 object.__setattr__(self, name, ReadOnlyArray.of(values))
@@ -194,6 +199,9 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
             coordinates=ReadOnlyArray.of(self.coordinates[:, indices]),
             scores=ReadOnlyArray.of(self.scores[:, indices]),
             is_valid=ReadOnlyArray.of(self.is_valid[:, indices]),
+            relative_depths=None
+            if self.relative_depths is None
+            else ReadOnlyArray.of(self.relative_depths[:, indices]),
         )
 
     def keypoint_bounds(self) -> tuple[FloatArray, FloatArray]:
@@ -242,6 +250,17 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
             raise ValueError("Valid keypoints must have finite coordinates.")
         if not np.all(np.isfinite(self.scores[self.is_valid])):
             raise ValueError("Valid keypoints must have finite scores.")
+        depths: FloatArray | None = self.relative_depths
+        if depths is None:
+            return
+        if self.dimension != 2:
+            raise ValueError("Relative depths belong to 2D coordinates; 3D ones hold their depth.")
+        if not np.issubdtype(depths.dtype, np.floating):
+            raise TypeError(f"Relative depths must be floating point, got {depths.dtype}.")
+        if depths.shape != coordinates.shape[:2]:
+            raise ValueError(f"Relative depths must have shape {coordinates.shape[:2]}, got {depths.shape}.")
+        if not np.all(np.isfinite(depths[self.is_valid])):
+            raise ValueError("Valid keypoints must have finite relative depths.")
 
     def _validate_person_arrays(self) -> None:
         count: int = self.person_count

@@ -40,6 +40,9 @@ class PoseTensors:
         Person boxes of shape (N, 4), as they were given or detected; None when there are none.
     person_scores : torch.Tensor | None
         Per-person confidence, shape (N,); None when unknown.
+    relative_depths : torch.Tensor | None
+        Distance by which each keypoint lies behind the midpoint of the person's hips, seen from the camera, in meters,
+        shape (N, K); None when the model estimates none.
 
     Raises
     ------
@@ -57,6 +60,7 @@ class PoseTensors:
     spaces: tuple[ImageCoordinateSpace, ...]
     boxes: Boxes2D[torch.Tensor] | None = None
     person_scores: torch.Tensor | None = None
+    relative_depths: torch.Tensor | None = None
 
     def __post_init__(self) -> None:
         count: int = len(self)
@@ -78,11 +82,15 @@ class PoseTensors:
             raise ValueError(f"boxes must have shape ({count}, 4). got {tuple(self.boxes.value.shape)}")
         if self.person_scores is not None and tuple(self.person_scores.shape) != (count,):
             raise ValueError(f"person_scores must have shape ({count},).")
+        if self.relative_depths is not None and tuple(self.relative_depths.shape) != (count, keypoints):
+            raise ValueError(f"relative_depths must have shape ({count}, {keypoints}).")
         devices: set[torch.device] = {self.scores.device, self.is_valid.device, self.row_groups.device}
         if self.boxes is not None:
             devices.add(self.boxes.value.device)
         if self.person_scores is not None:
             devices.add(self.person_scores.device)
+        if self.relative_depths is not None:
+            devices.add(self.relative_depths.device)
         if devices != {self.device}:
             raise ValueError(f"every tensor must be on {self.device}, the device of coordinates.")
 
@@ -153,6 +161,7 @@ class PoseTensors:
             row_groups=TensorRowGroups.from_group_indices(self.image_indices[rows], len(self.spaces)),
             boxes=None if self.boxes is None else self.boxes[rows],
             person_scores=None if self.person_scores is None else self.person_scores[rows],
+            relative_depths=None if self.relative_depths is None else self.relative_depths[rows],
         )
 
     def to_batch(self) -> PoseBatch[ImageCoordinateSpace]:
@@ -162,8 +171,8 @@ class PoseTensors:
         Returns
         -------
         PoseBatch[ImageCoordinateSpace]
-            The same rows as ``float64`` arrays sharing no memory with the tensors, with NaN coordinates and zero
-            scores where keypoints are not valid.
+            The same rows as ``float64`` arrays sharing no memory with the tensors, with NaN coordinates and depths
+            and zero scores where keypoints are not valid.
         """
         valid: BoolArray = self.is_valid.detach().to("cpu", copy=True).numpy()
         return PoseBatch(
@@ -173,6 +182,9 @@ class PoseTensors:
             is_valid=valid,
             person_scores=None if self.person_scores is None else self._to_host(self.person_scores),
             boxes=None if self.boxes is None else Boxes2D(self._to_host(self.boxes.value), self.boxes.box_format),
+            relative_depths=None
+            if self.relative_depths is None
+            else np.where(valid, self._to_host(self.relative_depths), np.nan),
             row_groups=self.row_groups.to_row_groups(),
             spaces=self.spaces,
         )

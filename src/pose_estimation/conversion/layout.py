@@ -152,7 +152,8 @@ class LayoutConverter:
         Returns
         -------
         PosesT
-            The same persons in the target layout, keeping person scores, boxes and track ids.
+            The same persons in the target layout, keeping person scores, boxes and track ids. Relative depths are
+            derived as the coordinates are.
 
         Raises
         ------
@@ -170,6 +171,10 @@ class LayoutConverter:
         known_coordinates: FloatArray = np.where(poses.is_valid[:, :, np.newaxis], poses.coordinates, 0.0)
         coordinates: FloatArray = np.einsum("ts,nsd->ntd", weights, known_coordinates)
         coordinates[~is_valid] = np.nan
+        depths: FloatArray | None = None
+        if poses.relative_depths is not None:
+            depths = np.where(poses.is_valid, poses.relative_depths, 0.0) @ weights.T
+            depths = np.where(is_valid, depths, np.nan).astype(poses.relative_depths.dtype, copy=False)
         source_scores: FloatArray = np.where(is_required, poses.scores[:, np.newaxis, :], np.inf).min(axis=2)
         scores: FloatArray = np.where(is_valid, source_scores, 0.0)
         return replace(
@@ -178,4 +183,5 @@ class LayoutConverter:
             coordinates=coordinates.astype(poses.coordinates.dtype, copy=False),
             scores=scores.astype(poses.scores.dtype, copy=False),
             is_valid=is_valid,
+            relative_depths=depths,
         )

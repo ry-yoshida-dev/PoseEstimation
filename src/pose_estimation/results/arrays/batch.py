@@ -75,7 +75,7 @@ class PoseBatch(Poses[SpaceT], Sequence[PoseResult[SpaceT]]):
         ------
         ValueError
             If ``results`` is empty, the results differ in layout, or only some results with persons have person scores,
-            boxes or track ids.
+            boxes, track ids or relative depths.
         """
         if not results:
             raise ValueError("at least one result is required.")
@@ -84,12 +84,13 @@ class PoseBatch(Poses[SpaceT], Sequence[PoseResult[SpaceT]]):
             raise ValueError(f"the results to join must share the layout {layout.name}.")
         # An image without persons has nothing to say about them, so it need not hold empty arrays.
         filled: list[PoseResult[ResultSpaceT]] = [result for result in results if len(result)] or [results[0]]
-        for name in ("person_scores", "boxes", "track_ids"):
+        for name in ("person_scores", "boxes", "track_ids", "relative_depths"):
             if len({getattr(result, name) is None for result in filled}) > 1:
                 raise ValueError(f"every result with persons must have {name}, or none.")
         person_scores: list[FloatArray] = [r.person_scores for r in filled if r.person_scores is not None]
         boxes: list[Boxes2D[FloatArray]] = [result.boxes for result in filled if result.boxes is not None]
         track_ids: list[IntegerArray] = [result.track_ids for result in filled if result.track_ids is not None]
+        depths: list[FloatArray] = [result.relative_depths for result in filled if result.relative_depths is not None]
         return PoseBatch(
             layout=layout,
             coordinates=np.concatenate([result.coordinates for result in filled]),
@@ -98,6 +99,7 @@ class PoseBatch(Poses[SpaceT], Sequence[PoseResult[SpaceT]]):
             person_scores=np.concatenate(person_scores) if person_scores else None,
             boxes=Boxes2D.concatenate(boxes) if boxes else None,
             track_ids=np.concatenate(track_ids) if track_ids else None,
+            relative_depths=np.concatenate(depths) if depths else None,
             row_groups=RowGroups.from_counts(np.array([len(result) for result in results], dtype=np.int64)),
             spaces=tuple(result.space for result in results),
         )
@@ -164,6 +166,7 @@ class PoseBatch(Poses[SpaceT], Sequence[PoseResult[SpaceT]]):
             person_scores=None if self.person_scores is None else self.person_scores[own],
             boxes=None if self.boxes is None else self.boxes[own],
             track_ids=None if self.track_ids is None else self.track_ids[own],
+            relative_depths=None if self.relative_depths is None else self.relative_depths[own],
             space=self.spaces[position],
         )
 
@@ -192,6 +195,7 @@ class PoseBatch(Poses[SpaceT], Sequence[PoseResult[SpaceT]]):
             person_scores=None if self.person_scores is None else self.person_scores[rows],
             boxes=None if self.boxes is None else self.boxes[rows],
             track_ids=None if self.track_ids is None else self.track_ids[rows],
+            relative_depths=None if self.relative_depths is None else self.relative_depths[rows],
             row_groups=row_groups,
             spaces=spaces,
         )

@@ -6,7 +6,17 @@ from array_type import FloatArray
 from array_utility import RowGroups
 from geometry import Box2DFormat, Boxes2D
 
-from pose_estimation import COCO_17, HALPE_26, BodyPart, ImageCoordinateSpace, PixelOrigin, PoseBatch, PoseResult
+from pose_estimation import (
+    COCO_17,
+    HALPE_26,
+    BodyPart,
+    ImageCoordinateSpace,
+    PixelOrigin,
+    PoseBatch,
+    PoseResult,
+    SelectedKeypoints,
+    SpatialCoordinateSpace,
+)
 
 type ImagePoses = PoseBatch[ImageCoordinateSpace]
 
@@ -47,6 +57,46 @@ def _frame(track_ids: list[int], offset: float) -> PoseResult[ImageCoordinateSpa
         boxes=Boxes2D(np.tile([0.0, 0.0, 10.0, 10.0], (count, 1)), Box2DFormat.XYXY),
         track_ids=np.asarray(track_ids, dtype=np.int64),
     )
+
+
+def _depths(poses: PoseBatch[ImageCoordinateSpace] | PoseResult[ImageCoordinateSpace]) -> FloatArray:
+    assert poses.relative_depths is not None
+    return poses.relative_depths
+
+
+def test_relative_depths_follow_their_persons_and_keypoints() -> None:
+    depths: FloatArray = _RNG.uniform(-1.0, 1.0, (_COUNT, _K))
+    poses: ImagePoses = _batch(relative_depths=depths)
+    assert np.shares_memory(_depths(poses[2]), _depths(poses))
+    np.testing.assert_array_equal(_depths(poses[2]), depths[2:])
+    np.testing.assert_array_equal(_depths(poses[1:]), depths[2:])
+    np.testing.assert_array_equal(_depths(poses.select(np.asarray([1, 4], dtype=np.int64))), depths[[1, 4]])
+    np.testing.assert_array_equal(_depths(poses[2].select(np.asarray([2, 0], dtype=np.int64))), depths[[4, 2]])
+    np.testing.assert_array_equal(_depths(PoseBatch.from_results([poses[0], poses[2]])), depths)
+    arm: SelectedKeypoints = poses.select_keypoints(BodyPart.RIGHT_ARM)
+    assert arm.relative_depths is not None
+    np.testing.assert_array_equal(arm.relative_depths, depths[:, arm.indices])
+    with pytest.raises(ValueError, match="relative_depths, or none"):
+        PoseBatch.from_results([poses[0], replace(poses[2], relative_depths=None)])
+
+
+@pytest.mark.parametrize(
+    ("depths", "error"),
+    [
+        (np.zeros((_COUNT, _K - 1)), ValueError),
+        (np.zeros((_COUNT, _K), dtype=np.int64), TypeError),
+        (np.full((_COUNT, _K), np.nan), ValueError),
+    ],
+    ids=["shape", "type", "not finite"],
+)
+def test_unusable_relative_depths_are_refused(depths: np.ndarray, error: type[Exception]) -> None:
+    with pytest.raises(error, match="(?i)relative depths"):
+        _batch(relative_depths=depths)
+
+
+def test_3d_poses_have_no_relative_depths() -> None:
+    with pytest.raises(ValueError, match="3D ones hold their depth"):
+        PoseResult.create(COCO_17, SpatialCoordinateSpace(), np.zeros((1, _K, 3)), relative_depths=np.zeros((1, _K)))
 
 
 def test_a_batch_is_the_sequence_of_its_images() -> None:

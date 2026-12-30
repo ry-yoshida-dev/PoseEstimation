@@ -38,6 +38,7 @@ class PoseResult(Poses[SpaceT]):
         person_scores: FloatArray | None = None,
         boxes: Boxes2D[FloatArray] | None = None,
         track_ids: IntegerArray | None = None,
+        relative_depths: FloatArray | None = None,
     ) -> PoseResult[CreatedSpaceT]:
         """
         Build the poses of one image, filling defaults for the arrays not given.
@@ -60,6 +61,8 @@ class PoseResult(Poses[SpaceT]):
             Person boxes of any format, shape (N, 4).
         track_ids : IntegerArray | None
             Shape (N,).
+        relative_depths : FloatArray | None
+            Shape (N, K).
 
         Returns
         -------
@@ -83,6 +86,7 @@ class PoseResult(Poses[SpaceT]):
             person_scores=person_scores,
             boxes=boxes,
             track_ids=track_ids,
+            relative_depths=relative_depths,
         )
 
     @staticmethod
@@ -130,6 +134,7 @@ class PoseResult(Poses[SpaceT]):
             person_scores=None if self.person_scores is None else self.person_scores[rows],
             boxes=None if self.boxes is None else self.boxes[rows],
             track_ids=None if self.track_ids is None else self.track_ids[rows],
+            relative_depths=None if self.relative_depths is None else self.relative_depths[rows],
         )
 
     def __len__(self) -> int:

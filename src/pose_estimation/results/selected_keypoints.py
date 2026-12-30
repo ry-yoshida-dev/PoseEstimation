@@ -26,6 +26,8 @@ class SelectedKeypoints:
         Shape (N, M).
     is_valid : BoolArray
         Shape (N, M).
+    relative_depths : FloatArray | None
+        Shape (N, M), as in the poses; None when they have none.
     """
 
     keypoints: tuple[IntEnum, ...]
@@ -33,3 +35,4 @@ class SelectedKeypoints:
     coordinates: FloatArray
     scores: FloatArray
     is_valid: BoolArray
+    relative_depths: FloatArray | None = None
