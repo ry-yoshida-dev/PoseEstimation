@@ -15,6 +15,10 @@ the API.
 - `SpatialPoseReconstructor` turns such poses into 3D poses in meters, in front of the camera when its matrix is known.
 - `SpatialPoseVisualizer` draws 3D poses from any side; `pose-estimate --spatial-drawing-directory` writes the drawings.
 
+### Changed
+
+- Needs ModelLoader 0.2.1.
+
 ## [0.9.0] - 2026-12-29
 
 ### Changed

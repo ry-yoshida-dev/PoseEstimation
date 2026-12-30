@@ -60,7 +60,7 @@ estimation = [
     "inference-engine>=0.8.0",
     "license-kit>=0.5.0",
     "model-downloader>=0.6.0",
-    "model-loader>=0.2.0",
+    "model-loader>=0.2.1",
 ]
 # The RTMPose, RTMW, DWPose and RTMO graphs run in ONNX Runtime, and ViTPose, RTMW3D and MotionBERT are exported to it; install onnxruntime-gpu instead for CUDA and TensorRT.
 onnx = [

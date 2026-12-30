@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-22T23:15:49.036221Z"
+exclude-newer = "2026-12-23T02:37:26.721067Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -1560,14 +1560,14 @@ wheels = [
 
 [[package]]
 name = "model-loader"
-version = "0.2.0"
+version = "0.2.1"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "torch" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/ModelLoader/releases/download/v0.2.0/model_loader-0.2.0.tar.gz", hash = "sha256:a3a5a4993f12cebe9a61b3e66d86034a1e8cd7c96e8e904fcb646e588e3dbb33" }
+sdist = { url = "https://github.com/ry-yoshida-dev/ModelLoader/releases/download/v0.2.1/model_loader-0.2.1.tar.gz", hash = "sha256:34dccdf0916daeb0f8046b1556b51b8e0d1633cc96026428c0b12653b128e252" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/ModelLoader/releases/download/v0.2.0/model_loader-0.2.0-py3-none-any.whl", hash = "sha256:6305165c7a5dea28071482a65612feced1dc7766b553f628d828b7f7edc4bd78" },
+    { url = "https://github.com/ry-yoshida-dev/ModelLoader/releases/download/v0.2.1/model_loader-0.2.1-py3-none-any.whl", hash = "sha256:faaec43de8b4096a1bbf7cc94677ee55645cfe8c255a70e2c5923d50e4cfda71" },
 ]
 
 [[package]]
@@ -2472,7 +2472,7 @@ requires-dist = [
     { name = "inference-engine", extras = ["triton"], marker = "extra == 'triton'", specifier = ">=0.8.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "license-kit", marker = "extra == 'estimation'", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "model-downloader", marker = "extra == 'estimation'", specifier = ">=0.6.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "model-loader", marker = "extra == 'estimation'", specifier = ">=0.2.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "model-loader", marker = "extra == 'estimation'", specifier = ">=0.2.1", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
     { name = "numpy", specifier = ">=2.2" },
     { name = "omegaconf", marker = "extra == 'estimation'", specifier = ">=2.3" },
