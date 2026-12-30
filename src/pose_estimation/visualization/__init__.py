@@ -1,4 +1,5 @@
 from .config import PoseVisualizerConfig
+from .spatial import SpatialPoseVisualizer, SpatialView
 from .style import (
     ColorMode,
     ConfidenceOpacity,
@@ -22,4 +23,6 @@ __all__ = [
     "PoseVisualizerConfig",
     "SidePalette",
     "SizeRule",
+    "SpatialPoseVisualizer",
+    "SpatialView",
 ]

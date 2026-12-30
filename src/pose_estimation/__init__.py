@@ -49,6 +49,7 @@ from .keypoints import (
     StandardLayout,
     WholeBodyKeypoint,
 )
+from .reconstruction import BodyProportions, SpatialPoseReconstructor
 from .results import PoseBatch, PoseResult, Poses, SelectedKeypoints
 
 if TYPE_CHECKING:
@@ -68,6 +69,8 @@ if TYPE_CHECKING:
         CropSettings,
         RtmPoseParameters,
         RtmPoseScoreRule,
+        Rtmw3dArchitecture,
+        Rtmw3dParameters,
         TopDownBackend,
         TopDownLoader,
         TopDownPoseEstimator,
@@ -75,6 +78,7 @@ if TYPE_CHECKING:
         VitPoseExpert,
         VitPoseParameters,
     )
+    from .models.top_down.backends.rtmw3d.export.onnx import Rtmw3dExporter
     from .models.top_down.backends.vitpose.export.onnx import VitPoseExporter
     from .presets import BOTTOM_UP_PRESETS, LIFTER_PRESETS, TOP_DOWN_PRESETS
     from .results.tensors import PoseTensors
@@ -89,6 +93,8 @@ if TYPE_CHECKING:
         PoseVisualizerConfig,
         SidePalette,
         SizeRule,
+        SpatialPoseVisualizer,
+        SpatialView,
     )
     from .weights import POSE_WEIGHTS
 
@@ -110,6 +116,9 @@ _LAZY_MODULES: dict[str, str] = {
     "CropSettings": ".models.top_down",
     "RtmPoseParameters": ".models.top_down",
     "RtmPoseScoreRule": ".models.top_down",
+    "Rtmw3dArchitecture": ".models.top_down",
+    "Rtmw3dExporter": ".models.top_down.backends.rtmw3d.export.onnx",
+    "Rtmw3dParameters": ".models.top_down",
     "TopDownBackend": ".models.top_down",
     "TopDownLoader": ".models.top_down",
     "TopDownPoseEstimator": ".models.top_down",
@@ -132,6 +141,8 @@ _LAZY_MODULES: dict[str, str] = {
     "PoseVisualizerConfig": ".visualization",
     "SidePalette": ".visualization",
     "SizeRule": ".visualization",
+    "SpatialPoseVisualizer": ".visualization",
+    "SpatialView": ".visualization",
     "POSE_WEIGHTS": ".weights",
 }
 
@@ -149,6 +160,7 @@ __all__ = [
     "BOTTOM_UP_PRESETS",
     "Body25Keypoint",
     "BodyPart",
+    "BodyProportions",
     "BottomUpLoader",
     "BottomUpSettings",
     "COCO_17",
@@ -207,13 +219,19 @@ __all__ = [
     "Poses",
     "RtmPoseParameters",
     "RtmPoseScoreRule",
+    "Rtmw3dArchitecture",
+    "Rtmw3dExporter",
+    "Rtmw3dParameters",
     "RtmoParameters",
     "RtmoPoseEstimator",
     "Side",
     "SidePalette",
     "SizeRule",
     "SpatialCoordinateSpace",
+    "SpatialPoseReconstructor",
+    "SpatialPoseVisualizer",
     "SpatialReference",
+    "SpatialView",
     "StandardLayout",
     "TOP_DOWN_PRESETS",
     "TopDownBackend",

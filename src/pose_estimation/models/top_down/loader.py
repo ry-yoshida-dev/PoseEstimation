@@ -9,6 +9,9 @@ from ..published_onnx_loader import PublishedOnnxModelLoader
 from .backends.keypoint_decoder import KeypointDecoder
 from .backends.rtmpose import RtmPoseParameters
 from .backends.rtmpose.keypoint_decoder import RtmPoseKeypointDecoder
+from .backends.rtmw3d import Rtmw3dParameters
+from .backends.rtmw3d.keypoint_decoder import Rtmw3dKeypointDecoder
+from .backends.rtmw3d.loader import Rtmw3dLoader
 from .backends.vitpose import VitPoseParameters
 from .backends.vitpose.keypoint_decoder import VitPoseKeypointDecoder
 from .backends.vitpose.loader import VitPoseLoader
@@ -66,4 +69,10 @@ class TopDownLoader:
                     settings.weights, settings.triton_model_name, settings.execution, downloader
                 )
                 decoder = RtmPoseKeypointDecoder(settings.input_width, settings.input_height, parameters)
+            case Rtmw3dParameters() as parameters:
+                depth_decoder: Rtmw3dKeypointDecoder = Rtmw3dKeypointDecoder(
+                    settings.input_width, settings.input_height, parameters
+                )
+                model, license = Rtmw3dLoader.load(settings, parameters, depth_decoder, downloader)
+                decoder = depth_decoder
         return TopDownPoseEstimator(settings=settings, model=model, decoder=decoder, license=license)

@@ -1,5 +1,5 @@
 """
-ONNX models of RTMPose, RTMW, DWPose and RTMO published by OpenMMLab.
+ONNX models of RTMPose, RTMW, DWPose and RTMO and checkpoints of RTMW3D published by OpenMMLab.
 
 Archives, sizes and digests were read from ``https://download.openmmlab.com/mmpose/v1/projects/<project>/onnx_sdk/``
 in December 2026. Training data comes from the configs and READMEs of mmpose at commit 759b39c: body7 is AI Challenger,
@@ -8,6 +8,10 @@ read COCO from the COCO-WholeBody annotations; Cocktail14 is listed in ``configs
 cocktail14``; DWPose is trained and distilled on COCO-WholeBody and UBody from an AI Challenger + COCO initialization;
 Hand5 is COCO-WholeBody-Hand, OneHand10K, FreiHAND, RHD and Halpe-Hand from the same initialization. Every CSPNeXt
 backbone descends from ImageNet-1K weights; RTMO's YOLOX backbone from COCO detection weights.
+
+OpenMMLab publishes RTMW3D as pickled checkpoints only (``projects/rtmpose3d/README.md``), scanned by ModelDownloader's
+pickle scanner before loading. They are trained on Cocktail14, the 3D annotations of UBody and InterHand2.6M, and
+Human3.6M with the whole-body annotations of H3WB (``projects/rtmpose3d/configs``).
 """
 
 from file_downloader import ArchiveFormat, ArchiveMember, RemoteFile, UrlSource
@@ -19,6 +23,7 @@ _PROJECTS_URL: str = "https://download.openmmlab.com/mmpose/v1/projects"
 _RTMPOSE_V1_FOLDER: str = "rtmposev1"
 _RTMW_FOLDER: str = "rtmw"
 _RTMO_FOLDER: str = "rtmo"
+_RTMW3D_URL: str = "https://download.openmmlab.com/mmpose/v1/wholebody_3d_keypoint/rtmw3d"
 
 _MMPOSE: str = "https://github.com/open-mmlab/mmpose"
 _RTMPOSE: WorkOrigin = WorkOrigin(
@@ -29,6 +34,11 @@ _RTMPOSE: WorkOrigin = WorkOrigin(
 _RTMW: WorkOrigin = WorkOrigin(
     authors="OpenMMLab (Jiang et al.)",
     project_url=f"{_MMPOSE}/tree/main/projects/rtmpose",
+    paper_url="https://arxiv.org/abs/2407.08634",
+)
+_RTMW3D: WorkOrigin = WorkOrigin(
+    authors="OpenMMLab (Jiang et al.)",
+    project_url=f"{_MMPOSE}/tree/main/projects/rtmpose3d",
     paper_url="https://arxiv.org/abs/2407.08634",
 )
 _DWPOSE: WorkOrigin = WorkOrigin(
@@ -102,6 +112,22 @@ def _onnx_model(
         weights_license=License.APACHE_2_0,
         origin=origin,
         training_datasets=datasets,
+    )
+
+
+def _rtmw3d_checkpoint(name: str, checkpoint: str, size_bytes: int, sha256: str) -> ModelWeights:
+    return ModelWeights(
+        name=name,
+        file=RemoteFile(
+            filename=f"{checkpoint}.pth",
+            sources=(UrlSource(url=f"{_RTMW3D_URL}/{checkpoint}.pth"),),
+            sha256=sha256,
+            size_bytes=size_bytes,
+        ),
+        weight_format=WeightFormat.PICKLE,
+        weights_license=License.APACHE_2_0,
+        origin=_RTMW3D,
+        training_datasets=(*_COCKTAIL14, DatasetTerms.HUMAN36M),
     )
 
 
@@ -349,5 +375,17 @@ OPENMMLAB_WEIGHTS: tuple[ModelWeights, ...] = (
         datasets=_BODY7,
         origin=_RTMO,
     ),
+    _rtmw3d_checkpoint(
+        "rtmw3d-l-cocktail14-384x288",
+        "rtmw3d-l_8xb64_cocktail14-384x288-794dbc78_20240626",
+        230771611,
+        "794dbc78b04a43d81781f8ab0eba5b24f3dd5d71aaf6ae253940424159fb81ed",
+    ),
+    _rtmw3d_checkpoint(
+        "rtmw3d-x-cocktail14-384x288",
+        "rtmw3d-x_8xb64_cocktail14-384x288-b0a0eab7_20240626",
+        370283682,
+        "b0a0eab7ca501e2c88028fe1cfd78b50c7130e220d39541da7f669e5de25e6ca",
+    ),
 )
-"""Every OpenMMLab ONNX model of the catalog."""
+"""Every OpenMMLab model of the catalog."""

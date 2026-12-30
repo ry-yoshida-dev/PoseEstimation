@@ -11,7 +11,7 @@ from ..crop_keypoints import CropKeypoints
 
 class KeypointDecoder(ABC):
     """
-    Turns the raw output of a top-down model into keypoint coordinates; ViTPose and RTMPose have one each.
+    Turns the raw output of a top-down model into keypoint coordinates; ViTPose, RTMPose and RTMW3D have one each.
 
     Decoders work on tensors on the device the model ran on, so one decoder serves the NumPy and the tensor APIs of
     the estimators and decoding needs no copy to the host.
@@ -37,6 +37,18 @@ class KeypointDecoder(ABC):
         tuple[str, ...]
             Output names.
         """
+
+    @property
+    def is_depth_decoded(self) -> bool:
+        """
+        Whether the keypoints have depths.
+
+        Returns
+        -------
+        bool
+            False unless a decoder says otherwise.
+        """
+        return False
 
     @abstractmethod
     def unflip(self, outputs: Mapping[str, torch.Tensor], flip_indices: torch.Tensor) -> dict[str, torch.Tensor]:

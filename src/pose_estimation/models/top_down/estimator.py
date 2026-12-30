@@ -27,7 +27,7 @@ from .settings import TopDownSettings
 @dataclass(frozen=True, eq=False, kw_only=True)
 class TopDownPoseEstimator(PoseModel):
     """
-    Estimates the keypoints of persons one crop at a time: ViTPose, RTMPose, RTMW and DWPose.
+    Estimates the keypoints of persons one crop at a time: ViTPose, RTMPose, RTMW, DWPose and RTMW3D.
 
     Two entry points take the persons, each in a NumPy and a tensor form:
 
@@ -42,6 +42,9 @@ class TopDownPoseEstimator(PoseModel):
     Row ``i`` of the result is always the person of box or crop ``i``: no row is dropped or moved, so detections,
     embeddings and poses of the same boxes share their rows. A box that shows no part of its image, because it is
     empty, not finite or outside the image, keeps its row, with every keypoint invalid.
+
+    A model that also estimates depths, such as RTMW3D, returns them as ``relative_depths`` beside the 2D coordinates;
+    ``SpatialPoseReconstructor`` turns both into 3D poses.
 
     Both run the same steps: crop regions, sampling, normalization, the model on batches of at most
     ``execution.batch_size`` inputs taken across all images, and decoding, every step on the device the model runs
@@ -301,6 +304,7 @@ class TopDownPoseEstimator(PoseModel):
             spaces=spaces,
             boxes=Boxes2D(HostUploader.move(boxes.value, device, widest_float_dtype(device)), boxes.box_format),
             person_scores=box_scores,
+            relative_depths=located.relative_depths,
         )
 
     @staticmethod
@@ -318,6 +322,9 @@ class TopDownPoseEstimator(PoseModel):
                 fractions=torch.empty((0, keypoints, 2), dtype=torch.float32, device=device),
                 scores=torch.empty((0, keypoints), dtype=torch.float32, device=device),
                 is_valid=torch.empty((0, keypoints), dtype=torch.bool, device=device),
+                relative_depths=torch.empty((0, keypoints), dtype=torch.float32, device=device)
+                if self.decoder.is_depth_decoded
+                else None,
             )
         batch_size: int = self.settings.execution.batch_size
         step: int = batch_size // 2 if self.settings.is_flip_test else batch_size
@@ -330,10 +337,12 @@ class TopDownPoseEstimator(PoseModel):
             else self._sampler.iter_inputs(images, regions, image_indices.numpy(), step, device)
         )
         parts: list[CropKeypoints] = [self._infer(inputs) for inputs in batches]
+        depths: list[torch.Tensor] = [part.relative_depths for part in parts if part.relative_depths is not None]
         return CropKeypoints(
             fractions=self._narrow(torch.cat([part.fractions for part in parts]), 1),
             scores=self._narrow(torch.cat([part.scores for part in parts]), 1),
             is_valid=self._narrow(torch.cat([part.is_valid for part in parts]), 1),
+            relative_depths=self._narrow(torch.cat(depths), 1) if depths else None,
         )
 
     def _infer(self, inputs: torch.Tensor) -> CropKeypoints:

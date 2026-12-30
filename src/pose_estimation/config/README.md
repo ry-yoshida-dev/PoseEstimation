@@ -2,7 +2,7 @@
 
 ## Overview
 
-YAML presets of every catalog checkpoint, one per weights and named after them, in folders by kind of model and model family: `<group>/<family>/<name>.yaml`. Each file holds one section, `top_down`, `bottom_up` or `lifter`. Its `parameters` are those of the model family only; a `top_down` section names the family as its `backend`, an Enum value. Every field is written at the value the checkpoint was evaluated with or at its default, `null` for absent values, so a Hydra override of any of them needs no `+`; the one exception is RTMO's `nms_score_threshold`, a property of the exported model that `RtmoParameters` alone holds (override it with `+bottom_up.parameters.nms_score_threshold=...`). `weights` is a `model_downloader.WeightsSettings`: to use local weights, set `weights.name` to their path and `weights.license` to an SPDX identifier of `license_kit.License`; `license` is `null` in every preset, since catalog weights declare their own. Flip test is on, as every model was evaluated; turn it off (`is_flip_test: false`) to halve the crops per person.
+YAML presets of every catalog checkpoint, one per weights and named after them, in folders by kind of model and model family: `<group>/<family>/<name>.yaml`. Each file holds one section, `top_down`, `bottom_up` or `lifter`. Its `parameters` are those of the model family only; a `top_down` section names the family as its `backend`, an Enum value. Every field is written at the value the checkpoint was evaluated with or at its default, `null` for absent values, so a Hydra override of any of them needs no `+`; the one exception is RTMO's `nms_score_threshold`, a property of the exported model that `RtmoParameters` alone holds (override it with `+bottom_up.parameters.nms_score_threshold=...`). `weights` is a `model_downloader.WeightsSettings`: to use local weights, set `weights.name` to their path and `weights.license` to an SPDX identifier of `license_kit.License`; `license` is `null` in every preset, since catalog weights declare their own. The flip test is on, as every model but RTMW3D was evaluated; turn it off (`is_flip_test: false`) to halve the crops per person.
 
 `execution` holds InferenceEngine's `RuntimeSettings`: `device`, `precision`, `batch_size` (most crops, images or clips per model call, mirrored ones included), `runtime`, `onnx_runtime`, `triton_url` and `triton_protocol`. `onnx_runtime` chooses the ONNX Runtime accelerator (`auto` follows `device`; `tensorrt`, `cuda`, `coreml`, `cpu`) and the options of each provider, all written out.
 
@@ -14,7 +14,7 @@ Load a preset with `TOP_DOWN_PRESETS.load("top_down/rtmpose/m_body7_256x192")` (
 
 | Component | Group | Section |
 | --------- | ----- | ------- |
-| [top_down/](top_down/README.md) | ViTPose, RTMPose (with RTMW and DWPose) | `top_down` |
+| [top_down/](top_down/README.md) | ViTPose, RTMPose (with RTMW and DWPose), RTMW3D | `top_down` |
 | [bottom_up/](bottom_up/README.md) | RTMO | `bottom_up` |
 | [lifting/](lifting/README.md) | MotionBERT | `lifter` |
 

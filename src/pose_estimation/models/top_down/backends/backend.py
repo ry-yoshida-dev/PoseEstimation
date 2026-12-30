@@ -6,6 +6,7 @@ from enum import Enum
 from dataclass_initializer import DataclassInitializer
 
 from .rtmpose import RtmPoseParameters
+from .rtmw3d import Rtmw3dParameters
 from .vitpose import VitPoseParameters
 
 
@@ -22,12 +23,30 @@ class TopDownBackend(Enum):
         RTMPose (Jiang et al., 2023): CSPNeXt with SimCC coordinate classification, from OpenMMLab's ONNX exports;
         ``RtmPoseParameters``. RTMW (Jiang et al., 2024) and DWPose (Yang et al., ICCVW 2023) are RTMPose checkpoints
         for 133 whole-body keypoints, which the same code runs with the same parameters.
+    RTMW3D : str
+        RTMW3D (Jiang et al., 2024): RTMPose for 133 whole-body keypoints that also estimates the depth of each from the
+        hips, from OpenMMLab's checkpoints, run with PyTorch or exported to ONNX; ``Rtmw3dParameters``.
     """
 
     VITPOSE = "vitpose"
     RTMPOSE = "rtmpose"
+    RTMW3D = "rtmw3d"
 
-    def build_parameters(self, values: Mapping[str, object | None]) -> VitPoseParameters | RtmPoseParameters:
+    @property
+    def is_depth_estimated(self) -> bool:
+        """
+        Whether the poses have relative depths, which 3D poses are reconstructed from.
+
+        Returns
+        -------
+        bool
+            True for RTMW3D only.
+        """
+        return self is TopDownBackend.RTMW3D
+
+    def build_parameters(
+        self, values: Mapping[str, object | None]
+    ) -> VitPoseParameters | RtmPoseParameters | Rtmw3dParameters:
         """
         Build the parameters of the backend from the ``parameters`` section of its settings.
 
@@ -38,7 +57,7 @@ class TopDownBackend(Enum):
 
         Returns
         -------
-        VitPoseParameters | RtmPoseParameters
+        VitPoseParameters | RtmPoseParameters | Rtmw3dParameters
             The parameters.
 
         Raises
@@ -53,3 +72,5 @@ class TopDownBackend(Enum):
                 return DataclassInitializer.build(VitPoseParameters, values)
             case TopDownBackend.RTMPOSE:
                 return DataclassInitializer.build(RtmPoseParameters, values)
+            case TopDownBackend.RTMW3D:
+                return DataclassInitializer.build(Rtmw3dParameters, values)

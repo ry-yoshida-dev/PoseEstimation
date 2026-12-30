@@ -36,6 +36,15 @@ def test_top_down_weights_load_and_run(name: str) -> None:
     assert np.isfinite(poses.coordinates[poses.is_valid]).all()
 
 
+def test_rtmw3d_weights_load_and_estimate_depths() -> None:
+    estimator: TopDownPoseEstimator = TopDownLoader.load(TOP_DOWN_PRESETS.load("top_down/rtmw3d/l_cocktail14_384x288"))
+    boxes: Boxes2D[FloatArray] = Boxes2D(np.asarray([[100.0, 40.0, 260.0, 340.0]]), Box2DFormat.XYXY)
+    poses: ImagePoses = estimator.estimate_boxes([_image()], boxes)
+    assert poses.coordinates.shape == (1, 133, 2)
+    assert poses.relative_depths is not None
+    assert (np.abs(poses.relative_depths[poses.is_valid]) <= 2.18).all()
+
+
 def test_rtmo_weights_load_and_run() -> None:
     estimator: RtmoPoseEstimator = BottomUpLoader.load(BOTTOM_UP_PRESETS.load("bottom_up/rtmo/s_body7_640x640"))
     poses: ImagePoses = estimator.estimate_images([_image(), _image()])

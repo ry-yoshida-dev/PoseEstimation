@@ -1,0 +1,57 @@
+top_down:
+  backend: rtmw3d
+  parameters:
+    architecture:
+      deepen_factor: 1.33
+      widen_factor: 1.25
+    simcc_split_ratio: 2.0
+    simcc_score_rule: minimum
+    depth_bin_count: 576
+    depth_range: 2.1744869
+    input_alignment: standard
+  weights:
+    name: rtmw3d-x-cocktail14-384x288
+    license: null
+    revision: null
+    is_pickle_allowed: false
+  layout: coco_wholebody_133
+  body_parts: []
+  input_width: 288
+  input_height: 384
+  cropping:
+    padding: 1.25
+    sampler: null
+  channel_order: rgb
+  normalization:
+    mean: [123.675, 116.28, 103.53]
+    standard_deviation: [58.395, 57.12, 57.375]
+  is_flip_test: false
+  triton_model_name: null
+  execution:
+    device: auto
+    precision: float32
+    batch_size: 64
+    runtime: pytorch
+    onnx_runtime:
+      accelerator: auto
+      tensorrt:
+        is_fp16_enabled: false
+        is_bf16_enabled: false
+        engine_cache_directory: null
+        timing_cache_directory: null
+        max_workspace_bytes: null
+        builder_optimization_level: 3
+      cuda:
+        memory_limit_bytes: null
+        arena_extend_strategy: next_power_of_two
+        convolution_algorithm_search: exhaustive
+        is_tf32_enabled: true
+      coreml:
+        compute_units: all
+        model_format: ml_program
+        specialization_strategy: default
+        is_low_precision_gpu_accumulation_allowed: false
+        model_cache_directory: null
+        fixed_batch_size: null
+    triton_url: localhost:8000
+    triton_protocol: http

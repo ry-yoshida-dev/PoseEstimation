@@ -27,12 +27,15 @@ class PersonGeometry:
     boxes : FloatArray
         Box of every person in canvas pixels as (x1, y1, x2, y2), shape (N, 4): the given box, or the box of the
         drawn keypoints widened by the style's padding, or NaN when neither exists.
+    relative_depths : FloatArray | None
+        Depth of every keypoint within its person, shape (N, K), which orders its edges; None when unknown.
     """
 
     coordinates: FloatArray
     opacities: FloatArray
     references: FloatArray
     boxes: FloatArray
+    relative_depths: FloatArray | None
 
     @staticmethod
     def measure(
@@ -86,7 +89,13 @@ class PersonGeometry:
         )
         padding: FloatArray = (references * style.box_padding)[:, np.newaxis] * np.asarray([-1.0, -1.0, 1.0, 1.0])
         drawn_boxes: FloatArray = np.where(is_given[:, np.newaxis], given_boxes, keypoint_boxes + padding)
-        return PersonGeometry(coordinates=coordinates, opacities=opacities, references=references, boxes=drawn_boxes)
+        return PersonGeometry(
+            coordinates=coordinates,
+            opacities=opacities,
+            references=references,
+            boxes=drawn_boxes,
+            relative_depths=poses.relative_depths,
+        )
 
     @staticmethod
     def _to_canvas(points: FloatArray, space: ImageCoordinateSpace, width: int, height: int) -> FloatArray:

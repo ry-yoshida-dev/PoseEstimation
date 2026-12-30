@@ -9,9 +9,10 @@ from omegaconf import DictConfig, OmegaConf
 from .models.bottom_up import BottomUpSettings
 from .models.lifting import LifterSettings
 from .models.top_down import TopDownSettings
+from .reconstruction import SpatialPoseReconstructor
 
 if TYPE_CHECKING:
-    from .visualization import PoseVisualizer, PoseVisualizerConfig
+    from .visualization import PoseVisualizer, PoseVisualizerConfig, SpatialPoseVisualizer
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -31,7 +32,7 @@ class PoseConfig:
     Attributes
     ----------
     top_down : TopDownSettings | None
-        ViTPose or RTMPose estimator of persons in given boxes; None if the config has none.
+        ViTPose, RTMPose or RTMW3D estimator of persons in given boxes; None if the config has none.
     bottom_up : BottomUpSettings | None
         RTMO estimator of every person in whole images; None if the config has none.
     lifter : LifterSettings | None
@@ -43,6 +44,10 @@ class PoseConfig:
     visualizer : PoseVisualizerConfig | None
         Style and drawing backend of ``build_visualizer``; None if the config draws nothing. Needs the
         ``visualization`` extra.
+    reconstructor : SpatialPoseReconstructor
+        Turns the poses of a top-down estimator with depths, such as RTMW3D, into 3D poses.
+    spatial_visualizer : SpatialPoseVisualizer | None
+        Visualizer of 3D poses; None if the config draws none. Needs the ``visualization`` extra.
 
     Raises
     ------
@@ -55,6 +60,8 @@ class PoseConfig:
     lifter: LifterSettings | None = None
     model_downloader: ModelDownloader = field(default_factory=ModelDownloader)
     visualizer: "PoseVisualizerConfig | None" = None
+    reconstructor: SpatialPoseReconstructor = field(default_factory=SpatialPoseReconstructor)
+    spatial_visualizer: "SpatialPoseVisualizer | None" = None
 
     def __post_init__(self) -> None:
         if self.top_down is None and self.bottom_up is None and self.lifter is None:
@@ -71,6 +78,8 @@ class PoseConfig:
         model_downloader_key: str = "model_downloader",
         use_policy_key: str = "use_policy",
         visualizer_key: str = "visualizer",
+        reconstructor_key: str = "reconstructor",
+        spatial_visualizer_key: str = "spatial_visualizer",
     ) -> "PoseConfig":
         """
         Build the configuration from the sections of a config, e.g. the one Hydra composed.
@@ -92,6 +101,11 @@ class PoseConfig:
             use.
         visualizer_key : str
             Key of the ``PoseVisualizerConfig`` section; absent or ``null`` draws nothing, ``{}`` takes the defaults.
+        reconstructor_key : str
+            Key of the ``SpatialPoseReconstructor`` section; absent or ``null`` takes the defaults.
+        spatial_visualizer_key : str
+            Key of the ``SpatialPoseVisualizer`` section; absent or ``null`` draws no 3D poses, ``{}`` takes the
+            defaults.
 
         Returns
         -------
@@ -126,6 +140,12 @@ class PoseConfig:
             else None,
             model_downloader=model_downloader,
             visualizer=cls._build_visualizer(handler, visualizer_key) if cls._is_present(cfg, visualizer_key) else None,
+            reconstructor=handler.build_dataclass(
+                SpatialPoseReconstructor, key=reconstructor_key, is_empty_allowed=True
+            ),
+            spatial_visualizer=cls._build_spatial_visualizer(handler, spatial_visualizer_key)
+            if cls._is_present(cfg, spatial_visualizer_key)
+            else None,
         )
 
     def build_visualizer(self) -> "PoseVisualizer":
@@ -152,6 +172,12 @@ class PoseConfig:
         from .visualization import PoseVisualizerConfig
 
         return handler.build_dataclass(PoseVisualizerConfig, key=key, is_empty_allowed=True)
+
+    @staticmethod
+    def _build_spatial_visualizer(handler: DictConfigHandler, key: str) -> "SpatialPoseVisualizer":
+        from .visualization import SpatialPoseVisualizer
+
+        return handler.build_dataclass(SpatialPoseVisualizer, key=key, is_empty_allowed=True)
 
     @staticmethod
     def _is_present(cfg: DictConfig, key: str) -> bool:

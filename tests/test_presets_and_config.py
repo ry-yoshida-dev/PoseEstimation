@@ -13,12 +13,13 @@ from license_kit import IntendedUse, LicenseCombination, Permission, UseAssessme
 from model_downloader import ModelWeights, WeightsSettings
 from omegaconf import DictConfig, OmegaConf
 
-from pose_estimation import StandardLayout
+from pose_estimation import BodyProportions, SpatialPoseReconstructor, StandardLayout
 from pose_estimation.configuration import PoseConfig
 from pose_estimation.models.bottom_up import BottomUpSettings, RtmoParameters
 from pose_estimation.models.lifting import LifterSettings
 from pose_estimation.models.top_down import (
     RtmPoseParameters,
+    Rtmw3dParameters,
     TopDownBackend,
     TopDownLoader,
     TopDownSettings,
@@ -33,6 +34,7 @@ from pose_estimation.visualization import (
     PoseVisualizer,
     PoseVisualizerConfig,
     SidePalette,
+    SpatialPoseVisualizer,
 )
 from pose_estimation.weights import POSE_WEIGHTS
 
@@ -96,7 +98,8 @@ def test_presets_lie_in_the_folder_of_their_backend(name: str) -> None:
 @pytest.mark.parametrize("name", TOP_DOWN_PRESETS.names())
 def test_top_down_presets_match_the_training_of_their_weights(name: str) -> None:
     settings: TopDownSettings = TOP_DOWN_PRESETS.load(name)
-    assert settings.is_flip_test
+    # mmpose evaluates RTMW3D without the flip test.
+    assert settings.is_flip_test is (settings.backend is not TopDownBackend.RTMW3D)
     parameters: object = settings.backend_parameters
     match settings.backend:
         case TopDownBackend.VITPOSE:
@@ -109,6 +112,11 @@ def test_top_down_presets_match_the_training_of_their_weights(name: str) -> None
             assert parameters.input_alignment is CropAlignment.STANDARD
             is_whole_body: bool = settings.weights.name.startswith(("rtmw", "dwpose"))
             assert (settings.layout is StandardLayout.COCO_WHOLEBODY_133) is is_whole_body
+        case TopDownBackend.RTMW3D:
+            assert isinstance(parameters, Rtmw3dParameters)
+            assert parameters.input_alignment is CropAlignment.STANDARD
+            assert settings.layout is StandardLayout.COCO_WHOLEBODY_133
+            assert parameters.depth_bin_count == 576
 
 
 @pytest.mark.parametrize("name", BOTTOM_UP_PRESETS.names())
@@ -188,6 +196,12 @@ def test_pose_config_builds_every_present_section() -> None:
             }
         },
         visualizer={"style": {"color_mode": "by_instance", "palette": {"preset": "okabe_ito"}}},
+        reconstructor={"body": {"stature": 1.8}, "minimum_score": 0.5},
+        spatial_visualizer={
+            "view": {"azimuth_degrees": 90.0, "background_color": {"value": "#ffffff"}},
+            "style": {"color_mode": "by_side"},
+            "drawer": {"backend": "opencv"},
+        },
     )
     config: PoseConfig = PoseConfig.from_config(cfg)
     assert config.top_down == TOP_DOWN_PRESETS.load("top_down/rtmpose/m_body7_256x192")
@@ -198,6 +212,12 @@ def test_pose_config_builds_every_present_section() -> None:
     assert config.model_downloader.use_policy.intended_use.is_research_only
     visualizer: PoseVisualizer = config.build_visualizer()
     assert visualizer.style.color_mode is ColorMode.BY_INSTANCE
+    assert config.reconstructor == SpatialPoseReconstructor(body=BodyProportions(stature=1.8), minimum_score=0.5)
+    spatial_visualizer: SpatialPoseVisualizer | None = config.spatial_visualizer
+    assert spatial_visualizer is not None
+    assert spatial_visualizer.view.azimuth_degrees == 90.0
+    assert spatial_visualizer.view.background_color == Hex(value="#ffffff")
+    assert spatial_visualizer.view.width == 800
 
 
 def test_pose_config_without_optional_sections() -> None:
@@ -205,6 +225,8 @@ def test_pose_config_without_optional_sections() -> None:
     assert config.model_downloader.use_policy is None
     assert not config.model_downloader.hub_settings.is_offline
     assert config.visualizer is None
+    assert config.spatial_visualizer is None
+    assert config.reconstructor == SpatialPoseReconstructor()
     with pytest.raises(ValueError, match="visualizer"):
         config.build_visualizer()
     with pytest.raises(ValueError, match="section"):

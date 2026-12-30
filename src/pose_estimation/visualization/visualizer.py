@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import overload
 
 import numpy as np
-from array_type import BoolArray, FloatArray, Int64Array, IntegerArray, UInt8Array
+from array_type import BoolArray, FloatArray, IndexArray, Int64Array, IntegerArray, UInt8Array
 from color import CategoricalPalette
 from geometry.planar import Boxes2D
 from image_drawing import (
@@ -41,7 +41,8 @@ class PoseVisualizer:
     by body side, person or body part and fade with the keypoint scores; joints are drawn over them in the color of
     their score, unless the style colors them like the edges. Both have a dark outline for contrast; keypoints below
     the visibility threshold are left out with their edges. Hands and face of whole-body layouts are drawn finer.
-    Everything comes from the layout's data, so every layout works.
+    Everything comes from the layout's data, so every layout works. Poses with relative depths are drawn from back to
+    front, so an arm before the body covers it.
 
     Poses are mapped from their space's image size onto the image drawn on, so poses estimated on a resized input
     can be drawn on the original frame.
@@ -218,6 +219,10 @@ class PoseVisualizer:
         edge_outlines: Int64Array = np.rint(style.outline_width.pixels(edge_references)).astype(np.int64)
         radii: FloatArray = style.joint_radius.pixels(joint_references)
         joint_outlines: FloatArray = style.outline_width.pixels(joint_references)
+        joint_depths: FloatArray | None = geometry.relative_depths
+        edge_depths: FloatArray | None = (
+            None if joint_depths is None else (joint_depths[:, starts_index] + joint_depths[:, ends_index]) / 2.0
+        )
         starts: FloatArray = geometry.coordinates[:, starts_index]
         ends: FloatArray = geometry.coordinates[:, ends_index]
         edge_colors: UInt8Array = skeleton.edge_colors(instance_keys)
@@ -230,20 +235,22 @@ class PoseVisualizer:
         # outline under a faded edge fades with it instead of showing through.
         levels: FloatArray = np.unique(geometry.opacities[geometry.opacities > 0.0])
         for level in levels.tolist():
-            is_edge: BoolArray = edge_opacities == level
-            is_joint: BoolArray = (geometry.opacities == level) & (not style.is_joint_colored_by_confidence)
+            drawn_edges: tuple[IndexArray, IndexArray] = self._back_to_front(edge_opacities == level, edge_depths)
+            drawn_joints: tuple[IndexArray, IndexArray] = self._back_to_front(
+                (geometry.opacities == level) & (not style.is_joint_colored_by_confidence), joint_depths
+            )
             edges: tuple[FloatArray, FloatArray, Int64Array, Int64Array, UInt8Array] = (
-                starts[is_edge],
-                ends[is_edge],
-                widths[is_edge],
-                edge_outlines[is_edge],
-                edge_colors[is_edge],
+                starts[drawn_edges],
+                ends[drawn_edges],
+                widths[drawn_edges],
+                edge_outlines[drawn_edges],
+                edge_colors[drawn_edges],
             )
             joints: tuple[FloatArray, FloatArray, FloatArray, UInt8Array] = (
-                geometry.coordinates[is_joint],
-                radii[is_joint],
-                joint_outlines[is_joint],
-                joint_colors[is_joint],
+                geometry.coordinates[drawn_joints],
+                radii[drawn_joints],
+                joint_outlines[drawn_joints],
+                joint_colors[drawn_joints],
             )
             if level >= 1.0:
                 self._draw_edges(canvas, *edges)
@@ -254,7 +261,7 @@ class PoseVisualizer:
                     self._draw_joints(layer, *joints)
         if style.is_joint_colored_by_confidence:
             # Fading would mix the background into the colors that tell the scores.
-            is_drawn: BoolArray = geometry.opacities > 0.0
+            is_drawn: tuple[IndexArray, IndexArray] = self._back_to_front(geometry.opacities > 0.0, joint_depths)
             self._draw_joints(
                 canvas,
                 geometry.coordinates[is_drawn],
@@ -262,6 +269,17 @@ class PoseVisualizer:
                 joint_outlines[is_drawn],
                 joint_colors[is_drawn],
             )
+
+    @staticmethod
+    def _back_to_front(is_drawn: BoolArray, depths: FloatArray | None) -> tuple[IndexArray, IndexArray]:
+        """
+        Persons and columns to draw, person after person, the farthest column of each first when depths are known.
+        """
+        persons, columns = np.nonzero(is_drawn)
+        if depths is None:
+            return persons, columns
+        order: IndexArray = np.lexsort((-depths[persons, columns], persons))
+        return persons[order], columns[order]
 
     def _draw_edges[ImageT](
         self,

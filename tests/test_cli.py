@@ -11,6 +11,7 @@ from array_type import FloatArray
 from model_downloader import ModelDownloader
 from PIL import Image
 from test_bottom_up_estimator import make_estimator as bottom_up_estimator
+from test_rtmw3d import make_estimator as depth_estimator
 from test_top_down_estimator import make_estimator as top_down_estimator
 
 from pose_estimation import COCO_17
@@ -504,3 +505,50 @@ def test_a_config_that_is_not_yaml_is_reported(tmp_path: Path, capsys: pytest.Ca
             io.StringIO(),
         )
     assert "pose.yaml" in capsys.readouterr().err
+
+
+def _with_depths(_: TopDownSettings, model_downloader: ModelDownloader | None = None) -> TopDownPoseEstimator:
+    return depth_estimator()
+
+
+def _spatial_arguments(directory: Path, images: Path) -> list[str]:
+    arguments: list[str] = [str(images), "--boxes-directory", str(directory / "boxes")]
+    arguments += ["--output-directory", str(directory / "poses")]
+    return [*arguments, "--spatial-drawing-directory", str(directory / "spatial")]
+
+
+def test_depths_are_written_and_drawn_in_3d(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(TopDownLoader, "load", _with_depths)
+    images: Path = _scene(tmp_path)
+    arguments: list[str] = [*_spatial_arguments(tmp_path, images), "--preset", "top_down/rtmw3d/l_cocktail14_384x288"]
+    EstimateCommand.run([*arguments, "--drawing-directory", str(tmp_path / "drawings")], io.StringIO(), io.StringIO())
+    for person in _persons(_read(tmp_path / "poses" / "street.json")):
+        depths: object = person["relative_depths"]
+        assert isinstance(depths, list)
+        assert len(cast(list[float], depths)) == COCO_17.size
+    assert Image.open(tmp_path / "spatial" / "street.png").size == (800, 800)
+    assert Image.open(tmp_path / "drawings" / "street.png").size == (320, 240)
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        (["--preset", "top_down/rtmpose/m_body7_256x192"], "estimates depths"),
+        (["--preset", "top_down/rtmw3d/l_cocktail14_384x288", "--body-parts", "face"], "follows from its limbs"),
+        (["--preset", "top_down/rtmw3d/l_cocktail14_384x288", "--drawing-directory", "SPATIAL"], "must differ"),
+    ],
+    ids=["no depths", "no limbs", "one directory"],
+)
+def test_3d_drawings_that_cannot_be_made_are_refused_before_loading(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    options: list[str],
+    message: str,
+) -> None:
+    monkeypatch.setattr(TopDownLoader, "load", _refuse_loading)
+    arguments: list[str] = _spatial_arguments(tmp_path, _scene(tmp_path))
+    arguments += [str(tmp_path / "spatial") if option == "SPATIAL" else option for option in options]
+    with pytest.raises(SystemExit):
+        EstimateCommand.run(arguments, io.StringIO(), io.StringIO())
+    assert message in capsys.readouterr().err

@@ -9,6 +9,7 @@ from ...keypoints import BodyPart, KeypointLayout, StandardLayout
 from ..input_sampler import InputSampler
 from .backends.backend import TopDownBackend
 from .backends.rtmpose import RtmPoseParameters
+from .backends.rtmw3d import Rtmw3dParameters
 from .backends.vitpose import VitPoseParameters
 from .crop_settings import CropSettings
 
@@ -24,9 +25,9 @@ class TopDownSettings:
     Everything needed to load and run a top-down estimator: the ``top_down`` section of a configuration.
 
     ``backend`` names the model family and ``parameters`` holds the fields of that backend's parameter dataclass only
-    (``VitPoseParameters`` or ``RtmPoseParameters``), built into ``backend_parameters``; missing fields take their
-    defaults, and two settings are equal when they build equal parameters and agree on every other field. The other
-    fields are shared by every backend. ``TopDownLoader`` loads the estimator.
+    (``VitPoseParameters``, ``RtmPoseParameters`` or ``Rtmw3dParameters``), built into ``backend_parameters``; missing
+    fields take their defaults, and two settings are equal when they build equal parameters and agree on every other
+    field. The other fields are shared by every backend. ``TopDownLoader`` loads the estimator.
 
     Attributes
     ----------
@@ -37,8 +38,8 @@ class TopDownSettings:
     weights : WeightsSettings
         ``POSE_WEIGHTS`` weights, or a local file: a ``model.safetensors`` for ViTPose (with
         ``parameters.config_path``), an ``.onnx`` model for RTMPose, used for its license only with ``runtime``
-        ``triton``. For ViTPose with ``onnx`` or ``triton``, ``name`` is the export directory and ``license`` that of
-        the weights the export was made from.
+        ``triton``, or a ``.pth`` checkpoint for RTMW3D. For ViTPose and RTMW3D with ``onnx`` or ``triton``, ``name`` is
+        the export directory and ``license`` that of the weights the export was made from.
     layout : StandardLayout
         Keypoint layout the model predicts.
     body_parts : tuple[str, ...]
@@ -60,12 +61,13 @@ class TopDownSettings:
         Whether every crop also runs mirrored and the outputs are averaged, mmpose's flip test: about +1 AP for twice
         the model work. The evaluation configs of mmpose and ViTPose enable it; mmdeploy's SDK pipelines do not.
     triton_model_name : str | None
-        Name of the RTMPose model on the Triton server for ``runtime`` ``triton``; ViTPose exports record theirs.
+        Name of the RTMPose model on the Triton server for ``runtime`` ``triton``; ViTPose and RTMW3D exports
+        record theirs.
     execution : RuntimeSettings
         How the model runs: device, precision, runtime, and ``batch_size``, the most crops per model call, mirrored
-        ones included; persons of all images are batched together. ViTPose runs with ``pytorch``, or once
-        ``VitPoseExporter`` has exported it with ``onnx`` or ``triton``, as RTMPose does.
-    backend_parameters : VitPoseParameters | RtmPoseParameters
+        ones included; persons of all images are batched together. ViTPose and RTMW3D run with ``pytorch``, or with
+        ``onnx`` or ``triton`` once ``VitPoseExporter`` or ``Rtmw3dExporter`` has exported them, as RTMPose does.
+    backend_parameters : VitPoseParameters | RtmPoseParameters | Rtmw3dParameters
         The backend's parameter dataclass built from ``parameters``, compared in their place; not a section field.
 
     Raises
@@ -91,7 +93,7 @@ class TopDownSettings:
     is_flip_test: bool = False
     triton_model_name: str | None = None
     execution: RuntimeSettings = field(default_factory=RuntimeSettings)
-    backend_parameters: VitPoseParameters | RtmPoseParameters = field(init=False)
+    backend_parameters: VitPoseParameters | RtmPoseParameters | Rtmw3dParameters = field(init=False)
 
     def __post_init__(self) -> None:
         # The caller may change its mapping later, and ``replace`` builds the parameters from this one again.

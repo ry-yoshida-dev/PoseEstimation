@@ -2,7 +2,7 @@
 
 ## Overview
 
-Top-down estimators: ViTPose and ViTPose++ through transformers, RTMPose, RTMW and DWPose as ONNX models. `TopDownSettings` names the `TopDownBackend` and its parameters; one estimator serves every backend with four entry points. The NumPy ones return a `PoseBatch`, the tensor ones a `PoseTensors` on the model's device:
+Top-down estimators: ViTPose and ViTPose++ through transformers, RTMPose, RTMW and DWPose as ONNX models, and RTMW3D, which also estimates how far each keypoint lies behind the hips (`relative_depths`), from checkpoints. `TopDownSettings` names the `TopDownBackend` and its parameters; one estimator serves every backend with four entry points. The NumPy ones return a `PoseBatch`, the tensor ones a `PoseTensors` on the model's device:
 
 | Input | NumPy | Tensors |
 | ----- | ----- | ------- |
@@ -15,7 +15,7 @@ Row `i` of a result is always the person of box or crop `i`, also when the box i
 
 | Component | Description |
 | --------- | ----------- |
-| [estimator.py](estimator.py) | `TopDownPoseEstimator`: Estimates the keypoints of persons one crop at a time: ViTPose, RTMPose, RTMW and DWPose. |
+| [estimator.py](estimator.py) | `TopDownPoseEstimator`: Estimates the keypoints of persons one crop at a time: ViTPose, RTMPose, RTMW, DWPose and RTMW3D. |
 | [loader.py](loader.py) | `TopDownLoader`: Loads the top-down estimator of its settings, with the model and the output decoder of its backend. |
 | [settings.py](settings.py) | `TopDownSettings`: Everything needed to load and run a top-down estimator: the `top_down` section of a configuration. |
 | [crop_settings.py](crop_settings.py) | `CropSettings`: How a top-down estimator cuts persons out of images: the `cropping` section of its settings. |

@@ -20,9 +20,25 @@ from inference_engine.testing import InProcessTritonServer
 from license_kit import IntendedUse, License, UsePolicy, UseRestrictionError
 from model_downloader import ModelDownloader, WeightsSettings
 from PIL import Image
-from tiny_checkpoints import CLIP_LENGTH, INPUT_HEIGHT, INPUT_WIDTH, motionbert_settings, vitpose_settings
+from tiny_checkpoints import (
+    CLIP_LENGTH,
+    INPUT_HEIGHT,
+    INPUT_WIDTH,
+    RTMW3D_HEIGHT,
+    RTMW3D_WIDTH,
+    motionbert_settings,
+    rtmw3d_settings,
+    vitpose_settings,
+)
 
-from pose_estimation import ImageCoordinateSpace, MotionBertExporter, PoseBatch, StandardLayout, VitPoseExporter
+from pose_estimation import (
+    ImageCoordinateSpace,
+    MotionBertExporter,
+    PoseBatch,
+    Rtmw3dExporter,
+    StandardLayout,
+    VitPoseExporter,
+)
 from pose_estimation.models.lifting import (
     LifterLoader,
     LifterSettings,
@@ -31,6 +47,7 @@ from pose_estimation.models.lifting import (
 )
 from pose_estimation.models.lifting.export import ExportedMotionBertModels
 from pose_estimation.models.top_down import TopDownBackend, TopDownLoader, TopDownSettings, VitPoseExpert
+from pose_estimation.models.top_down.backends.rtmw3d.export import ExportedRtmw3dModels
 from pose_estimation.models.top_down.backends.vitpose.export import ExportedVitPoseModels
 from pose_estimation.models.top_down.backends.vitpose.network import VitPoseNetwork
 
@@ -145,6 +162,32 @@ def test_exported_vitpose_matches_pytorch(
         np.testing.assert_allclose(actual.scores, expected.scores, atol=1e-5)
         np.testing.assert_allclose(actual.coordinates, expected.coordinates, atol=1e-2)
     assert set(server.requests) == (set() if runtime.kind is RuntimeKind.ONNX else {"tiny_estimator"})
+
+
+@pytest.mark.parametrize("runtime", RUNTIMES, ids=_runtime_name)
+def test_exported_rtmw3d_matches_pytorch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, runtime: ExportRuntime
+) -> None:
+    settings: TopDownSettings = rtmw3d_settings(tmp_path)
+    directory: Path = tmp_path / "export"
+    exported_models: ExportedRtmw3dModels = Rtmw3dExporter().export(settings, directory, runtime.export_settings)
+    assert exported_models == ExportedRtmw3dModels.read(directory)
+    assert (exported_models.input_width, exported_models.input_height) == (RTMW3D_WIDTH, RTMW3D_HEIGHT)
+    server: InProcessTritonServer = runtime.serve(directory, monkeypatch)
+    exported: TopDownSettings = runtime.load(settings, directory)
+    for is_flip_test, person_count in ((True, 3), (False, 1)):
+        actual, expected = (
+            _estimate(replace(each, is_flip_test=is_flip_test), person_count) for each in (exported, settings)
+        )
+        np.testing.assert_allclose(actual.scores, expected.scores, atol=1e-5)
+        np.testing.assert_allclose(actual.coordinates, expected.coordinates, atol=1e-6)
+        assert actual.relative_depths is not None and expected.relative_depths is not None
+        np.testing.assert_allclose(actual.relative_depths, expected.relative_depths, atol=1e-6)
+    assert set(server.requests) == (set() if runtime.kind is RuntimeKind.ONNX else {"tiny_estimator"})
+    with pytest.raises(ValueError, match="crops of 64x96, not 96x128"):
+        TopDownLoader.load(replace(exported, input_width=96, input_height=128))
+    with pytest.raises(ValueError, match="triton_model_name must be null"):
+        TopDownLoader.load(replace(exported, triton_model_name="rtmw3d"))
 
 
 @pytest.mark.parametrize("expert", list(VitPoseExpert))
@@ -267,6 +310,8 @@ def test_only_pytorch_checkpoints_of_the_backend_are_exported(tmp_path: Path) ->
     )
     with pytest.raises(ValueError, match="vitpose backend"):
         VitPoseExporter().export(rtmpose, tmp_path)
+    with pytest.raises(ValueError, match="rtmw3d backend"):
+        Rtmw3dExporter().export(rtmpose, tmp_path)
     with pytest.raises(ValueError, match="runtime"):
         VitPoseExporter().export(replace(rtmpose, backend=TopDownBackend.VITPOSE), tmp_path)
     with pytest.raises(ValueError, match="runtime"):

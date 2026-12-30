@@ -2,7 +2,7 @@
 
 ## Overview
 
-Estimates the keypoints of persons in images, lifts them to 3D, converts them between keypoint formats and draws them. The package root re-exports the public API of the sub-packages below. Visualization and estimation names are imported on first access, so importing the package needs NumPy only; drawing needs the `visualization` extra, the estimators the `estimation` extra (and `onnx` for the ONNX models).
+Estimates the keypoints of persons in images, turns them into 3D poses, converts them between keypoint formats and draws them. The package root re-exports the public API of the sub-packages below. Visualization and estimation names are imported on first access, so importing the package needs NumPy only; drawing needs the `visualization` extra, the estimators the `estimation` extra (and `onnx` for the ONNX models).
 
 ## Components
 
@@ -12,8 +12,9 @@ Estimates the keypoints of persons in images, lifts them to 3D, converts them be
 | [coordinates/](coordinates/README.md) | What the coordinates of a pose mean: pixels of an image or positions in 3D. |
 | [results/](results/README.md) | What the estimators and the lifter return: poses with their scores, boxes and coordinate space, as NumPy arrays or tensors. |
 | [conversion/](conversion/README.md) | Turns poses of one keypoint format into another, such as COCO into the Human3.6M input of the lifter. |
-| [visualization/](visualization/README.md) | Draws poses on images; needs the `visualization` extra. |
-| [models/](models/README.md) | The pose models: top-down (ViTPose, RTMPose, RTMW, DWPose), bottom-up (RTMO) and 2D-to-3D lifting (MotionBERT). |
+| [reconstruction/](reconstruction/README.md) | Turns the 2D poses and depths of RTMW3D into 3D poses in meters. |
+| [visualization/](visualization/README.md) | Draws poses on images, and 3D poses from any side; needs the `visualization` extra. |
+| [models/](models/README.md) | The pose models: top-down (ViTPose, RTMPose, RTMW, DWPose, RTMW3D), bottom-up (RTMO) and 2D-to-3D lifting (MotionBERT). |
 | [export/](export/README.md) | `ExportedPoseModels`: what the exports of every pose model share. |
 | [weights/](weights/README.md) | Where the weights of every pose model are downloaded from, with digests and licenses. |
 | [config/](config/README.md) | One YAML preset per checkpoint, for Hydra and the command line. |

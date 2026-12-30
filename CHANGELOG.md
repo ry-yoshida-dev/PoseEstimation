@@ -7,6 +7,14 @@ the API.
 
 ## [Unreleased]
 
+### Added
+
+- RTMW3D (`top_down/rtmw3d/l_cocktail14_384x288` and `x_cocktail14_384x288`): 133 whole-body keypoints with the depth of
+  each from the hips, on PyTorch, or ONNX Runtime and Triton after `Rtmw3dExporter`.
+- `relative_depths` in the poses, their tensors and the JSON files of `pose-estimate`.
+- `SpatialPoseReconstructor` turns such poses into 3D poses in meters, in front of the camera when its matrix is known.
+- `SpatialPoseVisualizer` draws 3D poses from any side; `pose-estimate --spatial-drawing-directory` writes the drawings.
+
 ## [0.9.0] - 2026-12-29
 
 ### Changed

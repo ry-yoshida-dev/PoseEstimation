@@ -6,7 +6,7 @@
 body parts, skeleton edges with body sides for drawing, named and nested body parts (right arm within arms within
 the upper body), data-defined conversion between layouts, typed, validated 2D and 3D pose containers, and a
 resolution-independent pose visualizer, plus state-of-the-art estimators that fill them: top-down ViTPose, RTMPose,
-RTMW and DWPose, one-stage RTMO and MotionBERT 3D lifting, with the reference pre- and post-processing, batched end to
+RTMW and DWPose, RTMW3D with depths, one-stage RTMO and MotionBERT 3D lifting, with the reference pre- and post-processing, batched end to
 end and device-resident on request. Crops are exact with the OpenCV sampler, the default on the CPU; the PyTorch
 sampler, the default on a GPU, matches `cv2.warpAffine` within one gray level. The core needs NumPy only; drawing and
 estimation are optional extras.
@@ -43,7 +43,7 @@ From a checkout, with the same index:
 ```bash
 uv pip install .                   # keypoints, poses and conversion
 uv pip install ".[visualization]"  # plus PoseVisualizer (Pillow and OpenCV through ImageDrawing)
-uv pip install ".[estimation]"     # plus the estimators run by PyTorch (ViTPose, MotionBERT)
+uv pip install ".[estimation]"     # plus the estimators run by PyTorch (ViTPose, RTMW3D, MotionBERT)
 uv pip install ".[onnx]"           # plus ONNX Runtime, which RTMPose, RTMW, DWPose and RTMO need, and ONNX export (use onnxruntime-gpu for CUDA/TensorRT)
 uv pip install ".[triton]"         # plus the client of a Triton server
 ```
@@ -121,6 +121,7 @@ poses_3d = PoseResult.create(HUMAN36M_17, space, joints)
 | RTMPose Hand5 (`top_down/rtmpose/m_hand5_256x256`) | top-down, SimCC | Hand-21 | ONNX Runtime, Triton | Apache-2.0 | COCO-WholeBody hands, OneHand10K, FreiHAND, RHD, Halpe hands; AIC, COCO and ImageNet-1K initialization | yes |
 | RTMW (`top_down/rtmpose/rtmw_*`) | top-down, SimCC | COCO-WholeBody 133 | ONNX Runtime, Triton | Apache-2.0 | Cocktail14, including 300W (no commercial use) | yes |
 | DWPose (`top_down/rtmpose/dwpose_*`) | top-down, SimCC | COCO-WholeBody 133 | ONNX Runtime, Triton | Apache-2.0 | COCO-WholeBody, UBody; AIC, COCO and ImageNet-1K initialization | yes |
+| RTMW3D (`top_down/rtmw3d/*`) | top-down, SimCC with depths | COCO-WholeBody 133 | PyTorch; ONNX Runtime, Triton after an export | Apache-2.0 | Cocktail14, including 300W (no commercial use); Human3.6M | yes |
 | RTMO (`bottom_up/rtmo/*`) | one-stage | COCO-17 | ONNX Runtime, Triton | Apache-2.0 | COCO, AIC, CrowdPose, MPII, JHMDB, Halpe, PoseTrack18 | yes |
 | MotionBERT (`lifting/motionbert/*`) | 2D-to-3D lifting | Human3.6M-17 | PyTorch; ONNX Runtime, Triton after an export | Apache-2.0 | Human3.6M, AMASS (no commercial use), PoseTrack18, InstaVariety | yes |
 
@@ -161,9 +162,32 @@ rows = np.flatnonzero(poses.person_scores >= 0.5)
 poses, embeddings = poses.select(rows), embeddings[rows]  # images without a kept person stay, empty
 ```
 
+### 3D poses from one image
+
+RTMW3D also estimates how far each keypoint lies behind the midpoint of the hips. `SpatialPoseReconstructor` turns pixels
+and depths into 3D poses in meters, and `SpatialPoseVisualizer` draws them from any side:
+
+```python
+from pose_estimation import SpatialPoseReconstructor, SpatialPoseVisualizer, SpatialView
+
+estimator = TopDownLoader.load(TOP_DOWN_PRESETS.load("top_down/rtmw3d/l_cocktail14_384x288"))
+poses = estimator.estimate_boxes(images, Boxes2D(boxes, Box2DFormat.XYXY), row_groups)
+poses.relative_depths  # (N, 133) in meters, positive behind the hips
+bodies = SpatialPoseReconstructor().reconstruct(poses)  # around the hips of each person
+scene = SpatialPoseReconstructor().reconstruct(poses, camera_matrix)  # in front of the camera
+SpatialPoseVisualizer(view=SpatialView(azimuth_degrees=60.0)).draw(scene[0])  # a PIL image
+```
+
+One image does not tell how large a person is, so sizes and distances assume a stature of 1.7 m unless
+`BodyProportions(stature=...)` says otherwise: a child appears farther away than it is. `root_depths` takes measured
+distances instead. The depths themselves are estimates: they show which arm is in front, but single keypoints can be far
+off, above all hidden ones and hands. For measurements, triangulate the keypoints of several calibrated cameras.
+
+For videos of one tracked person, MotionBERT below uses the motion as well, for the 17 joints of Human3.6M.
+
 ### Export to ONNX Runtime and Triton
 
-RTMPose, RTMW, DWPose and RTMO are published as ONNX models. Export a ViTPose or MotionBERT checkpoint once, then run it
+RTMPose, RTMW, DWPose and RTMO are published as ONNX models. Export a ViTPose, RTMW3D or MotionBERT checkpoint once, then run it
 with `execution.runtime: onnx` and the export directory as `weights.name`; every other setting stays as it was:
 
 ```python
@@ -183,7 +207,8 @@ estimator = TopDownLoader.load(replace(settings, weights=weights, execution=exec
 ```
 
 `OnnxExportSettings(runtime=RuntimeKind.TRITON)` of InferenceEngine as the third argument writes a Triton model
-repository instead, loaded with `runtime: triton`. `MotionBertExporter` does the same for the lifter, whose exports
+repository instead, loaded with `runtime: triton`. `Rtmw3dExporter` does the same for RTMW3D and
+`MotionBertExporter` for the lifter, whose exports
 `LifterLoader` loads. The use of an export is checked against the licensing of the weights it was made from.
 
 ### Body parts
@@ -276,7 +301,8 @@ UseAssessment.of(estimator.license, use)  # what the use requires, such as attri
 ```
 
 Build everything from one Hydra or YAML config, with optional `model_downloader`, `use_policy` and `visualizer`
-sections; every estimator loads its weights with the one downloader of the config:
+sections, and `reconstructor` and `spatial_visualizer` for 3D poses; every estimator loads its weights with the one
+downloader of the config:
 
 ```python
 from pose_estimation import PoseConfig, TopDownLoader
@@ -299,7 +325,7 @@ use_policy:
 ```
 
 The `parameters` of a section are those of its model only, checked when the settings are made; omitted ones take their
-defaults. A `top_down` section names the model as its `backend`, `vitpose` or `rtmpose`. `execution` holds the
+defaults. A `top_down` section names the model as its `backend`, `vitpose`, `rtmpose` or `rtmw3d`. `execution` holds the
 `RuntimeSettings` of InferenceEngine: `device`, `precision`, `batch_size` (16 when omitted), `runtime`, `onnx_runtime`,
 `triton_url` and `triton_protocol`. `onnx_runtime.accelerator` chooses the hardware ONNX Runtime runs
 on (`auto`, `tensorrt`, `cuda`, `coreml` or `cpu`), with the TensorRT, CUDA and Core ML options below it; the presets

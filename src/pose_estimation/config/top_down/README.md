@@ -10,3 +10,4 @@ Presets of the top-down backends of [models/top_down/](../../models/top_down/REA
 | --------- | ------ | ---------- |
 | [vitpose/](vitpose/README.md) | ViTPose, ViTPose++ | `VitPoseParameters` |
 | [rtmpose/](rtmpose/README.md) | RTMPose body, Halpe-26 and hand; RTMW and DWPose whole body | `RtmPoseParameters` |
+| [rtmw3d/](rtmw3d/README.md) | RTMW3D whole body with depths | `Rtmw3dParameters` |

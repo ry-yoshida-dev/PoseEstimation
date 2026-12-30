@@ -29,7 +29,7 @@ from omegaconf import DictConfig, OmegaConf
 from PIL import Image
 
 from ..configuration import PoseConfig
-from ..coordinates import ImageCoordinateSpace
+from ..coordinates import ImageCoordinateSpace, SpatialCoordinateSpace
 from ..models.bottom_up import BottomUpLoader, BottomUpSettings, RtmoPoseEstimator
 from ..models.top_down import TopDownLoader, TopDownPoseEstimator, TopDownSettings
 from ..presets import BOTTOM_UP_PRESETS, TOP_DOWN_PRESETS
@@ -37,7 +37,7 @@ from ..results import PoseBatch, PoseResult
 from .box_file_reader import BoxFileReader
 
 if TYPE_CHECKING:
-    from ..visualization import PoseVisualizer
+    from ..visualization import PoseVisualizer, SpatialPoseVisualizer
 
 
 class EstimateCommand:
@@ -46,14 +46,16 @@ class EstimateCommand:
 
     The estimator comes from a packaged preset (``--preset top_down/rtmpose/m_body7_256x192`` or ``--preset
     bottom_up/rtmo/m_body7_640x640``) or from a YAML file holding a ``top_down`` or ``bottom_up`` section and optionally
-    ``model_downloader``, ``use_policy`` and ``visualizer`` sections (``--config``, read by ``PoseConfig.from_config``);
-    the other options override it. A top-down estimator needs person boxes: ``--boxes-directory`` holds one
-    ``<stem>.json`` per image in the format ``object-detect`` writes, with its ``box_format``; images without a box file
-    are reported and skipped. A bottom-up estimator finds the persons itself. Images are estimated
-    ``--images-per-batch`` at a time, all their persons in one batched call. Each image gets ``<stem>.json`` in the
-    output directory with the layout, the keypoint names (those of ``--body-parts`` when given) and every
-    person's XYXY box, score and keypoints in image pixels (pixel-center origin; null where a keypoint is not found),
-    and, with ``--drawing-directory``, ``<stem>.png`` with the drawn poses. Invalid arguments and box files, and
+    ``model_downloader``, ``use_policy``, ``visualizer``, ``reconstructor`` and ``spatial_visualizer`` sections
+    (``--config``, read by ``PoseConfig.from_config``); the other options override it. A top-down estimator needs person
+    boxes: ``--boxes-directory`` holds one ``<stem>.json`` per image in the format ``object-detect`` writes, with its
+    ``box_format``; images without a box file are reported and skipped. A bottom-up estimator finds the persons itself.
+    Images are estimated ``--images-per-batch`` at a time, all their persons in one batched call. Each image gets
+    ``<stem>.json`` in the output directory with the layout, the keypoint names (those of ``--body-parts`` when given)
+    and every person's XYXY box, score and keypoints in image pixels (pixel-center origin; null where a keypoint is not
+    found), and, with ``--drawing-directory``, ``<stem>.png`` with the drawn poses. A model that estimates depths,
+    RTMW3D, adds the ``relative_depths`` of the keypoints in meters behind the hips, and ``--spatial-drawing-directory``
+    gets ``<stem>.png`` with the 3D poses reconstructed from them, side by side. Invalid arguments and box files, and
     directories that cannot be written to, or in which a written file would replace an image, a box file or the file of
     another image, are reported before any model is loaded.
 
@@ -140,11 +142,19 @@ class EstimateCommand:
             parser.error("--boxes-directory applies to top-down estimators only.")
         output_directory: Path = namespace.output_directory
         drawing_directory: Path | None = namespace.drawing_directory
+        spatial_directory: Path | None = namespace.spatial_drawing_directory
         visualizer: PoseVisualizer | None = None
+        spatial_visualizer: SpatialPoseVisualizer | None = None
         try:
-            cls._check_outputs(image_paths, namespace.boxes_directory, output_directory, drawing_directory)
+            if spatial_directory is not None:
+                cls._check_reconstructable(config)
+            cls._check_outputs(
+                image_paths, namespace.boxes_directory, output_directory, drawing_directory, spatial_directory
+            )
             if drawing_directory is not None:
                 visualizer = cls._visualizer(config)
+            if spatial_directory is not None:
+                spatial_visualizer = cls._spatial_visualizer(config)
         except (ImportError, OSError, ValueError) as error:
             parser.error(cls._message(error))
         estimator: TopDownPoseEstimator | RtmoPoseEstimator
@@ -158,9 +168,9 @@ class EstimateCommand:
         except Exception as error:  # noqa: BLE001 - downloads, licenses, runtimes and devices fail with unrelated types.
             parser.error(f"the model cannot be loaded: {cls._message(error)}")
         try:
-            output_directory.mkdir(parents=True, exist_ok=True)
-            if drawing_directory is not None:
-                drawing_directory.mkdir(parents=True, exist_ok=True)
+            for directory in (output_directory, drawing_directory, spatial_directory):
+                if directory is not None:
+                    directory.mkdir(parents=True, exist_ok=True)
         except OSError as error:
             parser.error(cls._message(error))
         # One unusable file must not stop a run over a whole directory: it is reported and skipped.
@@ -179,15 +189,25 @@ class EstimateCommand:
             poses: PoseBatch[ImageCoordinateSpace] = cls._estimate(
                 estimator, images, [person_boxes[path.stem] for path in paths] if person_boxes else []
             )
-            for path, image, result in zip(paths, images, poses, strict=True):
+            spatial_poses: PoseBatch[SpatialCoordinateSpace] | None = (
+                None if spatial_visualizer is None else config.reconstructor.reconstruct(poses)
+            )
+            for index, (path, image, result) in enumerate(zip(paths, images, poses, strict=True)):
                 text: str = json.dumps(cls._document(path, result), indent=2, ensure_ascii=False)
                 drawing: Image.Image | None = (
                     None if visualizer is None else visualizer.draw(Image.fromarray(image.value), result)
+                )
+                spatial_drawing: Image.Image | None = (
+                    None
+                    if spatial_visualizer is None or spatial_poses is None
+                    else spatial_visualizer.draw(spatial_poses[index])
                 )
                 try:
                     (output_directory / f"{path.stem}.json").write_text(text + "\n", encoding="utf-8")
                     if drawing is not None and drawing_directory is not None:
                         drawing.save(drawing_directory / f"{path.stem}.png")
+                    if spatial_drawing is not None and spatial_directory is not None:
+                        spatial_drawing.save(spatial_directory / f"{path.stem}.png")
                 except OSError as error:
                     # A full disk or a lost volume fails for the images after this one too.
                     parser.exit(1, f"{parser.prog}: error: cannot write the files of {path}: {cls._message(error)}\n")
@@ -206,6 +226,11 @@ class EstimateCommand:
         parser.add_argument("images", nargs="*", help="image files or directories")
         parser.add_argument("--output-directory", type=Path, help="directory receiving <stem>.json")
         parser.add_argument("--drawing-directory", type=Path, help="directory receiving <stem>.png with drawn poses")
+        parser.add_argument(
+            "--spatial-drawing-directory",
+            type=Path,
+            help="directory receiving <stem>.png with the 3D poses of a model that estimates depths (rtmw3d)",
+        )
         parser.add_argument("--recursive", dest="is_recursive", action="store_true", help="search sub-directories too")
         parser.add_argument(
             "--preset", help="packaged preset as group/backend/name, e.g. top_down/rtmpose/m_body7_256x192"
@@ -311,19 +336,31 @@ class EstimateCommand:
 
     @staticmethod
     def _check_outputs(
-        image_paths: Sequence[str], boxes_directory: Path | None, output_directory: Path, drawing_directory: Path | None
+        image_paths: Sequence[str],
+        boxes_directory: Path | None,
+        output_directory: Path,
+        drawing_directory: Path | None,
+        spatial_directory: Path | None,
     ) -> None:
         """
         Refuse directories that cannot take the files, or in which one would replace an image or a box file.
         """
         stems: list[str] = [Path(image_path).stem for image_path in image_paths]
         longest_stem: str = max(stems, key=lambda stem: len(os.fsencode(stem)))
-        for option, directory, suffix in (
-            ("--output-directory", output_directory, ".json"),
-            ("--drawing-directory", drawing_directory, ".png"),
-        ):
-            if directory is None:
-                continue
+        if None not in (drawing_directory, spatial_directory) and os.path.realpath(
+            str(drawing_directory)
+        ) == os.path.realpath(str(spatial_directory)):
+            raise ValueError("--drawing-directory and --spatial-drawing-directory must differ; both get <stem>.png.")
+        targets: list[tuple[str, Path, str]] = [
+            (option, directory, suffix)
+            for option, directory, suffix in (
+                ("--output-directory", output_directory, ".json"),
+                ("--drawing-directory", drawing_directory, ".png"),
+                ("--spatial-drawing-directory", spatial_directory, ".png"),
+            )
+            if directory is not None
+        ]
+        for option, directory, suffix in targets:
             existing: Path = next(path for path in (directory, *directory.absolute().parents) if path.exists())
             if not existing.is_dir():
                 raise NotADirectoryError(f"{option} {directory}: {existing} is not a directory.")
@@ -342,9 +379,9 @@ class EstimateCommand:
         for kind, path in inputs:
             status: os.stat_result = path.stat()
             kinds[status.st_dev, status.st_ino] = kind
-        written: list[tuple[str, Path]] = [("--output-directory", output_directory / f"{stem}.json") for stem in stems]
-        if drawing_directory is not None:
-            written += [("--drawing-directory", drawing_directory / f"{stem}.png") for stem in stems]
+        written: list[tuple[str, Path]] = [
+            (option, directory / f"{stem}{suffix}") for option, directory, suffix in targets for stem in stems
+        ]
         for option, path in written:
             if not path.exists():
                 continue
@@ -362,6 +399,21 @@ class EstimateCommand:
         from ..visualization import PoseStyle, PoseVisualizer
 
         return PoseVisualizer(PoseStyle(is_box_drawn=True))
+
+    @staticmethod
+    def _spatial_visualizer(config: PoseConfig) -> "SpatialPoseVisualizer":
+        if config.spatial_visualizer is not None:
+            return config.spatial_visualizer
+        from ..visualization import SpatialPoseVisualizer
+
+        return SpatialPoseVisualizer()
+
+    @staticmethod
+    def _check_reconstructable(config: PoseConfig) -> None:
+        if config.top_down is None or not config.top_down.backend.is_depth_estimated:
+            raise ValueError("--spatial-drawing-directory needs a model that estimates depths, such as rtmw3d.")
+        # Refuses body parts without the limbs, which tell the size of a person.
+        config.reconstructor.body.segments(config.top_down.output_layout)
 
     @staticmethod
     def _person_boxes(
@@ -405,6 +457,7 @@ class EstimateCommand:
     def _document(path: Path, poses: PoseResult[ImageCoordinateSpace]) -> dict[str, object]:
         boxes: FloatArray | None = None if poses.boxes is None else poses.boxes.to_format(Box2DFormat.XYXY)
         person_scores: FloatArray | None = poses.person_scores
+        depths: FloatArray | None = poses.relative_depths
 
         def number(value: float) -> float | None:
             return value if math.isfinite(value) else None
@@ -428,6 +481,7 @@ class EstimateCommand:
                         )
                     ],
                     "keypoint_scores": poses.scores[row].tolist(),
+                    **({} if depths is None else {"relative_depths": [number(z) for z in depths[row].tolist()]}),
                 }
                 for row in range(len(poses))
             ],

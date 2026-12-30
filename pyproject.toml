@@ -8,7 +8,7 @@ version = "0.9.0"
 authors = [
   { name = "Ryuto Yoshida" },
 ]
-description = "Keypoint layouts, typed 2D/3D pose containers, and device-resident ViTPose, RTMPose, RTMW, DWPose, RTMO and MotionBERT estimators."
+description = "Keypoint layouts, typed 2D/3D pose containers, and device-resident ViTPose, RTMPose, RTMW, DWPose, RTMW3D, RTMO and MotionBERT estimators."
 readme = "README.md"
 requires-python = ">=3.12"
 classifiers = [
@@ -62,12 +62,12 @@ estimation = [
     "model-downloader>=0.6.0",
     "model-loader>=0.2.0",
 ]
-# The RTMPose, RTMW, DWPose and RTMO graphs run in ONNX Runtime, and ViTPose and MotionBERT are exported to it; install onnxruntime-gpu instead for CUDA and TensorRT.
+# The RTMPose, RTMW, DWPose and RTMO graphs run in ONNX Runtime, and ViTPose, RTMW3D and MotionBERT are exported to it; install onnxruntime-gpu instead for CUDA and TensorRT.
 onnx = [
     "pose-estimation[estimation]",
     "inference-engine[onnx]>=0.8.0",
 ]
-# Runs exported ViTPose and MotionBERT graphs, and published ONNX graphs, on a Triton server.
+# Runs exported ViTPose, RTMW3D and MotionBERT graphs, and published ONNX graphs, on a Triton server.
 triton = [
     "pose-estimation[estimation]",
     "inference-engine[triton]>=0.8.0",
