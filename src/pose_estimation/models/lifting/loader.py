@@ -98,5 +98,5 @@ class LifterLoader:
         model: DownloadedModel = model_downloader.resolve(POSE_WEIGHTS, settings.weights)
         network: DSTformer = DSTformer(settings.parameters.architecture)
         checkpoint: StateDictLoader = StateDictLoader(state_key="model_pos", is_state_key_required=True)
-        network.load_state_dict(checkpoint.load(model.path), strict=True)
+        network.load_state_dict(checkpoint.load(model.weights_path), strict=True)
         return network.eval()

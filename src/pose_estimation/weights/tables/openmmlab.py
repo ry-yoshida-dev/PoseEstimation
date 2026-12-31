@@ -101,12 +101,14 @@ def _onnx_model(
     member: str = f"20230831/rtmpose_onnx/{archive}/end2end.onnx" if folder == _RTMPOSE_V1_FOLDER else "end2end.onnx"
     return ModelWeights(
         name=name,
-        file=RemoteFile(
-            filename=f"{archive}.zip",
-            sources=(UrlSource(url=f"{_PROJECTS_URL}/{folder}/onnx_sdk/{archive}.zip"),),
-            sha256=sha256,
-            size_bytes=size_bytes,
-            archive_member=ArchiveMember(path=member, archive_format=ArchiveFormat.ZIP),
+        files=(
+            RemoteFile(
+                filename=f"{archive}.zip",
+                sources=(UrlSource(url=f"{_PROJECTS_URL}/{folder}/onnx_sdk/{archive}.zip"),),
+                sha256=sha256,
+                size_bytes=size_bytes,
+                archive_member=ArchiveMember(path=member, archive_format=ArchiveFormat.ZIP),
+            ),
         ),
         weight_format=WeightFormat.ONNX,
         weights_license=License.APACHE_2_0,
@@ -118,11 +120,13 @@ def _onnx_model(
 def _rtmw3d_checkpoint(name: str, checkpoint: str, size_bytes: int, sha256: str) -> ModelWeights:
     return ModelWeights(
         name=name,
-        file=RemoteFile(
-            filename=f"{checkpoint}.pth",
-            sources=(UrlSource(url=f"{_RTMW3D_URL}/{checkpoint}.pth"),),
-            sha256=sha256,
-            size_bytes=size_bytes,
+        files=(
+            RemoteFile(
+                filename=f"{checkpoint}.pth",
+                sources=(UrlSource(url=f"{_RTMW3D_URL}/{checkpoint}.pth"),),
+                sha256=sha256,
+                size_bytes=size_bytes,
+            ),
         ),
         weight_format=WeightFormat.PICKLE,
         weights_license=License.APACHE_2_0,

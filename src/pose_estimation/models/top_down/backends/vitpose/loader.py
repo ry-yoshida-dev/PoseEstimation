@@ -122,10 +122,10 @@ class VitPoseLoader:
         model: DownloadedModel = model_downloader.resolve(
             POSE_WEIGHTS,
             settings.weights,
-            companions=() if parameters.config_path is None else (parameters.config_path,),
+            additional_files=() if parameters.config_path is None else (parameters.config_path,),
         )
         network: VitPoseNetwork = VitPoseNetwork.load(
-            model.path, model.companion_paths[0], parameters.expert.dataset_index
+            model.weights_path, model.additional_file_paths[0], parameters.expert.dataset_index
         )
         expected: int = settings.layout.layout.size
         if network.keypoint_count != expected:

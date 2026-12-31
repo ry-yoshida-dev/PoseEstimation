@@ -61,4 +61,4 @@ class PublishedOnnxModelLoader:
                 return execution.open_model(Path(), triton_model_name)
             case RuntimeKind.ONNX:
                 model: DownloadedModel = model_downloader.resolve(POSE_WEIGHTS, weights)
-                return execution.open_model(model.directory, model.path.name)
+                return execution.open_model(model.directory, model.weights_path.name)

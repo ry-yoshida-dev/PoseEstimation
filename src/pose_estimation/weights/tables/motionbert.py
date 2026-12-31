@@ -32,15 +32,19 @@ _DATASETS: tuple[DatasetTerms, ...] = (
 def _checkpoint(name: str, folder: str, size_bytes: int, sha256: str) -> ModelWeights:
     return ModelWeights(
         name=name,
-        file=RemoteFile(
-            filename=f"{folder}.bin",
-            sources=(
-                HuggingFaceSource(
-                    repository_id=_REPOSITORY, filename=f"checkpoint/pose3d/{folder}/best_epoch.bin", revision=_REVISION
+        files=(
+            RemoteFile(
+                filename=f"{folder}.bin",
+                sources=(
+                    HuggingFaceSource(
+                        repository_id=_REPOSITORY,
+                        filename=f"checkpoint/pose3d/{folder}/best_epoch.bin",
+                        revision=_REVISION,
+                    ),
                 ),
+                sha256=sha256,
+                size_bytes=size_bytes,
             ),
-            sha256=sha256,
-            size_bytes=size_bytes,
         ),
         weight_format=WeightFormat.PICKLE,
         weights_license=License.APACHE_2_0,

@@ -126,5 +126,5 @@ class Rtmw3dLoader:
         model: DownloadedModel = model_downloader.resolve(POSE_WEIGHTS, settings.weights)
         # OpenMMLab saved the checkpoints in the format of PyTorch before 1.6.
         checkpoint: StateDictLoader = StateDictLoader(is_state_key_required=True, is_legacy_format_allowed=True)
-        network.load_state_dict(checkpoint.load(model.path), strict=True)
+        network.load_state_dict(checkpoint.load(model.weights_path), strict=True)
         return network.eval()

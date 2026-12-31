@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 import torch
 from dictconfig_handler import DictConfigHandler
+from file_downloader import RemoteFile
 from inference_engine import OnnxExporter, RuntimeKind, RuntimeSettings
 from license_kit import UNDECLARED_LICENSE, IntendedUse, License, UsePolicy, UseRestrictionError
 from model_downloader import HubSnapshot, ModelDownloader, WeightsSettings
@@ -174,8 +175,8 @@ def test_missing_local_weights_and_companions_of_catalog_weights_are_refused(tmp
 
 def test_catalog_finds_vitpose_by_its_hub_repository() -> None:
     assert POSE_WEIGHTS.get("usyd-community/vitpose-base-simple") == POSE_WEIGHTS.get("vitpose-base-simple")
-    snapshot: HubSnapshot | None = POSE_WEIGHTS.get("vitpose-plus-small").snapshot
-    assert snapshot is not None
+    snapshot: tuple[RemoteFile, ...] | HubSnapshot = POSE_WEIGHTS.get("vitpose-plus-small").files
+    assert isinstance(snapshot, HubSnapshot)
     assert [file.path for file in snapshot.files] == ["model.safetensors", "config.json"]
 
 
