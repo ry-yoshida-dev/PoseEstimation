@@ -151,11 +151,14 @@ def test_depths_stay_on_the_rows_of_the_boxes(body_parts: tuple[str, ...]) -> No
 
 
 def test_no_person_still_has_depths() -> None:
-    poses: PoseBatch[ImageCoordinateSpace] = make_estimator().estimate_boxes(
+    estimator: TopDownPoseEstimator = make_estimator()
+    assert estimator.has_relative_depths
+    poses: PoseBatch[ImageCoordinateSpace] = estimator.estimate_boxes(
         [Image.new("RGB", (32, 32))],
         Boxes2D(np.empty((0, 4)), Box2DFormat.XYXY),
         RowGroups.from_counts(np.asarray([0], dtype=np.int64)),
     )
+    assert poses.has_relative_depths
     assert poses.relative_depths is not None
     assert poses.relative_depths.shape == (0, COCO_17.size)
 

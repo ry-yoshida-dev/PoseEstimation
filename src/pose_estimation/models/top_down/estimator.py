@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from typing import override
 
 import numpy as np
 import torch
@@ -82,6 +83,19 @@ class TopDownPoseEstimator(PoseModel):
         missing: set[str] = set(self.decoder.output_names) - set(self.model.output_names)
         if missing:
             raise ValueError(f"the model lacks the outputs {sorted(missing)} the decoder reads.")
+
+    @property
+    @override
+    def has_relative_depths(self) -> bool:
+        """
+        Whether the results have ``relative_depths``, known before anything is estimated.
+
+        Returns
+        -------
+        bool
+            True for models that estimate depths, such as RTMW3D.
+        """
+        return self.decoder.is_depth_decoded
 
     def estimate_boxes(
         self,
@@ -323,7 +337,7 @@ class TopDownPoseEstimator(PoseModel):
                 scores=torch.empty((0, keypoints), dtype=torch.float32, device=device),
                 is_valid=torch.empty((0, keypoints), dtype=torch.bool, device=device),
                 relative_depths=torch.empty((0, keypoints), dtype=torch.float32, device=device)
-                if self.decoder.is_depth_decoded
+                if self.has_relative_depths
                 else None,
             )
         batch_size: int = self.settings.execution.batch_size

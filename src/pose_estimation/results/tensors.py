@@ -121,6 +121,18 @@ class PoseTensors:
         """
         return self.row_groups.group_indices
 
+    @property
+    def has_relative_depths(self) -> bool:
+        """
+        Whether the poses come with relative depths, also when there is no person.
+
+        Returns
+        -------
+        bool
+            True if ``relative_depths`` is not None.
+        """
+        return self.relative_depths is not None
+
     def select(self, rows: torch.Tensor) -> PoseTensors:
         """
         Keep some persons without the host waiting; every image stays, possibly without persons.

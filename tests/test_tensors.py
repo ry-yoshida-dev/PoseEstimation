@@ -108,6 +108,7 @@ def test_relative_depths_follow_the_rows_to_the_host(device: torch.device) -> No
     depths: torch.Tensor = torch.rand(_COUNT, _K).to(device)
     tensors: PoseTensors = _tensors(device, relative_depths=depths).select(torch.tensor([3, 4], device=device))
     poses: PoseBatch[ImageCoordinateSpace] = tensors.to_batch()
+    assert tensors.has_relative_depths and poses.has_relative_depths and poses[0].has_relative_depths
     assert poses.relative_depths is not None
     expected: np.ndarray = np.where(poses.is_valid, depths[3:].cpu().numpy(), np.nan)
     np.testing.assert_array_equal(poses.relative_depths, expected)

@@ -139,6 +139,18 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
         return int(self.coordinates.shape[0])
 
     @property
+    def has_relative_depths(self) -> bool:
+        """
+        Whether the poses come with relative depths, also when there is no person.
+
+        Returns
+        -------
+        bool
+            True if ``relative_depths`` is not None. Always False in 3D spaces, whose coordinates hold the depths.
+        """
+        return self.relative_depths is not None
+
+    @property
     def dimension(self) -> int:
         """
         Number of coordinates per keypoint.

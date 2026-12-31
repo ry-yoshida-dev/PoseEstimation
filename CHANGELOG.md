@@ -7,6 +7,11 @@ the API.
 
 ## [Unreleased]
 
+### Added
+
+- `has_relative_depths` of the estimators, the poses and their tensors: whether there are depths, for an estimator before it
+  estimates anything.
+
 ## [0.10.0] - 2026-12-30
 
 ### Added

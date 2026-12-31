@@ -106,7 +106,9 @@ def _expected() -> FloatArray:
 
 @pytest.mark.parametrize("sampler", list(SamplingLibrary))
 def test_persons_above_the_threshold_are_kept_in_image_pixels(sampler: SamplingLibrary) -> None:
-    poses: ImagePoses = make_estimator(sampler).estimate_images([Image.fromarray(image) for image in _images()])
+    estimator: RtmoPoseEstimator = make_estimator(sampler)
+    poses: ImagePoses = estimator.estimate_images([Image.fromarray(image) for image in _images()])
+    assert not estimator.has_relative_depths and not poses.has_relative_depths
     np.testing.assert_array_equal(poses.row_groups.offsets, [0, 1, 2, 3])
     np.testing.assert_allclose(poses.coordinates, _expected(), atol=_TOLERANCE)
     assert poses.person_scores is not None

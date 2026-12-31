@@ -172,6 +172,7 @@ from pose_estimation import SpatialPoseReconstructor, SpatialPoseVisualizer, Spa
 
 estimator = TopDownLoader.load(TOP_DOWN_PRESETS.load("top_down/rtmw3d/l_cocktail14_384x288"))
 poses = estimator.estimate_boxes(images, Boxes2D(boxes, Box2DFormat.XYXY), row_groups)
+estimator.has_relative_depths  # True; False for models without depths, known before estimating
 poses.relative_depths  # (N, 133) in meters, positive behind the hips
 bodies = SpatialPoseReconstructor().reconstruct(poses)  # around the hips of each person
 scene = SpatialPoseReconstructor().reconstruct(poses, camera_matrix)  # in front of the camera

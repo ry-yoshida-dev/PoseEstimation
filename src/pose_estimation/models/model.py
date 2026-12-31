@@ -74,6 +74,18 @@ class PoseModel:
         """
         return self.model.tensor_device
 
+    @property
+    def has_relative_depths(self) -> bool:
+        """
+        Whether the results have ``relative_depths``, known before anything is estimated.
+
+        Returns
+        -------
+        bool
+            False unless a model says otherwise.
+        """
+        return False
+
     @cached_property
     def _kept_indices(self) -> DeviceConstant | None:
         return None if self.layout.restriction is None else DeviceConstant(self.layout.restriction.indices)

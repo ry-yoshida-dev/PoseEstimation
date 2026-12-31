@@ -203,6 +203,7 @@ def test_box_formats_give_the_same_poses() -> None:
     reference: ImagePoses = estimator.estimate_boxes(
         _pil(_images()), Boxes2D(_boxes(), Box2DFormat.XYXY), row_groups=_ROWS
     )
+    assert not estimator.has_relative_depths and not reference.has_relative_depths
     for box_format in (Box2DFormat.XYWH, Box2DFormat.UVWH):
         boxes: Boxes2D[FloatArray] = Boxes2D(_boxes(), Box2DFormat.XYXY).with_format(box_format)
         poses: ImagePoses = estimator.estimate_boxes(_pil(_images()), boxes, row_groups=_ROWS)
