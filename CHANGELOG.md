@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-31
+
 ### Changed
 
 - ModelDownloader 0.8.0 is needed, whose declaration of weights is not compatible with earlier versions.
