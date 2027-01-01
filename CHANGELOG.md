@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.13.0] - 2027-01-01
+
 ### Changed
 
 - ArrayUtility 0.3.0 is needed, which replaces `ReadOnlyArray` with `create_read_only_view`.
