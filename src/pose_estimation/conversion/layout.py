@@ -6,7 +6,7 @@ from enum import IntEnum
 
 import numpy as np
 from array_type import BoolArray, FloatArray
-from array_utility import ReadOnlyArray
+from array_utility import create_read_only_view
 
 from ..coordinates import CoordinateSpace
 from ..keypoints import KeypointLayout
@@ -59,8 +59,8 @@ class LayoutConverter:
             source_indices: list[int] = [self.source.index_of(source) for source in rule.sources]
             weights[target_index, source_indices] = 1.0 / len(source_indices)
             is_approximate[target_index] = rule.is_approximate
-        object.__setattr__(self, "_weights", ReadOnlyArray.of(weights))
-        object.__setattr__(self, "_is_approximate", ReadOnlyArray.of(is_approximate))
+        object.__setattr__(self, "_weights", create_read_only_view(weights))
+        object.__setattr__(self, "_is_approximate", create_read_only_view(is_approximate))
 
     @classmethod
     def by_name(

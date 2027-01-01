@@ -7,7 +7,7 @@ from typing import Generic, Self, TypeVar
 
 import numpy as np
 from array_type import BoolArray, FloatArray, IndexArray, IntegerArray
-from array_utility import ReadOnlyArray
+from array_utility import create_read_only_view
 from geometry.planar import Boxes2D
 
 from ..coordinates import CoordinateSpace
@@ -93,9 +93,9 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
         for name in ("coordinates", "scores", "is_valid", "person_scores", "track_ids", "relative_depths"):
             values: np.ndarray | None = getattr(self, name)
             if values is not None:
-                object.__setattr__(self, name, ReadOnlyArray.of(values))
+                object.__setattr__(self, name, create_read_only_view(values))
         if self.boxes is not None:
-            boxes: Boxes2D[FloatArray] = Boxes2D(ReadOnlyArray.of(self.boxes.value), self.boxes.box_format)
+            boxes: Boxes2D[FloatArray] = Boxes2D(create_read_only_view(self.boxes.value), self.boxes.box_format)
             object.__setattr__(self, "boxes", boxes)
 
     @property
@@ -124,7 +124,7 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
         FloatArray
             Read-only scores, shape (N, K); NaN stays NaN.
         """
-        return ReadOnlyArray.of(np.clip(self.scores, 0.0, 1.0))
+        return create_read_only_view(np.clip(self.scores, 0.0, 1.0))
 
     @property
     def person_count(self) -> int:
@@ -208,12 +208,12 @@ class Poses(ABC, Generic[SpaceT]):  # noqa: UP046
         return SelectedKeypoints(
             keypoints=self.layout.keypoints_at(indices),
             indices=indices,
-            coordinates=ReadOnlyArray.of(self.coordinates[:, indices]),
-            scores=ReadOnlyArray.of(self.scores[:, indices]),
-            is_valid=ReadOnlyArray.of(self.is_valid[:, indices]),
+            coordinates=create_read_only_view(self.coordinates[:, indices]),
+            scores=create_read_only_view(self.scores[:, indices]),
+            is_valid=create_read_only_view(self.is_valid[:, indices]),
             relative_depths=None
             if self.relative_depths is None
-            else ReadOnlyArray.of(self.relative_depths[:, indices]),
+            else create_read_only_view(self.relative_depths[:, indices]),
         )
 
     def keypoint_bounds(self) -> tuple[FloatArray, FloatArray]:

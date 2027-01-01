@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import torch
 from array_type import BoolArray, FloatArray
-from array_utility import ReadOnlyArray, RowGroups
+from array_utility import RowGroups, create_read_only_view
 from geometry.planar import Box2DFormat, Boxes2D
 from inference_engine import HostUploader, TensorRowGroups
 
@@ -58,7 +58,7 @@ class CropPlacement:
                 + f"got {self.row_groups.row_count} among {self.row_groups.group_count}"
             )
         for name in ("crop_to_image", "image_sizes"):
-            object.__setattr__(self, name, ReadOnlyArray.of(getattr(self, name)))
+            object.__setattr__(self, name, create_read_only_view(getattr(self, name)))
 
     @classmethod
     def from_slices(

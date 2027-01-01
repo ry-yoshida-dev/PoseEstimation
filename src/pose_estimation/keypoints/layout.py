@@ -7,7 +7,7 @@ from types import MappingProxyType
 
 import numpy as np
 from array_type import IndexArray
-from array_utility import ReadOnlyArray
+from array_utility import create_read_only_view
 
 from .body_part import BodyPart
 from .edge import Edge
@@ -90,9 +90,9 @@ class KeypointLayout:
         object.__setattr__(self, "_index_by_name", MappingProxyType(index_by_name))
         object.__setattr__(self, "_sides", tuple(LateralNameParser.side_of(name) for name in names))
         object.__setattr__(
-            self, "_flip_permutation", None if flip_permutation is None else ReadOnlyArray.of(flip_permutation)
+            self, "_flip_permutation", None if flip_permutation is None else create_read_only_view(flip_permutation)
         )
-        object.__setattr__(self, "_edge_indices", ReadOnlyArray.of(edge_indices))
+        object.__setattr__(self, "_edge_indices", create_read_only_view(edge_indices))
         object.__setattr__(self, "_group_indices", MappingProxyType(group_indices))
 
     def _validate_keypoints(self, keypoints: tuple[IntEnum, ...]) -> None:
@@ -158,7 +158,9 @@ class KeypointLayout:
             resolved[part] = frozenset(members)
             return resolved[part]
 
-        return {part: ReadOnlyArray.of(np.asarray(sorted(resolve(part, ())), dtype=np.intp)) for part in self.groups}
+        return {
+            part: create_read_only_view(np.asarray(sorted(resolve(part, ())), dtype=np.intp)) for part in self.groups
+        }
 
     def __len__(self) -> int:
         return len(self._keypoints)
@@ -362,7 +364,7 @@ class KeypointLayout:
             ),
             groups={part: self.groups[part] for part in kept},
             reference=self.reference,
-            restriction=LayoutRestriction(full=self, indices=ReadOnlyArray.of(np.asarray(indices, dtype=np.intp))),
+            restriction=LayoutRestriction(full=self, indices=create_read_only_view(np.asarray(indices, dtype=np.intp))),
         )
 
     def index_of(self, keypoint: IntEnum) -> int:
@@ -512,7 +514,7 @@ class KeypointLayout:
                 raise KeyError(f"Layout {self.name!r} does not define body part {selector}.")
             return indices
         references: Sequence[IntEnum] = (selector,) if isinstance(selector, IntEnum) else selector
-        return ReadOnlyArray.of(np.asarray([self.index_of(keypoint) for keypoint in references], dtype=np.intp))
+        return create_read_only_view(np.asarray([self.index_of(keypoint) for keypoint in references], dtype=np.intp))
 
     def edge_sides(self, policy: EdgeSidePolicy = EdgeSidePolicy.LATERAL_PRIORITY) -> tuple[Side, ...]:
         """
